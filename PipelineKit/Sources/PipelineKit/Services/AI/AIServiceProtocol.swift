@@ -30,6 +30,7 @@ public struct JobCapturedPage: Sendable, Equatable, Codable {
     public var description: String
     public var rawText: String
     public var platform: String
+    public var attachments: [JobCapturedAttachment]
 
     public init(
         url: String,
@@ -38,7 +39,8 @@ public struct JobCapturedPage: Sendable, Equatable, Codable {
         location: String = "",
         description: String = "",
         rawText: String = "",
-        platform: String = ""
+        platform: String = "",
+        attachments: [JobCapturedAttachment] = []
     ) {
         self.url = url
         self.title = title
@@ -47,6 +49,7 @@ public struct JobCapturedPage: Sendable, Equatable, Codable {
         self.description = description
         self.rawText = rawText
         self.platform = platform
+        self.attachments = attachments
     }
 
     public var parseText: String {
@@ -55,10 +58,50 @@ public struct JobCapturedPage: Sendable, Equatable, Codable {
             company.isEmpty ? nil : "Company: \(company)",
             location.isEmpty ? nil : "Location: \(location)",
             description.isEmpty ? nil : "Description:\n\(description)",
+            attachmentParseText.isEmpty ? nil : attachmentParseText,
             rawText.isEmpty || rawText == description ? nil : "Page text:\n\(rawText)"
         ]
             .compactMap { $0 }
             .joined(separator: "\n\n")
+    }
+
+    private var attachmentParseText: String {
+        attachments
+            .compactMap { attachment -> String? in
+                guard let text = attachment.extractedText?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !text.isEmpty else { return nil }
+                return "Attachment: \(attachment.filename)\n\(text)"
+            }
+            .joined(separator: "\n\n")
+    }
+}
+
+public struct JobCapturedAttachment: Sendable, Equatable, Codable, Identifiable {
+    public var id: UUID
+    public var filename: String
+    public var mimeType: String?
+    public var size: Int?
+    public var base64Data: String
+    public var extractedText: String?
+
+    public init(
+        id: UUID = UUID(),
+        filename: String,
+        mimeType: String? = nil,
+        size: Int? = nil,
+        base64Data: String,
+        extractedText: String? = nil
+    ) {
+        self.id = id
+        self.filename = filename
+        self.mimeType = mimeType
+        self.size = size
+        self.base64Data = base64Data
+        self.extractedText = extractedText
+    }
+
+    public var decodedData: Data? {
+        Data(base64Encoded: base64Data)
     }
 }
 
