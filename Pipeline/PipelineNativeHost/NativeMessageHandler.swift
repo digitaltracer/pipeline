@@ -28,15 +28,40 @@ enum NativeMessageHandler {
 
     // MARK: - Review
 
+    static func handleDiagnose(message: [String: Any]) -> [String: Any] {
+        let callerOrigin = message["callerOrigin"] as? String ?? ""
+        let expectedOrigin = "chrome-extension://\(Constants.BrowserExtensions.Chrome.extensionID)/"
+        let executablePath = CommandLine.arguments.first ?? ""
+
+        return [
+            "success": true,
+            "nativeHost": Constants.BrowserExtensions.Chrome.nativeHostName,
+            "expectedOrigin": expectedOrigin,
+            "callerOrigin": callerOrigin,
+            "originMatches": callerOrigin.isEmpty || callerOrigin == expectedOrigin,
+            "executablePath": executablePath,
+            "storeAccessError": preflightStoreAccess() ?? ""
+        ]
+    }
+
     static func handleReview(message: [String: Any]) -> [String: Any] {
         let page = capturedPage(from: message)
+        let attachmentSummary = page.attachments.map { attachment in
+            let extractedChars = attachment.extractedText?.count ?? 0
+            return "\(attachment.filename) (\(attachment.size ?? 0) bytes, \(extractedChars) chars extracted)"
+        }
+        FileHandle.standardError.write(Data(
+            "[Pipeline review] received \(page.attachments.count) attachment(s): \(attachmentSummary.joined(separator: ", "))\n".utf8
+        ))
 
         do {
             let importItem = try PendingJobImportService.enqueue(page)
             return [
                 "success": true,
                 "id": importItem.id.uuidString,
-                "openURL": PendingJobImportService.reviewURLString
+                "openURL": PendingJobImportService.reviewURLString,
+                "attachmentsReceived": page.attachments.count,
+                "attachmentSummary": attachmentSummary
             ]
         } catch {
             return ["success": false, "error": error.localizedDescription]
@@ -106,6 +131,9 @@ enum NativeMessageHandler {
     private static func capturedPage(from message: [String: Any]) -> JobCapturedPage {
         let description = message["description"] as? String ?? ""
         let rawText = message["rawText"] as? String ?? description
+        let attachments = BrowserCapturedAttachmentService.preparedForParsing(
+            BrowserCapturedAttachmentService.attachments(from: message)
+        )
         return JobCapturedPage(
             url: message["url"] as? String ?? "",
             title: message["title"] as? String ?? "",
@@ -113,7 +141,8 @@ enum NativeMessageHandler {
             location: message["location"] as? String ?? "",
             description: description,
             rawText: rawText,
-            platform: message["platform"] as? String ?? "other"
+            platform: message["platform"] as? String ?? "other",
+            attachments: attachments
         )
     }
 

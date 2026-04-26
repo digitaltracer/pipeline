@@ -29,7 +29,7 @@ func readMessage() -> [String: Any]? {
         | (UInt32(lengthBytes[2]) << 16)
         | (UInt32(lengthBytes[3]) << 24)
 
-    guard length > 0, length < 1_048_576 else { return nil } // Max 1MB
+    guard length > 0, length < 64 * 1024 * 1024 else { return nil } // Chrome host input max is 64 MiB.
 
     var buffer = [UInt8](repeating: 0, count: Int(length))
     let dataRead = fread(&buffer, 1, Int(length), stdin)
@@ -74,6 +74,8 @@ group.enter()
 
 Task {
     switch command {
+    case "diagnose":
+        response = NativeMessageHandler.handleDiagnose(message: message)
     case "parse":
         response = await NativeMessageHandler.handleParse(message: message)
     case "review":

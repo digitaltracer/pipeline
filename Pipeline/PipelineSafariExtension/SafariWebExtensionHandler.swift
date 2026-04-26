@@ -31,6 +31,15 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             let response: [String: Any]
 
             switch command {
+            case "diagnose":
+                response = [
+                    "success": true,
+                    "nativeHost": "Safari Web Extension",
+                    "expectedOrigin": "Safari",
+                    "callerOrigin": "Safari",
+                    "originMatches": true,
+                    "storeAccessError": ""
+                ]
             case "parse":
                 response = await handleParse(message: message)
             case "review":
@@ -49,6 +58,9 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
 
     private func handleReview(message: [String: Any]) -> [String: Any] {
         let description = message["description"] as? String ?? ""
+        let attachments = BrowserCapturedAttachmentService.preparedForParsing(
+            BrowserCapturedAttachmentService.attachments(from: message)
+        )
         let page = JobCapturedPage(
             url: message["url"] as? String ?? "",
             title: message["title"] as? String ?? "",
@@ -56,7 +68,8 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             location: message["location"] as? String ?? "",
             description: description,
             rawText: message["rawText"] as? String ?? description,
-            platform: message["platform"] as? String ?? ""
+            platform: message["platform"] as? String ?? "",
+            attachments: attachments
         )
 
         do {
