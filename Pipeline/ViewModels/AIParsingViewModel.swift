@@ -37,6 +37,7 @@ final class AIParsingViewModel {
     var browserHandoffURL: String?
     var waitingForBrowserCapture: Bool = false
     var pendingBrowserImport: PendingJobImport?
+    var capturedAttachments: [JobCapturedAttachment] = []
 
     // Services
     private let settingsViewModel: SettingsViewModel
@@ -322,6 +323,7 @@ final class AIParsingViewModel {
             }
             parsedData = parsed
             jobURL = page.url
+            capturedAttachments = page.attachments
             pendingBrowserImport = nil
             if let importID {
                 PendingJobImportService.remove(id: importID)
@@ -391,6 +393,12 @@ final class AIParsingViewModel {
         viewModel.platform = Platform.detect(from: jobURL)
     }
 
+    @MainActor
+    func saveCapturedAttachments(for application: JobApplication) throws {
+        guard let modelContext, !capturedAttachments.isEmpty else { return }
+        try BrowserCapturedAttachmentService.save(capturedAttachments, for: application, in: modelContext)
+    }
+
     // MARK: - Reset
 
     func reset() {
@@ -402,6 +410,7 @@ final class AIParsingViewModel {
         browserHandoffURL = nil
         waitingForBrowserCapture = false
         pendingBrowserImport = nil
+        capturedAttachments = []
     }
 
     private func normalizedInputURLs() -> [String] {

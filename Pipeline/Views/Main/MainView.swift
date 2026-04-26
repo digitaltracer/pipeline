@@ -16,6 +16,7 @@ struct MainView: View {
     @Binding var selectedApplication: JobApplication?
     @Binding var selectedContact: Contact?
     @Binding var showingAddApplication: Bool
+    @Binding var addApplicationInitialTab: AddApplicationView.AddTab
     @Binding var showingAddContact: Bool
     @Binding var showingSettings: Bool
     @Binding var settingsEntryPoint: SettingsEntryPoint
@@ -344,6 +345,7 @@ struct MainView: View {
         SidebarView(
             selectedDestination: $selectedDestination,
             showingAddApplication: $showingAddApplication,
+            addApplicationInitialTab: $addApplicationInitialTab,
             showingAddContact: $showingAddContact,
             showingSettings: $showingSettings,
             settingsEntryPoint: $settingsEntryPoint,
@@ -425,6 +427,7 @@ struct MainView: View {
         }
         .sheet(isPresented: $showingAddApplication) {
             AddApplicationView(
+                initialTab: addApplicationInitialTab,
                 settingsViewModel: settingsViewModel,
                 onOpenSettings: {
                     showingAddApplication = false
@@ -561,6 +564,7 @@ struct MainView: View {
                 if selectedDestination == .contacts {
                     showingAddContact = true
                 } else if isApplicationsDestination {
+                    addApplicationInitialTab = .manual
                     showingAddApplication = true
                 }
             } label: {

@@ -7,6 +7,7 @@ import AppKit
 struct SidebarView: View {
     @Binding var selectedDestination: MainDestination
     @Binding var showingAddApplication: Bool
+    @Binding var addApplicationInitialTab: AddApplicationView.AddTab
     @Binding var showingAddContact: Bool
     @Binding var showingSettings: Bool
     @Binding var settingsEntryPoint: SettingsEntryPoint
@@ -49,6 +50,7 @@ struct SidebarView: View {
                 case .contacts:
                     showingAddContact = true
                 default:
+                    addApplicationInitialTab = .manual
                     showingAddApplication = true
                 }
             } label: {
@@ -355,6 +357,7 @@ struct SidebarFilterRow: View {
     SidebarView(
         selectedDestination: .constant(.applications(.all)),
         showingAddApplication: .constant(false),
+        addApplicationInitialTab: .constant(.manual),
         showingAddContact: .constant(false),
         showingSettings: .constant(false),
         settingsEntryPoint: .constant(.root),

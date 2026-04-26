@@ -232,6 +232,10 @@ struct AIParseFormView: View {
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            if !pending.capturedPage.attachments.isEmpty {
+                pendingAttachmentChips(pending.capturedPage.attachments)
+            }
+
             Button {
                 Task { await aiViewModel.parsePendingBrowserImport() }
             } label: {
@@ -244,6 +248,43 @@ struct AIParseFormView: View {
         .padding(12)
         .background(DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.16 : 0.08))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func pendingAttachmentChips(_ attachments: [JobCapturedAttachment]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(attachments) { attachment in
+                HStack(spacing: 6) {
+                    Image(systemName: attachmentSymbol(for: attachment.mimeType))
+                        .foregroundColor(DesignSystem.Colors.accent)
+                    Text(attachment.filename)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if let extracted = attachment.extractedText, !extracted.isEmpty {
+                        Text("\u{2022} \(extracted.count.formatted()) chars")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    } else {
+                        Text("\u{2022} no text extracted")
+                            .font(.caption2)
+                            .foregroundColor(.orange)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .padding(.horizontal, 8)
+        .background(Color.primary.opacity(0.04))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func attachmentSymbol(for mimeType: String?) -> String {
+        let mime = (mimeType ?? "").lowercased()
+        if mime == "application/pdf" || mime.contains("/pdf") { return "doc.richtext" }
+        if mime.hasPrefix("image/") { return "photo" }
+        if mime.hasPrefix("text/") { return "doc.plaintext" }
+        return "paperclip"
     }
 
     private var browserHandoffBanner: some View {

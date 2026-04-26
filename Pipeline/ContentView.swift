@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var selectedApplication: JobApplication?
     @State private var selectedContact: Contact?
     @State private var showingAddApplication = false
+    @State private var addApplicationInitialTab: AddApplicationView.AddTab = .manual
     @State private var showingAddContact = false
     @State private var showingSettings = false
     @State private var settingsEntryPoint: SettingsEntryPoint = .root
@@ -109,6 +110,7 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .pipelinePendingJobImportDidChange)) { _ in
             selectedDestination = .applications(.all)
+            addApplicationInitialTab = .aiParse
             showingAddApplication = true
         }
     }
@@ -121,6 +123,7 @@ struct ContentView: View {
             selectedApplication: $selectedApplication,
             selectedContact: $selectedContact,
             showingAddApplication: $showingAddApplication,
+            addApplicationInitialTab: $addApplicationInitialTab,
             showingAddContact: $showingAddContact,
             showingSettings: $showingSettings,
             settingsEntryPoint: $settingsEntryPoint,
@@ -256,6 +259,7 @@ struct ContentView: View {
                             if selectedDestination == .contacts {
                                 showingAddContact = true
                             } else if selectedDestination.applicationFilter != nil {
+                                addApplicationInitialTab = .manual
                                 showingAddApplication = true
                             } else {
                                 selectedDestination = .applications(.all)
@@ -275,6 +279,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showingAddApplication) {
             AddApplicationView(
+                initialTab: addApplicationInitialTab,
                 settingsViewModel: settingsViewModel,
                 onOpenSettings: {
                     showingAddApplication = false
@@ -370,6 +375,7 @@ struct ContentView: View {
         switch action {
         case .addApplication:
             selectedDestination = .applications(.all)
+            addApplicationInitialTab = .manual
             showingAddApplication = true
         case .openAISettings:
             openSettings(.aiProvider)
@@ -389,6 +395,7 @@ struct ContentView: View {
     private func presentPendingJobImportIfNeeded() {
         guard PendingJobImportService.loadLatest() != nil else { return }
         selectedDestination = .applications(.all)
+        addApplicationInitialTab = .aiParse
         showingAddApplication = true
     }
 

@@ -8,7 +8,7 @@ struct AddApplicationView: View {
 
     @State private var viewModel = AddEditApplicationViewModel()
     @State private var aiViewModel: AIParsingViewModel
-    @State private var selectedTab: AddTab = .manual
+    @State private var selectedTab: AddTab
     @State private var saveErrorMessage: String?
     @State private var rejectionPromptActivity: ApplicationActivity?
     @State private var dismissAfterRejectionPrompt = false
@@ -30,12 +30,14 @@ struct AddApplicationView: View {
     }
 
     init(
+        initialTab: AddTab = .manual,
         settingsViewModel: SettingsViewModel = SettingsViewModel(),
         onOpenSettings: (() -> Void)? = nil,
         onReplayOnboarding: (() -> Void)? = nil
     ) {
         self.settingsViewModel = settingsViewModel
         _aiViewModel = State(initialValue: AIParsingViewModel(settingsViewModel: settingsViewModel))
+        _selectedTab = State(initialValue: initialTab)
         self.onOpenSettings = onOpenSettings
         self.onReplayOnboarding = onReplayOnboarding
     }
@@ -169,6 +171,7 @@ struct AddApplicationView: View {
     private func saveApplication() {
         do {
             let result = try viewModel.save(context: modelContext)
+            try aiViewModel.saveCapturedAttachments(for: result.application)
             if let activityID = result.rejectionStatusActivityID,
                let activity = result.application.sortedActivities.first(where: { $0.id == activityID }) {
                 dismissAfterRejectionPrompt = true
