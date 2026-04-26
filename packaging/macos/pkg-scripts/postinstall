@@ -32,8 +32,14 @@ CONSOLE_USER="$(stat -f '%Su' /dev/console 2>/dev/null || true)"
 if [ -n "${CONSOLE_USER}" ] && [ "${CONSOLE_USER}" != "root" ]; then
     USER_HOME="$(dscl . -read "/Users/${CONSOLE_USER}" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
     if [ -n "${USER_HOME}" ]; then
-        LEGACY_USER_MANIFEST="${USER_HOME}/Library/Application Support/Google/Chrome/NativeMessagingHosts/${HOST_NAME}.json"
-        rm -f "${LEGACY_USER_MANIFEST}"
+        # Chrome on recent macOS only resolves native-host manifests under the
+        # per-user path; the system-wide one in /Library is ignored. Mirror the
+        # manifest into the console user's profile so Chrome (and Dia) can find
+        # it without depending on the system-wide search path.
+        USER_DIR="${USER_HOME}/Library/Application Support/Google/Chrome/NativeMessagingHosts"
+        USER_MANIFEST="${USER_DIR}/${HOST_NAME}.json"
+        sudo -u "${CONSOLE_USER}" mkdir -p "${USER_DIR}"
+        sudo -u "${CONSOLE_USER}" cp "${SYSTEM_MANIFEST}" "${USER_MANIFEST}"
     fi
 fi
 
