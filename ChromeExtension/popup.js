@@ -17,6 +17,7 @@
   const reviewAIBtn = document.getElementById("review-ai-btn");
   const saveForLaterBtn = document.getElementById("save-for-later-btn");
   const copyJsonBtn = document.getElementById("copy-json-btn");
+  const diagnoseBtn = document.getElementById("diagnose-btn");
   const debugBtn = document.getElementById("debug-btn");
   const domDebugBtn = document.getElementById("dom-debug-btn");
   const reExtractBtn = document.getElementById("re-extract-btn");
@@ -27,6 +28,8 @@
   const salaryField = document.getElementById("salary-field");
   const previewSalary = document.getElementById("preview-salary");
   const previewDescription = document.getElementById("preview-description");
+  const attachmentsField = document.getElementById("attachments-field");
+  const attachmentsList = document.getElementById("attachments-list");
   const emptyReason = document.getElementById("empty-reason");
   const diagnosticsEl = document.getElementById("diagnostics");
   const diagnosticsContent = document.getElementById("diagnostics-content");
@@ -111,6 +114,7 @@
     }
     descriptionPreviewText = formatDescriptionPreview(extractedData.description);
     previewDescription.value = descriptionPreviewText;
+    renderAttachments(extractedData.attachments || []);
 
     if (fromCache) {
       reExtractBtn.classList.remove("hidden");
@@ -189,7 +193,85 @@
       edited.description = descVal;
     }
 
+    edited.attachments = selectedAttachments();
+
     return edited;
+  }
+
+  function attachmentIconFor(mimeType) {
+    const mime = String(mimeType || "").toLowerCase();
+    if (mime.startsWith("image/")) return "\u{1F5BC}\u{FE0F}";
+    if (mime === "application/pdf" || mime.includes("/pdf")) return "\u{1F4C4}";
+    if (mime.startsWith("text/") || mime.includes("word") || mime.includes("document")) return "\u{1F4C4}";
+    if (mime.includes("zip") || mime.includes("compressed") || mime.includes("archive")) return "\u{1F5C4}\u{FE0F}";
+    if (mime.startsWith("audio/")) return "\u{1F3B5}";
+    if (mime.startsWith("video/")) return "\u{1F3AC}";
+    return "\u{1F4CE}";
+  }
+
+  function renderAttachments(attachments) {
+    if (!attachmentsField || !attachmentsList) return;
+    attachmentsList.innerHTML = "";
+
+    if (!Array.isArray(attachments) || attachments.length === 0) {
+      attachmentsField.classList.add("hidden");
+      return;
+    }
+
+    attachments.forEach((attachment, index) => {
+      const id = attachment.id || `attachment-${index}`;
+      attachment.id = id;
+
+      const row = document.createElement("label");
+      row.className = "attachment-option";
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.dataset.attachmentId = id;
+      checkbox.checked = true;
+
+      const icon = document.createElement("span");
+      icon.className = "attachment-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = attachmentIconFor(attachment.mimeType);
+
+      const text = document.createElement("span");
+      text.className = "attachment-text";
+
+      const name = document.createElement("span");
+      name.className = "attachment-name";
+      name.textContent = attachment.filename || "Attachment";
+      name.title = name.textContent;
+      text.appendChild(name);
+
+      const metaText = [attachment.mimeType, attachment.sizeText].filter(Boolean).join(" · ");
+      if (metaText) {
+        const meta = document.createElement("span");
+        meta.className = "attachment-meta";
+        meta.textContent = metaText;
+        text.appendChild(meta);
+      }
+
+      row.appendChild(checkbox);
+      row.appendChild(icon);
+      row.appendChild(text);
+      attachmentsList.appendChild(row);
+    });
+
+    attachmentsField.classList.remove("hidden");
+  }
+
+  function selectedAttachments() {
+    const attachments = Array.isArray(extractedData?.attachments) ? extractedData.attachments : [];
+    if (!attachments.length || !attachmentsList) return [];
+    const selectedIDs = new Set(
+      [...attachmentsList.querySelectorAll("input[type='checkbox']:checked")]
+        .map((input) => input.dataset.attachmentId)
+    );
+    return attachments.map((attachment) => ({
+      ...attachment,
+      selected: selectedIDs.has(attachment.id),
+    }));
   }
 
   async function ensureContentScript(tabId) {
@@ -314,6 +396,28 @@
     }
   }
 
+  async function diagnoseNativeHost() {
+    if (!diagnoseBtn) return;
+    diagnoseBtn.disabled = true;
+    const prevLabel = diagnoseBtn.textContent;
+    diagnoseBtn.textContent = "Checking...";
+
+    try {
+      const result = await runtime.runtime.sendMessage({ action: "diagnoseNativeHost" });
+      if (result?.success) {
+        const storeAccess = result.storeAccessError ? ` Store issue: ${result.storeAccessError}` : "";
+        showStatus("success", `Native host connected.${storeAccess}`);
+      } else {
+        showStatus("error", result?.hint || result?.error || "Native host check failed.");
+      }
+    } catch (err) {
+      showStatus("error", `Native host check failed: ${err.message}`);
+    } finally {
+      diagnoseBtn.disabled = false;
+      diagnoseBtn.textContent = prevLabel;
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Extraction
   // ---------------------------------------------------------------------------
@@ -401,6 +505,7 @@
   }
 
   async function reviewWithAI() {
+    console.log("[Pipeline popup] reviewWithAI clicked, extractedData?", !!extractedData);
     if (!extractedData) return;
 
     setSavingState("review");
@@ -408,10 +513,12 @@
 
     try {
       const dataToReview = getEditedData();
+      console.log("[Pipeline popup] sending reviewJobWithAI with", Array.isArray(dataToReview.attachments) ? dataToReview.attachments.length : 0, "attachment entries");
       const result = await runtime.runtime.sendMessage({
         action: "reviewJobWithAI",
         data: dataToReview,
       });
+      console.log("[Pipeline popup] reviewJobWithAI response:", result);
 
       if (result?.success) {
         showStatus("success", "Sent to Pipeline for AI review.");
@@ -441,12 +548,14 @@
   async function doSave(saveForLater) {
     try {
       const dataToSave = getEditedData();
+      console.log("[Pipeline popup] sending saveJobToPipeline, saveForLater?", saveForLater);
 
       const result = await runtime.runtime.sendMessage({
         action: "saveJobToPipeline",
         data: dataToSave,
         saveForLater,
       });
+      console.log("[Pipeline popup] saveJobToPipeline response:", result);
 
       if (result?.success) {
         showStatus("success", saveForLater ? "Saved for later in Pipeline!" : "Saved to Pipeline!");
@@ -481,6 +590,7 @@
   reviewAIBtn.addEventListener("click", reviewWithAI);
   saveForLaterBtn.addEventListener("click", () => saveJob(true));
   copyJsonBtn.addEventListener("click", copyParsedJson);
+  if (diagnoseBtn) diagnoseBtn.addEventListener("click", diagnoseNativeHost);
   debugBtn.addEventListener("click", copyDebugPacket);
   domDebugBtn.addEventListener("click", copyDomDebugPacket);
   reExtractBtn.addEventListener("click", () => {

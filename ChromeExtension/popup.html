@@ -52,6 +52,10 @@
         <label for="preview-description">Description</label>
         <textarea id="preview-description" class="field-textarea" rows="5"></textarea>
       </div>
+      <div id="attachments-field" class="field hidden">
+        <label>Attachments</label>
+        <div id="attachments-list" class="attachments-list"></div>
+      </div>
 
       <div class="action-buttons">
         <button id="re-extract-btn" class="btn-secondary hidden">Re-extract from page</button>
@@ -83,6 +87,7 @@
     </div>
 
     <div class="debug-tools">
+      <button id="diagnose-btn" class="btn-secondary">Check Chrome Host</button>
       <button id="debug-btn" class="btn-secondary">Copy Debug Packet</button>
       <button id="dom-debug-btn" class="btn-secondary">Copy DOM Debug</button>
     </div>

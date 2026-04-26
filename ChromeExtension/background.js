@@ -2,9 +2,13 @@
 // Routes messages between content script and native layer (Safari native handler
 // or Chrome native messaging host).
 
+console.log("[Pipeline SW] background.js loaded at", new Date().toISOString());
+
 const isSafari = typeof browser !== "undefined" && typeof browser.runtime.sendNativeMessage === "function";
 const NATIVE_MESSAGE_TIMEOUT_MS = 60000;
 const NATIVE_TIMEOUT_ERROR = "Native host timed out. Check Pipeline app permissions and host install.";
+const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+const MAX_TOTAL_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
 // ---------------------------------------------------------------------------
 // Tab extraction cache
@@ -53,15 +57,36 @@ function withTimeout(promise, timeoutMs, message) {
 }
 
 runtime.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  console.log("[Pipeline SW] onMessage:", request?.action, "from", sender?.tab?.url || "popup");
+
   if (request.action === "saveJobToPipeline") {
     handleSave(request.data, Boolean(request.saveForLater))
-      .then((result) => sendResponse(result))
-      .catch((err) => sendResponse({ success: false, error: err.message }));
+      .then((result) => {
+        console.log("[Pipeline SW] handleSave →", result);
+        sendResponse(result);
+      })
+      .catch((err) => {
+        console.error("[Pipeline SW] handleSave threw:", err);
+        sendResponse({ success: false, error: err.message });
+      });
     return true; // async
   }
 
   if (request.action === "reviewJobWithAI") {
     handleReview(request.data)
+      .then((result) => {
+        console.log("[Pipeline SW] handleReview →", result);
+        sendResponse(result);
+      })
+      .catch((err) => {
+        console.error("[Pipeline SW] handleReview threw:", err);
+        sendResponse({ success: false, error: err.message });
+      });
+    return true;
+  }
+
+  if (request.action === "diagnoseNativeHost") {
+    handleDiagnose()
       .then((result) => sendResponse(result))
       .catch((err) => sendResponse({ success: false, error: err.message }));
     return true;
@@ -97,6 +122,7 @@ runtime.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
 async function sendNativeMessage(command, payload) {
   const message = { command, ...payload };
+  console.log("[Pipeline SW] sendNativeMessage", command, "payload keys:", Object.keys(payload), "isSafari:", isSafari);
 
   if (isSafari) {
     // Safari Web Extension — sends to SafariWebExtensionHandler
@@ -115,7 +141,12 @@ async function sendNativeMessage(command, payload) {
         message,
         (response) => {
           if (chrome.runtime.lastError) {
-            reject(new Error(chrome.runtime.lastError.message));
+            const original = chrome.runtime.lastError.message || "";
+            const stale = /native messaging host( | not | not found| was not found)|specified native messaging host/i.test(original);
+            const friendly = stale
+              ? "Pipeline native host is not installed or its binary path is stale. Open Pipeline in Xcode and rebuild (Cmd+R) to re-register the host."
+              : original;
+            reject(new Error(friendly));
           } else {
             resolve(response);
           }
@@ -153,6 +184,7 @@ async function handleSave(jobData, saveForLater = false) {
 
 async function handleReview(jobData) {
   try {
+    const attachments = await fetchSelectedAttachments(jobData.attachments || []);
     const response = await sendNativeMessage("review", {
       url: jobData.url,
       title: jobData.title,
@@ -161,11 +193,78 @@ async function handleReview(jobData) {
       description: jobData.description,
       rawText: jobData.rawText || jobData.description,
       platform: jobData.platform,
+      attachments,
     });
     return response;
   } catch (err) {
     return { success: false, error: err.message };
   }
+}
+
+async function handleDiagnose() {
+  try {
+    const callerOrigin = runtime.runtime?.id ? `chrome-extension://${runtime.runtime.id}/` : "";
+    return await sendNativeMessage("diagnose", { callerOrigin });
+  } catch (err) {
+    return {
+      success: false,
+      error: err.message,
+      hint: "Check that the Chrome native messaging host is installed, the extension ID matches onkppiodpcchcgjcfkpdbaiadjdcaejf, and Chrome was restarted after install.",
+    };
+  }
+}
+
+async function fetchSelectedAttachments(attachments) {
+  const selected = attachments.filter((attachment) => attachment?.selected && attachment.url);
+  const payload = [];
+  let totalBytes = 0;
+
+  for (const attachment of selected) {
+    const response = await fetch(attachment.url, { credentials: "include" });
+    if (!response.ok) {
+      payload.push({
+        id: attachment.id,
+        filename: attachment.filename || "attachment",
+        mimeType: attachment.mimeType || "",
+        error: `Download failed: HTTP ${response.status}`,
+      });
+      continue;
+    }
+
+    const blob = await response.blob();
+    if (blob.size > MAX_ATTACHMENT_BYTES || totalBytes + blob.size > MAX_TOTAL_ATTACHMENT_BYTES) {
+      payload.push({
+        id: attachment.id,
+        filename: attachment.filename || "attachment",
+        mimeType: blob.type || attachment.mimeType || "",
+        size: blob.size,
+        error: "Attachment skipped because it is too large for browser handoff.",
+      });
+      continue;
+    }
+
+    const base64Data = await blobToBase64(blob);
+    totalBytes += blob.size;
+    payload.push({
+      id: attachment.id,
+      filename: attachment.filename || "attachment",
+      mimeType: blob.type || attachment.mimeType || "",
+      size: blob.size,
+      base64Data,
+    });
+  }
+
+  return payload.filter((attachment) => attachment.base64Data);
+}
+
+async function blobToBase64(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
+  }
+  return btoa(binary);
 }
 
 async function handleDuplicateCheck(jobData) {

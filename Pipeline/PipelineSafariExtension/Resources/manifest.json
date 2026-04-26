@@ -19,7 +19,9 @@
     "https://*.lever.co/*",
     "https://*.workday.com/*",
     "https://*.myworkdayjobs.com/*",
-    "https://*.instahyre.com/*"
+    "https://*.instahyre.com/*",
+    "https://mail.google.com/*",
+    "https://*.googleusercontent.com/*"
   ],
 
   "background": {
@@ -40,7 +42,8 @@
         "https://*.lever.co/*",
         "https://*.workday.com/*/job/*",
         "https://*.myworkdayjobs.com/*",
-        "https://*.instahyre.com/job/*"
+        "https://*.instahyre.com/job/*",
+        "https://mail.google.com/*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle"

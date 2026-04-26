@@ -2455,6 +2455,161 @@
     return Boolean(siteKey && siteKey !== SITE_KEYS.Other);
   }
 
+  function isGmail() {
+    return location.hostname === "mail.google.com";
+  }
+
+  function extractGmailMessageData() {
+    const messageRoot =
+      [...document.querySelectorAll(".adn, [role='listitem']")]
+        .filter((node) => node.offsetParent !== null)
+        .pop() || document.querySelector("[role='main']") || document.body;
+
+    const subject = normalizeText(
+      document.querySelector("h2.hP")?.textContent ||
+      document.querySelector("[data-thread-perm-id]")?.textContent ||
+      document.title.replace(/\s+-\s+Gmail\s*$/i, "")
+    );
+    const sender = normalizeText(
+      messageRoot.querySelector(".gD[email]")?.getAttribute("email") ||
+      messageRoot.querySelector(".gD")?.textContent ||
+      ""
+    );
+    const body = normalizeText(
+      [...messageRoot.querySelectorAll(".a3s")]
+        .map((node) => node.innerText || node.textContent || "")
+        .filter(Boolean)
+        .join("\n\n") ||
+      messageRoot.innerText ||
+      document.body.innerText
+    );
+
+    const attachments = collectGmailAttachments(messageRoot);
+    const descriptionParts = [
+      subject ? `Email subject: ${subject}` : "",
+      sender ? `Sender: ${sender}` : "",
+      body,
+    ].filter(Boolean);
+
+    return {
+      title: subject || "Email job lead",
+      company: "",
+      location: "",
+      description: descriptionParts.join("\n\n").slice(0, MAX_DESCRIPTION_LENGTH),
+      rawText: body.slice(0, DEBUG_TEXT_LIMIT),
+      salary: "",
+      postedAt: "",
+      applicationDeadline: "",
+      url: window.location.href,
+      platform: "Gmail",
+      attachments,
+      extractionQuality: {
+        confidence: body || attachments.length ? 0.9 : 0,
+        resultState: RESULT_STATE.SUCCESS,
+        siteKey: "gmail",
+        variantKey: "gmail-message",
+        adapterVersion: ADAPTER_VERSION,
+        fallbackUsed: false,
+        validationErrors: [],
+        sources: {
+          title: "gmail-subject",
+          company: "",
+          location: "",
+          description: "gmail-message",
+          contact: "",
+          salary: "",
+          postedAt: "",
+          applicationDeadline: "",
+        },
+      },
+    };
+  }
+
+  function collectGmailAttachments(root) {
+    const FILENAME_PATTERN = /[\w()\-+ .,'’&]+\.[a-z0-9]{2,5}\b/i;
+    const SIZE_PATTERN = /\b(\d+(?:[.,]\d+)?)\s*(bytes?|B|KB|MB|GB|TB)\b/i;
+
+    const cleanText = (value) => {
+      const text = normalizeText(value || "").replace(/\s+/g, " ").trim();
+      // Strip a trailing repeated phrase like "name.pdfname.pdf" → "name.pdf"
+      const half = Math.floor(text.length / 2);
+      if (half > 0 && text.slice(0, half) === text.slice(half)) {
+        return text.slice(0, half);
+      }
+      return text;
+    };
+
+    const filenameFromDescendants = (node) => {
+      const elements = node.querySelectorAll("*");
+      for (const el of elements) {
+        const own = Array.from(el.childNodes)
+          .filter((child) => child.nodeType === Node.TEXT_NODE)
+          .map((child) => child.textContent || "")
+          .join(" ")
+          .trim();
+        if (!own) continue;
+        const match = own.match(FILENAME_PATTERN);
+        if (match) return match[0].trim();
+      }
+      return "";
+    };
+
+    const sizeFromNode = (node) => {
+      const haystack = [
+        node.getAttribute?.("aria-label"),
+        node.closest("[aria-label]")?.getAttribute?.("aria-label"),
+        node.textContent,
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const match = haystack.match(SIZE_PATTERN);
+      return match ? match[0].trim() : "";
+    };
+
+    const seen = new Set();
+    const attachments = [];
+    const candidates = [
+      ...root.querySelectorAll("[download_url]"),
+      ...root.querySelectorAll("a[download][href], a[href*='view=att'], a[href*='disp=attd']"),
+    ];
+
+    for (const node of candidates) {
+      const rawDownloadURL = node.getAttribute("download_url") || "";
+      const downloadParts = rawDownloadURL.split(":");
+      const mimeType = downloadParts.length >= 3 ? downloadParts[0] : "";
+      const filenameFromDownload = downloadParts.length >= 3 ? downloadParts[1] : "";
+      const urlFromDownload = downloadParts.length >= 3 ? downloadParts.slice(2).join(":") : "";
+
+      const ariaLabel = node.getAttribute("aria-label") || "";
+      const ariaFilenameMatch = ariaLabel.match(FILENAME_PATTERN);
+
+      const rawFilename =
+        node.getAttribute("download") ||
+        filenameFromDownload ||
+        (ariaFilenameMatch ? ariaFilenameMatch[0] : "") ||
+        filenameFromDescendants(node) ||
+        "";
+
+      const filename = cleanText(rawFilename) || "attachment";
+
+      const href = urlFromDownload || node.getAttribute("href") || "";
+      const url = href ? new URL(href, window.location.href).href : "";
+      const key = `${filename}|${url}`;
+      if (!filename || !url || seen.has(key)) continue;
+      seen.add(key);
+
+      attachments.push({
+        id: `gmail-${attachments.length}`,
+        filename,
+        mimeType,
+        url,
+        sizeText: sizeFromNode(node),
+      });
+    }
+
+    return attachments;
+  }
+
   function firstMatchingSelector(selectors, root = document) {
     for (const selector of selectors || []) {
       try {
@@ -3003,6 +3158,20 @@
     if (request.action === "extractJobData") {
       (async () => {
         try {
+          if (isGmail()) {
+            const data = extractGmailMessageData();
+            if (!data.description && !data.attachments.length) {
+              sendResponse({
+                success: false,
+                error: "Open an email conversation before capturing Gmail attachments.",
+                diagnostics: { platform: "Gmail", resultState: RESULT_STATE.UNSUPPORTED, confidence: 0 },
+              });
+              return;
+            }
+            sendResponse({ success: true, data });
+            return;
+          }
+
           const outcome = await extractJobDataWithRetries();
           if (!outcome?.payload || outcome.resultState !== RESULT_STATE.SUCCESS) {
             sendResponse({
