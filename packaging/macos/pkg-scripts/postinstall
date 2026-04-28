@@ -10,12 +10,14 @@ SYSTEM_DIR="/Library/Google/Chrome/NativeMessagingHosts"
 SYSTEM_MANIFEST="${SYSTEM_DIR}/${HOST_NAME}.json"
 
 if [ ! -x "${HOST_PATH}" ]; then
-    echo "warning: ${HOST_PATH} is missing or not executable; skipping Chrome native host registration"
+    echo "warning: ${HOST_PATH} is missing or not executable; skipping native host registration"
     exit 0
 fi
 
+# Write the canonical manifest at the system-wide Chrome path. Modern personal
+# Chrome ignores this and reads the per-user path below; we keep it for the
+# managed (MDM-deployed) Chrome case which still consults /Library.
 mkdir -p "${SYSTEM_DIR}"
-
 cat > "${SYSTEM_MANIFEST}" <<MANIFEST
 {
   "name": "${HOST_NAME}",
@@ -29,18 +31,56 @@ cat > "${SYSTEM_MANIFEST}" <<MANIFEST
 MANIFEST
 
 CONSOLE_USER="$(stat -f '%Su' /dev/console 2>/dev/null || true)"
-if [ -n "${CONSOLE_USER}" ] && [ "${CONSOLE_USER}" != "root" ]; then
-    USER_HOME="$(dscl . -read "/Users/${CONSOLE_USER}" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
-    if [ -n "${USER_HOME}" ]; then
-        # Chrome on recent macOS only resolves native-host manifests under the
-        # per-user path; the system-wide one in /Library is ignored. Mirror the
-        # manifest into the console user's profile so Chrome (and Dia) can find
-        # it without depending on the system-wide search path.
-        USER_DIR="${USER_HOME}/Library/Application Support/Google/Chrome/NativeMessagingHosts"
-        USER_MANIFEST="${USER_DIR}/${HOST_NAME}.json"
-        sudo -u "${CONSOLE_USER}" mkdir -p "${USER_DIR}"
-        sudo -u "${CONSOLE_USER}" cp "${SYSTEM_MANIFEST}" "${USER_MANIFEST}"
-    fi
+if [ -z "${CONSOLE_USER}" ] || [ "${CONSOLE_USER}" = "root" ]; then
+    exit 0
 fi
+
+USER_HOME="$(dscl . -read "/Users/${CONSOLE_USER}" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+if [ -z "${USER_HOME}" ]; then
+    exit 0
+fi
+
+# Each entry below is a Chromium-based browser's UserDataDir, relative to
+# ~/Library/Application Support. Native-host manifests live at
+# <UserDataDir>/NativeMessagingHosts. The same manifest body works for every
+# browser because the extension's public key is pinned in its manifest, so
+# the extension ID (and therefore the allowed_origins entry above) is stable
+# across Chromium forks.
+#
+# Note: Dia and Arc (both from The Browser Company) read Chrome's per-user
+# manifest path as a Chrome-compat fallback, so the Google/Chrome write below
+# is what makes them work today. Writing into Dia/Arc's own paths as well is
+# defensive — costs nothing, protects us if that fallback ever goes away.
+APP_SUPPORT="${USER_HOME}/Library/Application Support"
+BROWSER_USER_DATA_DIRS=(
+    "Google/Chrome"
+    "Google/Chrome Beta"
+    "Google/Chrome Canary"
+    "Google/Chrome Dev"
+    "Chromium"
+    "Microsoft Edge"
+    "Microsoft Edge Beta"
+    "Microsoft Edge Dev"
+    "Microsoft Edge Canary"
+    "BraveSoftware/Brave-Browser"
+    "BraveSoftware/Brave-Browser-Beta"
+    "BraveSoftware/Brave-Browser-Nightly"
+    "Vivaldi"
+    "com.operasoftware.Opera"
+    "Yandex/YandexBrowser"
+    # Browsers that nest their UserDataDir under "User Data".
+    "Arc/User Data"
+    "Dia/User Data"
+)
+
+for rel_dir in "${BROWSER_USER_DATA_DIRS[@]}"; do
+    user_data_dir="${APP_SUPPORT}/${rel_dir}"
+    [ -d "${user_data_dir}" ] || continue
+
+    target_dir="${user_data_dir}/NativeMessagingHosts"
+    target_manifest="${target_dir}/${HOST_NAME}.json"
+    sudo -u "${CONSOLE_USER}" mkdir -p "${target_dir}"
+    sudo -u "${CONSOLE_USER}" cp "${SYSTEM_MANIFEST}" "${target_manifest}"
+done
 
 exit 0
