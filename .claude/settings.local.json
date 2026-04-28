@@ -20,7 +20,8 @@
       "Bash(gh repo *)",
       "Bash(curl -sL https://raw.githubusercontent.com/santifer/career-ops/main/modes/oferta.md -o /tmp/co_oferta.md)",
       "Read(//tmp/**)",
-      "Bash(curl -sL https://raw.githubusercontent.com/santifer/career-ops/main/modes/scan.md -o /tmp/co_scan.md)"
+      "Bash(curl -sL https://raw.githubusercontent.com/santifer/career-ops/main/modes/scan.md -o /tmp/co_scan.md)",
+      "Read(//Users/adarsh/Library/Developer/Xcode/DerivedData/Pipeline-gshqsdepdpitdacsylwbqklasazk/Build/Products/Debug/**)"
     ]
   },
   "spinnerVerbs": {
