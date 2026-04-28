@@ -3,6 +3,22 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# ---------------------------------------------------------------------------
+# Release version — single source of truth.
+#
+# Marketing version is bumped manually per release. Build number is a
+# YYMMDDHHMM timestamp so it is monotonically increasing across builds —
+# this matters because the .pkg includes <upgrade-bundle>, which makes
+# macOS Installer silently skip the bundle copy when the on-disk
+# CFBundleVersion is greater than the pkg's. These values are passed to
+# xcodebuild as build-setting overrides, so every target/configuration in
+# the archive picks them up automatically. The MARKETING_VERSION /
+# CURRENT_PROJECT_VERSION entries in Pipeline.xcodeproj/project.pbxproj
+# are only used for direct Xcode builds (Cmd+R).
+# ---------------------------------------------------------------------------
+RELEASE_MARKETING_VERSION="0.9"
+RELEASE_BUILD_NUMBER="$(date +%y%m%d%H%M)"
+
 usage() {
     cat <<'EOF'
 Build, sign, package, notarize, and staple a macOS release for Pipeline.
@@ -501,6 +517,8 @@ xcode_archive_cmd=(
     -archivePath "${ARCHIVE_PATH}"
     DEVELOPMENT_TEAM="${TEAM_ID}"
     CODE_SIGN_STYLE=Automatic
+    MARKETING_VERSION="${RELEASE_MARKETING_VERSION}"
+    CURRENT_PROJECT_VERSION="${RELEASE_BUILD_NUMBER}"
 )
 
 xcode_export_cmd=(
