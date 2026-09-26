@@ -109,6 +109,7 @@ struct ContentView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .pipelinePendingJobImportDidChange)) { _ in
+            PendingJobImportService.claimUnpresented()
             selectedDestination = .applications(.all)
             addApplicationInitialTab = .aiParse
             showingAddApplication = true
@@ -393,7 +394,7 @@ struct ContentView: View {
 
     @MainActor
     private func presentPendingJobImportIfNeeded() {
-        guard PendingJobImportService.loadLatest() != nil else { return }
+        guard !PendingJobImportService.claimUnpresented().isEmpty else { return }
         selectedDestination = .applications(.all)
         addApplicationInitialTab = .aiParse
         showingAddApplication = true

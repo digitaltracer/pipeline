@@ -236,6 +236,13 @@ struct AIParseFormView: View {
                 pendingAttachmentChips(pending.capturedPage.attachments)
             }
 
+            if aiViewModel.waitingImportCount > 1 {
+                let moreCount = aiViewModel.waitingImportCount - 1
+                Text("\(moreCount) more capture\(moreCount == 1 ? "" : "s") waiting")
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(.secondary)
+            }
+
             Button {
                 Task { await aiViewModel.parsePendingBrowserImport() }
             } label: {

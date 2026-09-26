@@ -38,6 +38,8 @@ final class AIParsingViewModel {
     var waitingForBrowserCapture: Bool = false
     var pendingBrowserImport: PendingJobImport?
     var capturedAttachments: [JobCapturedAttachment] = []
+    private(set) var activeImportID: UUID?
+    private(set) var waitingImportCount = 0
 
     // Services
     private let settingsViewModel: SettingsViewModel
@@ -139,6 +141,8 @@ final class AIParsingViewModel {
                 throw AIServiceError.noDataExtracted
             }
             parsedData = parsed
+            activeImportID = nil
+            capturedAttachments = []
             browserHandoffURL = nil
             waitingForBrowserCapture = false
             AIParseDebugLogger.info("AIParsingViewModel: parse completed successfully.")
@@ -195,12 +199,16 @@ final class AIParsingViewModel {
     @MainActor
     func parsePendingBrowserImport() async {
         guard let pendingBrowserImport else { return }
-        await parseCapturedPage(pendingBrowserImport.capturedPage, removeWhenDone: pendingBrowserImport.id)
+        await parseCapturedPage(pendingBrowserImport.capturedPage, importID: pendingBrowserImport.id)
     }
 
     @MainActor
     func refreshPendingBrowserImport() {
-        guard let latest = PendingJobImportService.loadLatest() else { return }
+        let waiting = PendingJobImportService.loadAll()
+            .filter { $0.id != activeImportID }
+            .sorted { $0.createdAt > $1.createdAt }
+        waitingImportCount = waiting.count
+        guard let latest = waiting.first else { return }
         pendingBrowserImport = latest
         waitingForBrowserCapture = false
         browserHandoffURL = nil
@@ -227,6 +235,8 @@ final class AIParsingViewModel {
         let model = parseModel
         batchResults = urls.map { BatchParseResult(url: $0) }
         parsedData = nil
+        activeImportID = nil
+        capturedAttachments = []
         error = nil
         browserHandoffURL = nil
 
@@ -296,7 +306,7 @@ final class AIParsingViewModel {
     }
 
     @MainActor
-    private func parseCapturedPage(_ page: JobCapturedPage, removeWhenDone importID: UUID?) async {
+    private func parseCapturedPage(_ page: JobCapturedPage, importID: UUID) async {
         refreshConfiguration()
         let model = parseModel
         let requestStartedAt = Date()
@@ -324,10 +334,9 @@ final class AIParsingViewModel {
             parsedData = parsed
             jobURL = page.url
             capturedAttachments = page.attachments
+            activeImportID = importID
             pendingBrowserImport = nil
-            if let importID {
-                PendingJobImportService.remove(id: importID)
-            }
+            waitingImportCount = PendingJobImportService.loadAll().filter { $0.id != importID }.count
             recordUsage(
                 provider: parseProvider,
                 model: model,
@@ -393,10 +402,61 @@ final class AIParsingViewModel {
         viewModel.platform = Platform.detect(from: jobURL)
     }
 
+    // MARK: - Capture Save Progress
+
+    /// The application saved earlier from the active capture, if it still exists.
     @MainActor
-    func saveCapturedAttachments(for application: JobApplication) throws {
-        guard let modelContext, !capturedAttachments.isEmpty else { return }
-        try BrowserCapturedAttachmentService.save(capturedAttachments, for: application, in: modelContext)
+    func previouslySavedApplication() -> JobApplication? {
+        guard let modelContext,
+              let importID = activeImportID,
+              let applicationID = PendingJobImportService.load(id: importID)?.savedApplicationID else {
+            return nil
+        }
+        var descriptor = FetchDescriptor<JobApplication>(predicate: #Predicate { $0.id == applicationID })
+        descriptor.fetchLimit = 1
+        return try? modelContext.fetch(descriptor).first
+    }
+
+    @MainActor
+    func recordSavedApplication(_ application: JobApplication) throws {
+        guard let importID = activeImportID else { return }
+        try PendingJobImportService.update(id: importID) { item in
+            guard item.savedApplicationID != application.id else { return }
+            item.savedApplicationID = application.id
+            item.savedAttachmentIDs = []
+        }
+    }
+
+    /// Saves capture attachments not yet saved for the active capture; returns how many were skipped.
+    @MainActor
+    func saveCapturedAttachments(for application: JobApplication) throws -> Int {
+        guard let modelContext, !capturedAttachments.isEmpty else { return 0 }
+        let importID = activeImportID
+        let alreadySaved = Set(importID.flatMap { PendingJobImportService.load(id: $0)?.savedAttachmentIDs } ?? [])
+        let unsaved = capturedAttachments.filter { !alreadySaved.contains($0.id) }
+
+        let skipped = try BrowserCapturedAttachmentService.save(unsaved, for: application, in: modelContext) { attachment in
+            guard let importID else { return }
+            try PendingJobImportService.update(id: importID) { item in
+                item.savedAttachmentIDs = (item.savedAttachmentIDs ?? []) + [attachment.id]
+            }
+        }
+        return skipped.count
+    }
+
+    @MainActor
+    func removeActiveImport() {
+        if let activeImportID {
+            PendingJobImportService.remove(id: activeImportID)
+        }
+        activeImportID = nil
+        capturedAttachments = []
+    }
+
+    @MainActor
+    func keepActiveImportForLater() {
+        guard let activeImportID else { return }
+        _ = try? PendingJobImportService.update(id: activeImportID) { $0.autoPresented = true }
     }
 
     // MARK: - Reset
@@ -411,6 +471,7 @@ final class AIParsingViewModel {
         waitingForBrowserCapture = false
         pendingBrowserImport = nil
         capturedAttachments = []
+        activeImportID = nil
     }
 
     private func normalizedInputURLs() -> [String] {

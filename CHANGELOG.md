@@ -4,7 +4,7 @@
 
 ### Added
 
-- Added multi-URL AI job parsing, browser handoff for blocked pages, extension-captured AI review for authenticated job postings, and Gmail attachment handoff into AI review.
+- Added multi-URL AI job parsing, browser handoff for blocked pages, extension-captured AI review for authenticated job postings, and Gmail attachment handoff into AI review. Captures stay queued until the application and its attachments are saved or you discard them, a retry after a failed save updates the same application without duplicating attachments, skipped attachments are reported, a full capture queue is refused with an error in the extension, and the AI Parse tab shows how many more captures are waiting.
 
 ### Changed
 

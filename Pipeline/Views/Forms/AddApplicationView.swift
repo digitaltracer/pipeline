@@ -12,6 +12,9 @@ struct AddApplicationView: View {
     @State private var saveErrorMessage: String?
     @State private var rejectionPromptActivity: ApplicationActivity?
     @State private var dismissAfterRejectionPrompt = false
+    @State private var showingCaptureDismissChoice = false
+    @State private var saveResultAwaitingSkipNotice: AddEditApplicationViewModel.SaveResult?
+    @State private var skippedAttachmentCount = 0
     @Environment(\.colorScheme) private var colorScheme
     let initialTab: AddTab
     let settingsViewModel: SettingsViewModel
@@ -117,7 +120,7 @@ struct AddApplicationView: View {
                 .navigationTitle("Add Application")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }
+                        Button("Cancel") { requestCancel() }
                     }
 
                     ToolbarItem(placement: .confirmationAction) {
@@ -165,9 +168,43 @@ struct AddApplicationView: View {
                 }
             )
         }
+        .alert("Some Attachments Were Not Saved", isPresented: Binding(
+            get: { saveResultAwaitingSkipNotice != nil },
+            set: { if !$0 { saveResultAwaitingSkipNotice = nil } }
+        )) {
+            Button("OK") {
+                if let result = saveResultAwaitingSkipNotice {
+                    saveResultAwaitingSkipNotice = nil
+                    completeSave(result)
+                }
+            }
+        } message: {
+            Text("\(skippedAttachmentCount) captured attachment\(skippedAttachmentCount == 1 ? " was" : "s were") skipped because \(skippedAttachmentCount == 1 ? "it was" : "they were") unreadable or larger than 8 MB.")
+        }
+        .confirmationDialog(
+            "Keep this browser capture?",
+            isPresented: $showingCaptureDismissChoice,
+            titleVisibility: .visible
+        ) {
+            Button("Keep Capture for Later") {
+                aiViewModel.keepActiveImportForLater()
+                dismiss()
+            }
+            Button("Discard Capture", role: .destructive) {
+                aiViewModel.removeActiveImport()
+                dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("A kept capture stays in the AI Parse tab until you save or discard it.")
+        }
+        .interactiveDismissDisabled(aiViewModel.activeImportID != nil)
         .onAppear {
             aiViewModel.modelContext = modelContext
             selectedTab = initialTab
+        }
+        .onDisappear {
+            aiViewModel.keepActiveImportForLater()
         }
         .onReceive(NotificationCenter.default.publisher(for: .pipelinePendingJobImportDidChange)) { _ in
             withAnimation(.easeInOut(duration: 0.2)) {
@@ -178,17 +215,45 @@ struct AddApplicationView: View {
 
     private func saveApplication() {
         do {
+            if !viewModel.isEditing, let existing = aiViewModel.previouslySavedApplication() {
+                viewModel.isEditing = true
+                viewModel.editingApplication = existing
+            }
             let result = try viewModel.save(context: modelContext)
-            try aiViewModel.saveCapturedAttachments(for: result.application)
-            if let activityID = result.rejectionStatusActivityID,
-               let activity = result.application.sortedActivities.first(where: { $0.id == activityID }) {
-                dismissAfterRejectionPrompt = true
-                rejectionPromptActivity = activity
+            // Retries in this session update the same application.
+            viewModel.isEditing = true
+            viewModel.editingApplication = result.application
+
+            try aiViewModel.recordSavedApplication(result.application)
+            let skippedCount = try aiViewModel.saveCapturedAttachments(for: result.application)
+            aiViewModel.removeActiveImport()
+
+            if skippedCount > 0 {
+                skippedAttachmentCount = skippedCount
+                saveResultAwaitingSkipNotice = result
             } else {
-                dismiss()
+                completeSave(result)
             }
         } catch {
             saveErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func completeSave(_ result: AddEditApplicationViewModel.SaveResult) {
+        if let activityID = result.rejectionStatusActivityID,
+           let activity = result.application.sortedActivities.first(where: { $0.id == activityID }) {
+            dismissAfterRejectionPrompt = true
+            rejectionPromptActivity = activity
+        } else {
+            dismiss()
+        }
+    }
+
+    private func requestCancel() {
+        if aiViewModel.activeImportID != nil {
+            showingCaptureDismissChoice = true
+        } else {
+            dismiss()
         }
     }
 
@@ -250,7 +315,7 @@ struct AddApplicationView: View {
             Spacer()
 
             Button {
-                dismiss()
+                requestCancel()
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 13, weight: .semibold))
@@ -293,7 +358,7 @@ struct AddApplicationView: View {
                 .labelStyle(.titleAndIcon)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button("Cancel") { dismiss() }
+            Button("Cancel") { requestCancel() }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
 

@@ -46,16 +46,23 @@ public enum BrowserCapturedAttachmentService {
         }
     }
 
+    /// Returns the attachments skipped because they were invalid or too large.
     @MainActor
+    @discardableResult
     public static func save(
         _ attachments: [JobCapturedAttachment],
         for application: JobApplication,
-        in context: ModelContext
-    ) throws {
+        in context: ModelContext,
+        onSaved: (JobCapturedAttachment) throws -> Void = { _ in }
+    ) throws -> [JobCapturedAttachment] {
         let storage = ApplicationAttachmentStorageService()
+        var skipped: [JobCapturedAttachment] = []
 
         for attachment in attachments {
-            guard let data = attachment.decodedData, data.count <= maxAttachmentBytes else { continue }
+            guard let data = attachment.decodedData, data.count <= maxAttachmentBytes else {
+                skipped.append(attachment)
+                continue
+            }
 
             _ = try storage.createManagedFileAttachment(
                 data: data,
@@ -67,7 +74,10 @@ public enum BrowserCapturedAttachmentService {
                 for: application,
                 in: context
             )
+            try onSaved(attachment)
         }
+
+        return skipped
     }
 
     public static func extractText(
