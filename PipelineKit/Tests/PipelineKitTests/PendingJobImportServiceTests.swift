@@ -115,6 +115,27 @@ private func page(_ index: Int, description: String = "") -> JobCapturedPage {
     #expect(imports[0].savedApplicationID == nil)
     #expect(imports[0].savedAttachmentIDs == nil)
     #expect(imports[0].autoPresented == nil)
+    #expect(imports[0].capturedPage.postedAt == nil)
+    #expect(imports[0].capturedPage.applicationDeadline == nil)
+}
+
+@Test func jobCapturedPageDecodesLegacyJSONAndRoundTripsDates() throws {
+    let legacyJSON = """
+    {"url":"https://jobs.example.com/1","title":"Role","company":"Acme","location":"Remote",
+     "description":"Build things","rawText":"Build things","platform":"lever","attachments":[]}
+    """
+    let legacy = try JSONDecoder().decode(JobCapturedPage.self, from: Data(legacyJSON.utf8))
+    #expect(legacy.description == "Build things")
+    #expect(legacy.postedAt == nil)
+    #expect(legacy.applicationDeadline == nil)
+
+    let dated = JobCapturedPage(
+        url: "https://jobs.example.com/2",
+        postedAt: Date(timeIntervalSince1970: 1_780_000_000),
+        applicationDeadline: Date(timeIntervalSince1970: 1_790_000_000)
+    )
+    let decoded = try JSONDecoder().decode(JobCapturedPage.self, from: JSONEncoder().encode(dated))
+    #expect(decoded == dated)
 }
 
 @MainActor

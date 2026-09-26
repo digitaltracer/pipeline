@@ -142,7 +142,9 @@ enum NativeMessageHandler {
             description: description,
             rawText: rawText,
             platform: message["platform"] as? String ?? "other",
-            attachments: attachments
+            attachments: attachments,
+            postedAt: JobCaptureDateParser.parse(message["postedAt"] as? String),
+            applicationDeadline: JobCaptureDateParser.parse(message["applicationDeadline"] as? String)
         )
     }
 

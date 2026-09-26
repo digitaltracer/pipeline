@@ -31,6 +31,8 @@ public struct JobCapturedPage: Sendable, Equatable, Codable {
     public var rawText: String
     public var platform: String
     public var attachments: [JobCapturedAttachment]
+    public var postedAt: Date?
+    public var applicationDeadline: Date?
 
     public init(
         url: String,
@@ -40,7 +42,9 @@ public struct JobCapturedPage: Sendable, Equatable, Codable {
         description: String = "",
         rawText: String = "",
         platform: String = "",
-        attachments: [JobCapturedAttachment] = []
+        attachments: [JobCapturedAttachment] = [],
+        postedAt: Date? = nil,
+        applicationDeadline: Date? = nil
     ) {
         self.url = url
         self.title = title
@@ -50,6 +54,8 @@ public struct JobCapturedPage: Sendable, Equatable, Codable {
         self.rawText = rawText
         self.platform = platform
         self.attachments = attachments
+        self.postedAt = postedAt
+        self.applicationDeadline = applicationDeadline
     }
 
     public var parseText: String {

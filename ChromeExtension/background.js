@@ -193,6 +193,8 @@ async function handleReview(jobData) {
       description: jobData.description,
       rawText: jobData.rawText || jobData.description,
       platform: jobData.platform,
+      postedAt: jobData.postedAt,
+      applicationDeadline: jobData.applicationDeadline,
       attachments,
     });
     return response;

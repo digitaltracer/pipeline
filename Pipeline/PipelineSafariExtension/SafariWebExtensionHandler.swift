@@ -69,7 +69,9 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             description: description,
             rawText: message["rawText"] as? String ?? description,
             platform: message["platform"] as? String ?? "",
-            attachments: attachments
+            attachments: attachments,
+            postedAt: JobCaptureDateParser.parse(message["postedAt"] as? String),
+            applicationDeadline: JobCaptureDateParser.parse(message["applicationDeadline"] as? String)
         )
 
         do {

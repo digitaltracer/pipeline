@@ -39,6 +39,7 @@ final class AIParsingViewModel {
     var pendingBrowserImport: PendingJobImport?
     var capturedAttachments: [JobCapturedAttachment] = []
     private(set) var activeImportID: UUID?
+    private(set) var activeCapturedPage: JobCapturedPage?
     private(set) var waitingImportCount = 0
 
     // Services
@@ -142,6 +143,7 @@ final class AIParsingViewModel {
             }
             parsedData = parsed
             activeImportID = nil
+            activeCapturedPage = nil
             capturedAttachments = []
             browserHandoffURL = nil
             waitingForBrowserCapture = false
@@ -236,6 +238,7 @@ final class AIParsingViewModel {
         batchResults = urls.map { BatchParseResult(url: $0) }
         parsedData = nil
         activeImportID = nil
+        activeCapturedPage = nil
         capturedAttachments = []
         error = nil
         browserHandoffURL = nil
@@ -335,6 +338,7 @@ final class AIParsingViewModel {
             jobURL = page.url
             capturedAttachments = page.attachments
             activeImportID = importID
+            activeCapturedPage = page
             pendingBrowserImport = nil
             waitingImportCount = PendingJobImportService.loadAll().filter { $0.id != importID }.count
             recordUsage(
@@ -400,6 +404,20 @@ final class AIParsingViewModel {
         }
 
         viewModel.platform = Platform.detect(from: jobURL)
+
+        guard let page = activeCapturedPage else { return }
+        let capturedDescription = page.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !capturedDescription.isEmpty {
+            viewModel.jobDescription = capturedDescription
+        }
+        if let postedAt = page.postedAt {
+            viewModel.postedAt = postedAt
+            viewModel.hasPostedAt = true
+        }
+        if let applicationDeadline = page.applicationDeadline {
+            viewModel.applicationDeadline = applicationDeadline
+            viewModel.hasApplicationDeadline = true
+        }
     }
 
     // MARK: - Capture Save Progress
@@ -450,6 +468,7 @@ final class AIParsingViewModel {
             PendingJobImportService.remove(id: activeImportID)
         }
         activeImportID = nil
+        activeCapturedPage = nil
         capturedAttachments = []
     }
 
@@ -472,6 +491,7 @@ final class AIParsingViewModel {
         pendingBrowserImport = nil
         capturedAttachments = []
         activeImportID = nil
+        activeCapturedPage = nil
     }
 
     private func normalizedInputURLs() -> [String] {
