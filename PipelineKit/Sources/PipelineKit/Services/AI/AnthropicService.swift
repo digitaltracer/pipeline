@@ -28,12 +28,14 @@ public final class AnthropicService: AIServiceProtocol {
             throw AIServiceError.parsingError("Fetched page content was empty.")
         }
 
+        let userContent = userMessageContent(text: webContent, input: input)
+
         let requestBody: [String: Any] = [
             "model": model,
             "max_tokens": 2000,
             "system": AIServicePrompts.jobParsingPrompt,
             "messages": [
-                ["role": "user", "content": AIServicePrompts.jobParsingUserPrompt(webContent: webContent)]
+                ["role": "user", "content": userContent]
             ]
         ]
 
@@ -101,6 +103,48 @@ public final class AnthropicService: AIServiceProtocol {
             }
             return String(text.prefix(Constants.Limits.webContentMaxLength))
         }
+    }
+
+    private func userMessageContent(text: String, input: JobParseInput) -> Any {
+        let promptText = AIServicePrompts.jobParsingUserPrompt(webContent: text)
+        guard case .capturedPage(let page) = input else {
+            return promptText
+        }
+
+        let multimodalAttachments = page.attachments.filter { $0.multimodalKind != nil }
+        guard !multimodalAttachments.isEmpty else {
+            return promptText
+        }
+
+        var blocks: [[String: Any]] = []
+        for attachment in multimodalAttachments {
+            guard let kind = attachment.multimodalKind else { continue }
+            switch kind {
+            case .image:
+                blocks.append([
+                    "type": "image",
+                    "source": [
+                        "type": "base64",
+                        "media_type": attachment.resolvedMediaType,
+                        "data": attachment.base64Data
+                    ]
+                ])
+            case .pdf:
+                blocks.append([
+                    "type": "document",
+                    "source": [
+                        "type": "base64",
+                        "media_type": "application/pdf",
+                        "data": attachment.base64Data
+                    ]
+                ])
+            }
+            AIParseDebugLogger.info(
+                "AnthropicService: attaching \(kind == .image ? "image" : "pdf") block for \(attachment.filename)."
+            )
+        }
+        blocks.append(["type": "text", "text": promptText])
+        return blocks
     }
 
     private func intValue(_ value: Any?) -> Int? {

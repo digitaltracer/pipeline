@@ -32,9 +32,7 @@ public final class GeminiService: AIServiceProtocol {
         let requestBody: [String: Any] = [
             "contents": [
                 [
-                    "parts": [
-                        ["text": prompt]
-                    ]
+                    "parts": userMessageParts(text: prompt, input: input)
                 ]
             ],
             "generationConfig": [
@@ -128,6 +126,26 @@ public final class GeminiService: AIServiceProtocol {
             }
             return String(text.prefix(Constants.Limits.webContentMaxLength))
         }
+    }
+
+    private func userMessageParts(text: String, input: JobParseInput) -> [[String: Any]] {
+        var parts: [[String: Any]] = [["text": text]]
+        guard case .capturedPage(let page) = input else {
+            return parts
+        }
+
+        for attachment in page.attachments where attachment.multimodalKind != nil {
+            parts.append([
+                "inlineData": [
+                    "mimeType": attachment.resolvedMediaType,
+                    "data": attachment.base64Data
+                ]
+            ])
+            AIParseDebugLogger.info(
+                "GeminiService: attaching inlineData (\(attachment.resolvedMediaType)) for \(attachment.filename)."
+            )
+        }
+        return parts
     }
 
     private func intValue(_ value: Any?) -> Int? {

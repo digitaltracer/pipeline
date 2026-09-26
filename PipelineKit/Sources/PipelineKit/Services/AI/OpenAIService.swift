@@ -29,7 +29,7 @@ public final class OpenAIService: AIServiceProtocol {
 
         let messages: [[String: Any]] = [
             ["role": "system", "content": AIServicePrompts.jobParsingPrompt],
-            ["role": "user", "content": AIServicePrompts.jobParsingUserPrompt(webContent: webContent)]
+            ["role": "user", "content": userMessageContent(text: webContent, input: input)]
         ]
 
         let requestBody: [String: Any] = [
@@ -116,6 +116,31 @@ public final class OpenAIService: AIServiceProtocol {
             }
             return String(text.prefix(Constants.Limits.webContentMaxLength))
         }
+    }
+
+    private func userMessageContent(text: String, input: JobParseInput) -> Any {
+        let promptText = AIServicePrompts.jobParsingUserPrompt(webContent: text)
+        guard case .capturedPage(let page) = input else {
+            return promptText
+        }
+
+        let imageAttachments = page.attachments.filter { $0.multimodalKind == .image }
+        guard !imageAttachments.isEmpty else {
+            return promptText
+        }
+
+        var parts: [[String: Any]] = [["type": "text", "text": promptText]]
+        for attachment in imageAttachments {
+            let dataURI = "data:\(attachment.resolvedMediaType);base64,\(attachment.base64Data)"
+            parts.append([
+                "type": "image_url",
+                "image_url": ["url": dataURI]
+            ])
+            AIParseDebugLogger.info(
+                "OpenAIService: attaching image_url block for \(attachment.filename)."
+            )
+        }
+        return parts
     }
 
     private func intValue(_ value: Any?) -> Int? {

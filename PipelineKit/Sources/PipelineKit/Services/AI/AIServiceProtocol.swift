@@ -103,6 +103,38 @@ public struct JobCapturedAttachment: Sendable, Equatable, Codable, Identifiable 
     public var decodedData: Data? {
         Data(base64Encoded: base64Data)
     }
+
+    public enum MultimodalKind {
+        case image
+        case pdf
+    }
+
+    public var multimodalKind: MultimodalKind? {
+        let lowerMime = (mimeType ?? "").lowercased()
+        let ext = (filename as NSString).pathExtension.lowercased()
+        if lowerMime.hasPrefix("image/") || ["png", "jpg", "jpeg", "gif", "webp"].contains(ext) {
+            return .image
+        }
+        if lowerMime == "application/pdf" || ext == "pdf" {
+            return .pdf
+        }
+        return nil
+    }
+
+    public var resolvedMediaType: String {
+        if let mimeType, !mimeType.isEmpty {
+            return mimeType
+        }
+        let ext = (filename as NSString).pathExtension.lowercased()
+        switch ext {
+        case "png": return "image/png"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "gif": return "image/gif"
+        case "webp": return "image/webp"
+        case "pdf": return "application/pdf"
+        default: return "application/octet-stream"
+        }
+    }
 }
 
 // MARK: - Errors
