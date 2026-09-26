@@ -43,6 +43,7 @@ public final class JobApplication {
     public var postedAt: Date?
     public var applicationDeadline: Date?
     public var dismissedChecklistTemplateIDs: [String] = []
+    public private(set) var pendingTailoringProposalJSON: String?
 
     public var cycle: JobSearchCycle?
     public var originCycle: JobSearchCycle?
@@ -913,6 +914,21 @@ public final class JobApplication {
     public func assignCoverLetterDraft(_ draft: CoverLetterDraft?) {
         guard coverLetterDraft?.id != draft?.id else { return }
         coverLetterDraft = draft
+        updateTimestamp()
+    }
+
+    public var pendingTailoringProposal: PendingTailoringProposal? {
+        pendingTailoringProposalJSON.flatMap { try? PendingTailoringProposal.decode(fromJSON: $0) }
+    }
+
+    public func setPendingTailoringProposal(_ proposal: PendingTailoringProposal) throws {
+        pendingTailoringProposalJSON = try proposal.encodedJSON()
+        updateTimestamp()
+    }
+
+    public func clearPendingTailoringProposal() {
+        guard pendingTailoringProposalJSON != nil else { return }
+        pendingTailoringProposalJSON = nil
         updateTimestamp()
     }
 

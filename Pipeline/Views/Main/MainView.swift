@@ -648,6 +648,7 @@ struct UpcomingView: View {
     @State private var actionErrorMessage: String?
     @State private var draftingFollowUpStep: FollowUpStep?
     @State private var draftingApplication: JobApplication?
+    @State private var reviewingResumeApplication: JobApplication?
     @State private var isPreparingQueue = false
 
     private let viewModel = ApplicationDetailViewModel()
@@ -765,6 +766,9 @@ struct UpcomingView: View {
                                         onOpen: {
                                             selectedApplication = item.application
                                         },
+                                        onReviewResume: {
+                                            reviewingResumeApplication = item.application
+                                        },
                                         onPrepare: item.preparationStatus.isReadyToApply ? nil : {
                                             Task {
                                                 await prepareQueue(for: [item.application])
@@ -799,6 +803,9 @@ struct UpcomingView: View {
                                         item: item,
                                         onOpen: {
                                             selectedApplication = item.application
+                                        },
+                                        onReviewResume: {
+                                            reviewingResumeApplication = item.application
                                         },
                                         onPrepare: item.preparationStatus.isReadyToApply ? nil : {
                                             Task {
@@ -933,6 +940,9 @@ struct UpcomingView: View {
                     followUpStep: draftingFollowUpStep
                 )
             )
+        }
+        .sheet(item: $reviewingResumeApplication) { application in
+            ResumeTailoringView(application: application)
         }
         .alert("Action Failed", isPresented: Binding(
             get: { actionErrorMessage != nil },
@@ -1085,6 +1095,7 @@ struct UpcomingView: View {
 private struct ApplyQueueItemCard: View {
     let item: ApplyQueueItem
     var onOpen: () -> Void
+    var onReviewResume: () -> Void
     var onPrepare: (() -> Void)?
     var onRemove: () -> Void
     var onMarkApplied: () -> Void
@@ -1112,6 +1123,12 @@ private struct ApplyQueueItemCard: View {
                     Text(preparationSummary)
                         .font(.caption)
                         .foregroundColor(item.preparationStatus.isReadyToApply ? .green : .secondary)
+
+                    if item.preparationStatus.resumeReviewPending {
+                        Text("Resume changes ready for review")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.orange)
+                    }
 
                     HStack(spacing: 8) {
                         badge(text: "Est. \(formattedDuration(item.estimatedMinutes))", tint: .orange)
@@ -1141,6 +1158,14 @@ private struct ApplyQueueItemCard: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundColor(DesignSystem.Colors.accent)
+
+                if item.preparationStatus.resumeReviewPending {
+                    Button("Review Resume") {
+                        onReviewResume()
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(.orange)
+                }
 
                 if let onPrepare {
                     Button("Prepare Now") {

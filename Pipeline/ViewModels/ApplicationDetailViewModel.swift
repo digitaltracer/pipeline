@@ -1827,11 +1827,10 @@ final class ApplyQueuePreparationCoordinator {
 
             for payload in payloads {
                 preparedResults.append(
-                    await persist(
+                    persist(
                         payload: payload,
                         applications: applications,
-                        modelContext: modelContext,
-                        settingsViewModel: settingsViewModel
+                        modelContext: modelContext
                     )
                 )
             }
@@ -1848,11 +1847,19 @@ final class ApplyQueuePreparationCoordinator {
         apiKey: String,
         masterRevision: ResumeMasterRevision?
     ) -> ApplyQueuePreparationInput {
-        let preferredResumeSource = try? ResumeStoreService.preferredResumeSource(
+        let masterResumeSource = masterRevision.map {
+            ResumeSourceSelection(
+                kind: .masterResume,
+                rawJSON: $0.rawJSON,
+                snapshotID: nil,
+                masterRevisionID: $0.id,
+                createdAt: $0.createdAt
+            )
+        }
+        let prepStatus = SavedApplicationPreparationService.status(
             for: application,
-            in: modelContext
+            currentMasterRevisionID: masterRevision?.id
         )
-        let prepStatus = SavedApplicationPreparationService.status(for: application)
 
         return ApplyQueuePreparationInput(
             applicationID: application.id,
@@ -1879,16 +1886,16 @@ final class ApplyQueuePreparationCoordinator {
             apiKey: apiKey,
             masterResumeJSON: masterRevision?.rawJSON,
             masterRevisionID: masterRevision?.id,
-            existingResumeSource: preferredResumeSource
+            jobDescriptionHash: JobMatchScoringService.jobDescriptionHash(for: application),
+            masterResumeSource: masterResumeSource
         )
     }
 
     private func persist(
         payload: ApplyQueuePreparationPayload,
         applications: [JobApplication],
-        modelContext: ModelContext,
-        settingsViewModel: SettingsViewModel
-    ) async -> ApplyQueuePreparationResult {
+        modelContext: ModelContext
+    ) -> ApplyQueuePreparationResult {
         guard let application = applications.first(where: { $0.id == payload.applicationID }) else {
             return ApplyQueuePreparationResult(
                 applicationID: payload.applicationID,
@@ -1900,44 +1907,35 @@ final class ApplyQueuePreparationCoordinator {
 
         var completedSteps = payload.completedSteps
         var failures = payload.failures
-        var coverLetterSource = payload.coverLetterSource
+        let coverLetterSource = payload.coverLetterSource
 
-        if let resumePayload = payload.resumeSnapshot {
-            do {
-                let snapshot = try ResumeStoreService.createJobSnapshot(
-                    for: application,
-                    rawJSON: resumePayload.rawJSON,
-                    acceptedPatchIDs: resumePayload.acceptedPatchIDs,
-                    rejectedPatchIDs: [],
-                    sectionGaps: resumePayload.sectionGaps,
-                    sourceMasterRevisionID: resumePayload.sourceMasterRevisionID,
-                    in: modelContext
-                )
-                await ATSCompatibilityCoordinator.shared.refresh(
-                    application: application,
-                    modelContext: modelContext,
-                    settingsViewModel: settingsViewModel,
-                    force: false,
-                    trigger: .autoSnapshot
-                )
-                coverLetterSource = ResumeSourceSelection(
-                    kind: .tailoredSnapshot,
-                    rawJSON: resumePayload.rawJSON,
-                    snapshotID: snapshot.id,
-                    masterRevisionID: resumePayload.sourceMasterRevisionID,
-                    createdAt: snapshot.createdAt
-                )
-                recordUsage(
-                    feature: .resumeTailoring,
-                    provider: payload.provider,
-                    model: payload.model,
-                    usage: resumePayload.usage,
-                    applicationID: application.id,
-                    in: modelContext
-                )
-            } catch {
-                completedSteps.removeAll(where: { $0 == .resumeTailoring })
-                failures[.resumeTailoring] = error.localizedDescription
+        if let tailoring = payload.tailoring {
+            recordUsage(
+                feature: .resumeTailoring,
+                provider: payload.provider,
+                model: payload.model,
+                usage: tailoring.usage,
+                applicationID: application.id,
+                in: modelContext
+            )
+
+            if let proposal = tailoring.proposal {
+                let currentMasterRevisionID = (try? ResumeStoreService.currentMasterRevision(in: modelContext))?.id
+                if proposal.isFresh(
+                    currentMasterRevisionID: currentMasterRevisionID,
+                    currentDescriptionHash: JobMatchScoringService.jobDescriptionHash(for: application)
+                ) {
+                    do {
+                        try application.setPendingTailoringProposal(proposal)
+                        try modelContext.save()
+                    } catch {
+                        completedSteps.removeAll(where: { $0 == .resumeTailoring })
+                        failures[.resumeTailoring] = error.localizedDescription
+                    }
+                } else {
+                    completedSteps.removeAll(where: { $0 == .resumeTailoring })
+                    failures[.resumeTailoring] = "The master resume or job description changed during batch prep. Run it again to tailor this job."
+                }
             }
         }
 
@@ -2146,12 +2144,12 @@ final class ApplyQueuePreparationCoordinator {
     private static func preparePayload(for input: ApplyQueuePreparationInput) async -> ApplyQueuePreparationPayload {
         var completedSteps: [ApplyQueuePreparationStep] = []
         var failures: [ApplyQueuePreparationStep: String] = [:]
-        var preparedResumeSnapshot: PreparedResumeSnapshot?
+        var preparedTailoring: PreparedTailoring?
         var coverLetterResult: CoverLetterGenerationResult?
         var companyResearchResult: CompanyResearchResult?
-        var coverLetterSource = input.existingResumeSource
+        let coverLetterSource = input.masterResumeSource
 
-        if !input.preparationStatus.hasTailoredResume {
+        if !input.preparationStatus.hasTailoredResume && !input.preparationStatus.resumeReviewPending {
             if let masterResumeJSON = input.masterResumeJSON,
                let jobDescription = input.jobDescription,
                !jobDescription.isEmpty {
@@ -2165,28 +2163,25 @@ final class ApplyQueuePreparationCoordinator {
                         role: input.role,
                         jobDescription: jobDescription
                     )
-                    let acceptedPatchIDs = Array(result.patches.map(\.id))
-                    let normalizedJSON = try ResumePatchApplier.apply(
+                    let validation = try ResumePatchSafetyValidator.validate(
                         patches: result.patches,
-                        acceptedPatchIDs: Set(acceptedPatchIDs),
-                        to: masterResumeJSON
+                        originalJSON: masterResumeJSON
                     )
-                    let validated = try ResumeSchemaValidator.validate(jsonText: normalizedJSON)
-                    preparedResumeSnapshot = PreparedResumeSnapshot(
-                        rawJSON: validated.normalizedJSON,
-                        acceptedPatchIDs: acceptedPatchIDs,
-                        sectionGaps: result.sectionGaps,
-                        sourceMasterRevisionID: input.masterRevisionID,
-                        usage: result.usage
-                    )
-                    coverLetterSource = ResumeSourceSelection(
-                        kind: .tailoredSnapshot,
-                        rawJSON: validated.normalizedJSON,
-                        snapshotID: nil,
-                        masterRevisionID: input.masterRevisionID,
-                        createdAt: Date()
-                    )
-                    completedSteps.append(.resumeTailoring)
+                    if validation.accepted.isEmpty {
+                        preparedTailoring = PreparedTailoring(proposal: nil, usage: result.usage)
+                        failures[.resumeTailoring] = "AI returned no resume changes that passed safety checks."
+                    } else {
+                        preparedTailoring = PreparedTailoring(
+                            proposal: PendingTailoringProposal(
+                                result: result,
+                                safetyRejectionReasons: validation.rejected.map(\.reason),
+                                sourceMasterRevisionID: input.masterRevisionID,
+                                jobDescriptionHash: input.jobDescriptionHash
+                            ),
+                            usage: result.usage
+                        )
+                        completedSteps.append(.resumeTailoring)
+                    }
                 } catch {
                     failures[.resumeTailoring] = error.localizedDescription
                 }
@@ -2220,7 +2215,7 @@ final class ApplyQueuePreparationCoordinator {
             } else if input.jobDescription?.isEmpty != false {
                 failures[.coverLetter] = "This job is missing a job description."
             } else {
-                failures[.coverLetter] = "Save a master resume or tailored resume before generating a cover letter."
+                failures[.coverLetter] = "Save a master resume before generating a cover letter."
             }
         }
 
@@ -2255,7 +2250,7 @@ final class ApplyQueuePreparationCoordinator {
             requestStartedAt: Date(),
             completedSteps: completedSteps,
             failures: failures,
-            resumeSnapshot: preparedResumeSnapshot,
+            tailoring: preparedTailoring,
             coverLetter: coverLetterResult,
             coverLetterSource: coverLetterSource,
             companyResearch: companyResearchResult
@@ -2278,7 +2273,8 @@ private struct ApplyQueuePreparationInput: Sendable {
     let apiKey: String
     let masterResumeJSON: String?
     let masterRevisionID: UUID?
-    let existingResumeSource: ResumeSourceSelection?
+    let jobDescriptionHash: String?
+    let masterResumeSource: ResumeSourceSelection?
 }
 
 private struct ApplyQueuePreparationPayload: Sendable {
@@ -2288,17 +2284,14 @@ private struct ApplyQueuePreparationPayload: Sendable {
     let requestStartedAt: Date
     let completedSteps: [ApplyQueuePreparationStep]
     let failures: [ApplyQueuePreparationStep: String]
-    let resumeSnapshot: PreparedResumeSnapshot?
+    let tailoring: PreparedTailoring?
     let coverLetter: CoverLetterGenerationResult?
     let coverLetterSource: ResumeSourceSelection?
     let companyResearch: CompanyResearchResult?
 }
 
-private struct PreparedResumeSnapshot: Sendable {
-    let rawJSON: String
-    let acceptedPatchIDs: [UUID]
-    let sectionGaps: [String]
-    let sourceMasterRevisionID: UUID?
+private struct PreparedTailoring: Sendable {
+    let proposal: PendingTailoringProposal?
     let usage: AIUsageMetrics?
 }
 

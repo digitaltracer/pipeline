@@ -1195,6 +1195,8 @@ struct ResumeTailoringView: View {
     @State private var jsonDocument = ResumeJSONFileDocument(text: "{}")
     @State private var pdfDocument = ResumePDFFileDocument(data: Data())
     @State private var hasTriggeredInitialGeneration = false
+    @State private var isReviewingBatchProposal = false
+    @State private var batchProposalNotice: String?
     @State private var lastPersistedJSON = ""
     @State private var lastPersistedAcceptedPatchIDs: Set<UUID> = []
     @State private var lastPersistedRejectedPatchIDs: Set<UUID> = []
@@ -1341,6 +1343,10 @@ struct ResumeTailoringView: View {
                     EmptyView()
                 }
 
+                if isReviewingBatchProposal || batchProposalNotice != nil {
+                    batchProposalCard
+                }
+
                 if isGenerating {
                     generationInProgressCard
                 }
@@ -1466,6 +1472,39 @@ struct ResumeTailoringView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        }
+        .padding(12)
+        .appCard(cornerRadius: 10, elevated: true, shadow: false)
+    }
+
+    private var batchProposalCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(
+                isReviewingBatchProposal ? "Resume changes ready for review" : (batchProposalNotice ?? ""),
+                systemImage: isReviewingBatchProposal ? "tray.full" : "arrow.clockwise.circle"
+            )
+            .font(.headline)
+
+            if isReviewingBatchProposal {
+                Text("Batch prep proposed these changes. Nothing is saved until you accept changes and save the tailored resume.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 8) {
+                Button("Regenerate") {
+                    regenerateFromBatchProposal()
+                }
+                .buttonStyle(.bordered)
+
+                if isReviewingBatchProposal {
+                    Button("Discard Proposal", role: .destructive) {
+                        discardBatchProposal()
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            .disabled(isGenerating)
         }
         .padding(12)
         .appCard(cornerRadius: 10, elevated: true, shadow: false)
@@ -2477,13 +2516,22 @@ struct ResumeTailoringView: View {
 
         if case .atsQuickFixes = mode {
             preflightError = nil
-            loadSeededQuickFixes(from: masterRevision.rawJSON)
+            loadSeededPatches(
+                seededPatches,
+                from: masterRevision.rawJSON,
+                emptyMessage: "Pipeline could not build any safe deterministic ATS quick fixes for this resume."
+            )
             return
         }
 
         if case .skillAddition = mode {
             preflightError = nil
             loadSeededSkillAdditionPatches()
+            return
+        }
+
+        if case .standard = mode, loadBatchProposalIfPresent(masterRevision: masterRevision) {
+            preflightError = nil
             return
         }
 
@@ -2519,8 +2567,59 @@ struct ResumeTailoringView: View {
         guard !hasTriggeredInitialGeneration, preflightError == nil else { return }
         if case .atsQuickFixes = mode { return }
         if case .skillAddition = mode { return }
+        if isReviewingBatchProposal || batchProposalNotice != nil { return }
         hasTriggeredInitialGeneration = true
         Task { await generateSuggestions() }
+    }
+
+    /// Loads a stored batch-prep proposal; returns true when it replaces initial generation.
+    private func loadBatchProposalIfPresent(masterRevision: ResumeMasterRevision) -> Bool {
+        guard application.pendingTailoringProposalJSON != nil else { return false }
+
+        guard let proposal = application.pendingTailoringProposal,
+              proposal.isFresh(
+                currentMasterRevisionID: masterRevision.id,
+                currentDescriptionHash: JobMatchScoringService.jobDescriptionHash(for: application)
+              ) else {
+            clearStoredBatchProposal()
+            batchProposalNotice = "Proposal is outdated — regenerate"
+            return true
+        }
+
+        isReviewingBatchProposal = true
+        loadSeededPatches(
+            proposal.result.patches,
+            from: masterRevision.rawJSON,
+            emptyMessage: "None of the batch prep resume changes pass safety checks for the current master resume."
+        )
+        sectionGaps = proposal.result.sectionGaps
+        return true
+    }
+
+    private func clearStoredBatchProposal() {
+        application.clearPendingTailoringProposal()
+        do {
+            try modelContext.save()
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    private func discardBatchProposal() {
+        clearStoredBatchProposal()
+        isReviewingBatchProposal = false
+        batchProposalNotice = "Proposal discarded."
+        if let masterRevision {
+            resetDraftState(baseJSON: masterRevision.rawJSON)
+        }
+    }
+
+    private func regenerateFromBatchProposal() {
+        clearStoredBatchProposal()
+        isReviewingBatchProposal = false
+        batchProposalNotice = nil
+        runPreflight()
+        triggerInitialGenerationIfNeeded()
     }
 
     private func resetDraftState(baseJSON: String) {
@@ -2545,18 +2644,18 @@ struct ResumeTailoringView: View {
         publishUnsavedChangesState()
     }
 
-    private func loadSeededQuickFixes(from originalJSON: String) {
+    private func loadSeededPatches(_ candidatePatches: [ResumePatch], from originalJSON: String, emptyMessage: String) {
         do {
             let validation = try ResumePatchSafetyValidator.validate(
-                patches: seededPatches,
+                patches: candidatePatches,
                 originalJSON: originalJSON
             )
             patches = validation.accepted
             safetyRejections = validation.rejected
             refreshEditedJSON()
             lastPersistedJSON = editedJSON
-            if patches.isEmpty && !seededPatches.isEmpty {
-                actionError = "Pipeline could not build any safe deterministic ATS quick fixes for this resume."
+            if patches.isEmpty && !candidatePatches.isEmpty {
+                actionError = emptyMessage
             }
             publishUnsavedChangesState()
         } catch {
@@ -3072,6 +3171,8 @@ struct ResumeTailoringView: View {
                 sourceMasterRevisionID: masterRevision?.id,
                 in: modelContext
             )
+            application.clearPendingTailoringProposal()
+            isReviewingBatchProposal = false
             await ATSCompatibilityCoordinator.shared.refresh(
                 application: application,
                 modelContext: modelContext,

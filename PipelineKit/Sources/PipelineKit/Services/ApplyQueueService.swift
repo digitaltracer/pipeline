@@ -130,7 +130,10 @@ public struct ApplyQueueService {
         currentResumeRevisionID: UUID?,
         matchPreferences: JobMatchPreferences
     ) -> ApplyQueueItem {
-        let prepStatus = SavedApplicationPreparationService.status(for: application)
+        let prepStatus = SavedApplicationPreparationService.status(
+            for: application,
+            currentMasterRevisionID: currentResumeRevisionID
+        )
         let stale = application.matchAssessment.map {
             JobMatchScoringService.isStale(
                 $0,
