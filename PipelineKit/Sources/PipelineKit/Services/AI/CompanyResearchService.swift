@@ -240,8 +240,9 @@ public enum CompanyResearchService {
             sourcePayloads.append(manualSource)
         }
 
+        var uncitedSearchIntentCount = 0
         if AICompletionClient.supportsWebSearch(provider: provider, model: model) {
-            let searchPayloads = await collectProviderSearchPayloads(
+            let search = await collectProviderSearchPayloads(
                 provider: provider,
                 apiKey: apiKey,
                 model: model,
@@ -250,7 +251,8 @@ public enum CompanyResearchService {
                 via: searchProvider,
                 startIndex: sourcePayloads.count
             )
-            sourcePayloads.append(contentsOf: searchPayloads)
+            sourcePayloads.append(contentsOf: search.payloads)
+            uncitedSearchIntentCount = search.uncitedIntentCount
         }
 
         let dedupedPayloads = deduplicateSourcePayloads(sourcePayloads)
@@ -291,7 +293,8 @@ public enum CompanyResearchService {
         return try parseResponse(
             response.text,
             usage: response.usage,
-            sourcePayloads: dedupedPayloads
+            sourcePayloads: dedupedPayloads,
+            hasUnsuccessfulSearchIntents: uncitedSearchIntentCount > 0
         )
     }
 
@@ -581,7 +584,7 @@ public enum CompanyResearchService {
         return payloads
     }
 
-    private static func collectProviderSearchPayloads(
+    static func collectProviderSearchPayloads(
         provider: AIProvider,
         apiKey: String,
         model: String,
@@ -589,8 +592,9 @@ public enum CompanyResearchService {
         application: JobApplication?,
         via searchProvider: CompanyResearchSearchProviding,
         startIndex: Int
-    ) async -> [CompanyResearchSourcePayload] {
+    ) async -> (payloads: [CompanyResearchSourcePayload], uncitedIntentCount: Int) {
         var payloads: [CompanyResearchSourcePayload] = []
+        var uncitedIntentCount = 0
         var nextIndex = startIndex
 
         for intent in searchIntents(company: company, application: application) {
@@ -607,24 +611,13 @@ public enum CompanyResearchService {
                     maxTokens: 900
                 )
 
-                let citations = response.citations.isEmpty
-                    ? [AIWebSearchCitation(
-                        title: intent.title,
-                        urlString: siteRootURL(for: intent.domains.first) ?? "pipeline://search/\(intent.sourceKind.rawValue)",
-                        snippet: response.text,
-                        sourceDomain: intent.domains.first,
-                        rawPayload: nil
-                    )]
-                    : response.citations
+                guard !response.citations.isEmpty else {
+                    uncitedIntentCount += 1
+                    continue
+                }
 
-                for citation in citations.prefix(3) {
-                    let combinedText = [citation.snippet, response.text]
-                        .compactMap { value in
-                            guard let value, !value.isEmpty else { return nil }
-                            return value
-                        }
-                        .joined(separator: "\n")
-                    let normalizedText = normalizeEvidenceText(combinedText)
+                for citation in response.citations.prefix(3) {
+                    let normalizedText = normalizeEvidenceText(citation.snippet ?? "")
                     let inferredKind = inferSourceKind(
                         from: citation.urlString,
                         fallback: intent.sourceKind
@@ -685,7 +678,7 @@ public enum CompanyResearchService {
             }
         }
 
-        return payloads
+        return (payloads, uncitedIntentCount)
     }
 
     private static func manualSourcePayload(
@@ -717,7 +710,7 @@ public enum CompanyResearchService {
         )
     }
 
-    private static func makePrompt(
+    static func makePrompt(
         company: CompanyProfile,
         application: JobApplication?,
         sources: [CompanyResearchSourcePayload]
@@ -759,7 +752,8 @@ public enum CompanyResearchService {
     static func parseResponse(
         _ rawText: String,
         usage: AIUsageMetrics?,
-        sourcePayloads: [CompanyResearchSourcePayload]
+        sourcePayloads: [CompanyResearchSourcePayload],
+        hasUnsuccessfulSearchIntents: Bool = false
     ) throws -> CompanyResearchResult {
         let cleaned = stripMarkdownFences(from: rawText)
         let candidateJSON = extractJSONObject(from: cleaned) ?? cleaned
@@ -816,7 +810,11 @@ public enum CompanyResearchService {
         let summaryConfidenceNote = json["summaryConfidenceNote"] as? String
             ?? json["summary_confidence_note"] as? String
         let enrichedSummaryConfidence = summaryConfidenceNote ?? confidenceNote(for: sourcePayloads)
-        let runStatus = runStatus(for: sourcePayloads, summary: summary)
+        let runStatus = runStatus(
+            for: sourcePayloads,
+            summary: summary,
+            hasUnsuccessfulSearchIntents: hasUnsuccessfulSearchIntents
+        )
 
         return CompanyResearchResult(
             websiteURL: bestURL(
@@ -882,6 +880,10 @@ public enum CompanyResearchService {
 
         if inferredKind == .manual {
             return (inferredKind, .manual, .manual, "User-authored manual note.", .medium)
+        }
+
+        if acquisitionMethod == .providerSearch && !isWebURL(effectiveURL) {
+            return (inferredKind, .invalid, .invalid, "The search result has no citation URL.", .low)
         }
 
         if looksLikeSearchInterstitial(urlString: effectiveURL, text: lowercasedText) {
@@ -952,7 +954,7 @@ public enum CompanyResearchService {
             return true
         }
 
-        if host.contains("linkedin.com") {
+        if hostMatches(host, domain: "linkedin.com") {
             let linkedInMarkers = [
                 "join linkedin",
                 "sign in to view more",
@@ -961,7 +963,7 @@ public enum CompanyResearchService {
             return linkedInMarkers.contains(where: text.contains)
         }
 
-        if host.contains("glassdoor.com") || host.contains("teamblind.com") {
+        if hostMatches(host, domain: "glassdoor.com") || hostMatches(host, domain: "teamblind.com") {
             let gatedMarkers = [
                 "continue to glassdoor",
                 "sign in to continue",
@@ -979,7 +981,24 @@ public enum CompanyResearchService {
               !host.isEmpty else {
             return false
         }
-        return host.contains(companyDomain)
+        return hostMatches(host, domain: companyDomain)
+    }
+
+    /// True when the host is the domain itself or one of its subdomains.
+    static func hostMatches(_ host: String, domain: String) -> Bool {
+        let host = host.lowercased()
+        let domain = domain.lowercased()
+        guard !host.isEmpty, !domain.isEmpty else { return false }
+        return host == domain || host.hasSuffix("." + domain)
+    }
+
+    private static func isWebURL(_ urlString: String) -> Bool {
+        guard let url = URL(string: urlString),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else {
+            return false
+        }
+        return url.host?.isEmpty == false
     }
 
     static func inferSourceKind(
@@ -987,16 +1006,16 @@ public enum CompanyResearchService {
         fallback: CompanyResearchSourceKind
     ) -> CompanyResearchSourceKind {
         let host = URL(string: urlString)?.host?.lowercased() ?? ""
-        if host.contains("linkedin.com") {
+        if hostMatches(host, domain: "linkedin.com") {
             return .linkedIn
         }
-        if host.contains("glassdoor.com") {
+        if hostMatches(host, domain: "glassdoor.com") {
             return .glassdoor
         }
-        if host.contains("levels.fyi") {
+        if hostMatches(host, domain: "levels.fyi") {
             return .levelsFYI
         }
-        if host.contains("teamblind.com") {
+        if hostMatches(host, domain: "teamblind.com") {
             return .teamBlind
         }
         return fallback
@@ -1125,10 +1144,11 @@ public enum CompanyResearchService {
 
     static func runStatus(
         for sourcePayloads: [CompanyResearchSourcePayload],
-        summary: String?
+        summary: String?,
+        hasUnsuccessfulSearchIntents: Bool = false
     ) -> ResearchRunStatus {
         let hasVerified = sourcePayloads.contains { $0.validationStatus == .verified || $0.validationStatus == .manual }
-        let hasAnyProblem = sourcePayloads.contains {
+        let hasAnyProblem = hasUnsuccessfulSearchIntents || sourcePayloads.contains {
             $0.validationStatus == .blocked || $0.validationStatus == .invalid || $0.validationStatus == .partial
         }
         let hasSummary = summary?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false

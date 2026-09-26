@@ -220,6 +220,130 @@ import Testing
     #expect(runStatus == .failed)
 }
 
+private let uncitedResearchAnswer = """
+UNCITED-ANSWER Acme is a fast-growing enterprise software company headquartered in Springfield with roughly 2,000 employees, \
+strong engineering culture, generous compensation, and a recently announced expansion into three new markets.
+"""
+
+private struct StubResearchSearchProvider: CompanyResearchSearchProviding {
+    let response: AIWebSearchResponse
+
+    func groundedWebSearch(
+        provider: AIProvider,
+        apiKey: String,
+        model: String,
+        query: String,
+        systemPrompt: String?,
+        domains: [String],
+        maxTokens: Int
+    ) async throws -> AIWebSearchResponse {
+        response
+    }
+}
+
+@Test func companyResearchDropsUncitedSearchAnswers() async {
+    let company = CompanyProfile(name: "Acme", websiteURL: "https://acme.com")
+    let search = await CompanyResearchService.collectProviderSearchPayloads(
+        provider: .openAI,
+        apiKey: "test",
+        model: "test",
+        company: company,
+        application: nil,
+        via: StubResearchSearchProvider(response: AIWebSearchResponse(text: uncitedResearchAnswer, citations: [])),
+        startIndex: 1
+    )
+
+    #expect(search.payloads.isEmpty)
+    #expect(search.uncitedIntentCount > 0)
+
+    let website = CompanyResearchSourcePayload(
+        title: "Company Website",
+        urlString: "https://acme.com",
+        sourceKind: .companyWebsite,
+        fetchStatus: .verified,
+        contentExcerpt: "Acme builds workflow software.",
+        fetchedText: "Acme builds workflow software for operations teams.",
+        errorMessage: nil,
+        orderIndex: 0,
+        validationStatus: .verified,
+        acquisitionMethod: .urlSession,
+        confidence: .high
+    )
+    let prompt = CompanyResearchService.makePrompt(
+        company: company,
+        application: nil,
+        sources: ([website] + search.payloads).filter(\.synthesisEligible)
+    )
+    #expect(prompt.contains("Acme builds workflow software for operations teams."))
+    #expect(!prompt.contains("UNCITED-ANSWER"))
+
+    let withVerifiedSource = CompanyResearchService.runStatus(
+        for: [website],
+        summary: "Acme builds workflow software.",
+        hasUnsuccessfulSearchIntents: true
+    )
+    #expect(withVerifiedSource == .partial)
+
+    let withNothingElse = CompanyResearchService.runStatus(
+        for: search.payloads,
+        summary: "Acme builds workflow software.",
+        hasUnsuccessfulSearchIntents: true
+    )
+    #expect(withNothingElse == .failed)
+}
+
+@Test func companyResearchCitationExcerptExcludesModelAnswer() async {
+    let company = CompanyProfile(name: "Acme", websiteURL: "https://acme.com")
+    let snippet = "Acme builds workflow automation software used by operations teams at mid-size companies, and Acme publishes its engineering blog and open roles on its careers page."
+    let search = await CompanyResearchService.collectProviderSearchPayloads(
+        provider: .openAI,
+        apiKey: "test",
+        model: "test",
+        company: company,
+        application: nil,
+        via: StubResearchSearchProvider(response: AIWebSearchResponse(
+            text: uncitedResearchAnswer,
+            citations: [AIWebSearchCitation(title: "About Acme", urlString: "https://www.acme.com/about", snippet: snippet)]
+        )),
+        startIndex: 0
+    )
+
+    #expect(!search.payloads.isEmpty)
+    #expect(search.uncitedIntentCount == 0)
+    for payload in search.payloads {
+        #expect(payload.fetchedText == snippet)
+        #expect(payload.contentExcerpt?.contains("UNCITED-ANSWER") == false)
+        #expect(payload.validationStatus == .verified)
+        #expect(payload.confidence == .high)
+    }
+}
+
+@Test func companyResearchHostMatchingRequiresExactHostOrSubdomain() {
+    #expect(CompanyResearchService.hostMatches("acme.com", domain: "acme.com"))
+    #expect(CompanyResearchService.hostMatches("jobs.acme.com", domain: "acme.com"))
+    #expect(!CompanyResearchService.hostMatches("evilacme.com", domain: "acme.com"))
+    #expect(!CompanyResearchService.hostMatches("acme.com.evil.io", domain: "acme.com"))
+
+    #expect(CompanyResearchService.inferSourceKind(from: "https://www.linkedin.com/company/acme", fallback: .search) == .linkedIn)
+    #expect(CompanyResearchService.inferSourceKind(from: "https://notlinkedin.com/company/acme", fallback: .search) == .search)
+    #expect(CompanyResearchService.inferSourceKind(from: "https://glassdoor.com.evil.io/acme", fallback: .search) == .search)
+}
+
+@Test func companyResearchValidationRejectsProviderSearchWithoutCitationURL() {
+    let company = CompanyProfile(name: "Acme", websiteURL: "https://acme.com")
+    let validation = CompanyResearchService.validateEvidence(
+        text: CompanyResearchService.normalizeEvidenceText(uncitedResearchAnswer),
+        company: company,
+        sourceKind: .companyWebsite,
+        requestedURLString: "pipeline://search/companyWebsite",
+        resolvedURLString: "pipeline://search/companyWebsite",
+        acquisitionMethod: .providerSearch,
+        fallbackTitle: "Company Search"
+    )
+
+    #expect(validation.validationStatus == .invalid)
+}
+
 @Test func companyCompensationComparisonIncludesInternalAndExternalRows() async throws {
     let company = CompanyProfile(name: "Stripe")
     let current = JobApplication(
