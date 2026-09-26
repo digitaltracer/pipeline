@@ -24,6 +24,8 @@ public enum ResumePatchSafetyValidator {
     private static let allowedRootKeys: Set<String> = [
         "name", "contact", "education", "summary", "experience", "projects", "skills"
     ]
+    private static let protectedRootKeys: Set<String> = ["name", "contact", "education"]
+    private static let protectedExperienceFields: Set<String> = ["title", "company", "location", "dates"]
     private static let maxSummaryWordCount = 80
     private static let maxSummaryCharacterCount = 550
     private static let maxBulletWordCount = 32
@@ -63,6 +65,10 @@ public enum ResumePatchSafetyValidator {
         let pathTokens = tokens(from: patch.path)
         guard let rootToken = pathTokens.first, allowedRootKeys.contains(rootToken) else {
             return "Patch points to a non-resume path."
+        }
+
+        if touchesProtectedField(pathTokens) {
+            return "Patch would change the candidate's name, contact, education, or employment history."
         }
 
         if (patch.operation == .add || patch.operation == .replace), patch.afterValue == nil {
@@ -157,6 +163,15 @@ public enum ResumePatchSafetyValidator {
         }
 
         return nil
+    }
+
+    /// True when the path is, sits under, or is an ancestor of a protected field.
+    private static func touchesProtectedField(_ tokens: [String]) -> Bool {
+        guard let root = tokens.first else { return false }
+        if protectedRootKeys.contains(root) { return true }
+        guard root == "experience" else { return false }
+        if tokens.count <= 2 { return true }
+        return protectedExperienceFields.contains(tokens[2])
     }
 
     private static func isSummaryPath(_ tokens: [String]) -> Bool {

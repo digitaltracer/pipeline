@@ -56,6 +56,91 @@ import Testing
     #expect(result.rejected.count == 1)
 }
 
+private let protectedFieldsResumeJSON = """
+{
+  "name": "A Test",
+  "contact": {"phone":"1","email":"a@b.com","linkedin":"x","github":"y"},
+  "education": [{"university":"U","location":"L","degree":"D","date":"2020"}],
+  "summary": "Backend engineer.",
+  "experience": [{"title":"SWE","company":"C","location":"L","dates":"2020-2022","responsibilities":["Built Kubernetes APIs"]}],
+  "projects": [{"name":"P","url":"https://example.com","technologies":["Swift"],"date":"2024","description":["Desc"]}],
+  "skills": {"Languages":["Swift"]}
+}
+"""
+
+private let protectedExperienceEntry: JSONValue = .object([
+    "title": .string("Staff SWE"),
+    "company": .string("Invented Co"),
+    "location": .string("L"),
+    "dates": .string("2018-2024"),
+    "responsibilities": .array([.string("Built APIs")])
+])
+
+@Test func resumePatchSafetyRejectsPatchesTouchingProtectedFields() throws {
+    let patches = [
+        ResumePatch(path: "/name", operation: .replace, beforeValue: .string("A Test"), afterValue: .string("B Test"), reason: "r", evidencePaths: [], risk: .low),
+        ResumePatch(path: "/contact/email", operation: .replace, beforeValue: .string("a@b.com"), afterValue: .string("c@d.com"), reason: "r", evidencePaths: [], risk: .low),
+        ResumePatch(path: "/education/0/degree", operation: .replace, beforeValue: .string("D"), afterValue: .string("PhD"), reason: "r", evidencePaths: [], risk: .low),
+        ResumePatch(path: "/experience/0/company", operation: .replace, beforeValue: .string("C"), afterValue: .string("Google"), reason: "r", evidencePaths: [], risk: .low),
+        ResumePatch(path: "/experience/0", operation: .replace, afterValue: protectedExperienceEntry, reason: "r", evidencePaths: [], risk: .low),
+        ResumePatch(path: "/experience/0", operation: .remove, beforeValue: protectedExperienceEntry, reason: "r", evidencePaths: [], risk: .low),
+        ResumePatch(path: "/experience", operation: .replace, afterValue: .array([protectedExperienceEntry]), reason: "r", evidencePaths: [], risk: .low),
+        ResumePatch(path: "/experience", operation: .add, afterValue: .array([protectedExperienceEntry]), reason: "r", evidencePaths: [], risk: .low),
+        ResumePatch(path: "/experience/0", operation: .add, afterValue: protectedExperienceEntry, reason: "r", evidencePaths: [], risk: .low),
+        ResumePatch(path: "/experience/-", operation: .add, afterValue: protectedExperienceEntry, reason: "r", evidencePaths: [], risk: .low)
+    ]
+
+    for patch in patches {
+        let result = try ResumePatchSafetyValidator.validate(patches: [patch], originalJSON: protectedFieldsResumeJSON)
+        #expect(result.accepted.isEmpty, "Expected \(patch.operation) \(patch.path) to be rejected")
+        #expect(result.rejected.count == 1)
+    }
+}
+
+@Test func resumePatchSafetyAcceptsBulletReplace() throws {
+    let patch = ResumePatch(
+        path: "/experience/0/responsibilities/0",
+        operation: .replace,
+        beforeValue: .string("Built Kubernetes APIs"),
+        afterValue: .string("Built Kubernetes APIs serving 1M requests per day"),
+        reason: "Quantify impact",
+        evidencePaths: [],
+        risk: .low
+    )
+
+    let result = try ResumePatchSafetyValidator.validate(patches: [patch], originalJSON: protectedFieldsResumeJSON)
+    #expect(result.accepted.count == 1)
+    #expect(result.rejected.isEmpty)
+}
+
+@Test func resumePatchSafetyAcceptsATSQuickFixSkillPatch() throws {
+    let assessment = ATSCompatibilityAssessment(skillsPromotionKeywords: ["Kubernetes"])
+    let quickFix = try ATSCompatibilityQuickFixService.makeSkillPromotionPatches(
+        assessment: assessment,
+        resumeJSON: protectedFieldsResumeJSON
+    )
+    #expect(quickFix.patches.count == 1)
+
+    let result = try ResumePatchSafetyValidator.validate(patches: quickFix.patches, originalJSON: protectedFieldsResumeJSON)
+    #expect(result.accepted.count == 1)
+    #expect(result.rejected.isEmpty)
+}
+
+@Test func resumePatchSafetyAcceptsTwoPhaseSkillAddition() throws {
+    let result = try SkillAdditionPatchBuilder.build(
+        input: SkillAdditionInput(
+            skillName: "Go",
+            categoryName: "Languages",
+            bulletText: "Rewrote the billing service in Go",
+            experienceIndex: 0
+        ),
+        resumeJSON: protectedFieldsResumeJSON
+    )
+
+    #expect(result.bulletPatch.path == "/experience/0/responsibilities/-")
+    #expect(result.skillPatch.path == "/skills/Languages/-")
+}
+
 @Test func resumePatchApplierHandlesReplaceAddRemove() throws {
     let sample = """
     {
