@@ -69,7 +69,8 @@ import Testing
         from: [unscored, staleScore, lowerScored, topScored],
         dailyTarget: 10,
         currentResumeRevisionID: currentResumeRevisionID,
-        matchPreferences: preferences
+        matchPreferences: preferences,
+        referenceDate: makeApplyQueueDate("2026-03-01T12:00:00Z")
     )
 
     #expect(snapshot.todayQueue.map(\.application.companyName) == ["Alpha", "Beta", "Gamma", "Delta"])
@@ -100,6 +101,43 @@ import Testing
     #expect(snapshot.todayQueue.count == 1)
     #expect(snapshot.todayQueue[0].estimatedMinutes == 90)
     #expect(snapshot.totalEstimatedMinutes == 90)
+}
+
+@Test func applyQueueMovesPastDeadlineItemsToExpired() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let queueService = ApplyQueueService(calendar: calendar)
+
+    func queued(_ name: String, deadline: Date?) -> JobApplication {
+        makeQueuedApplication(
+            companyName: name,
+            role: "Engineer",
+            createdAt: makeApplyQueueDate("2026-03-01T09:00:00Z"),
+            queuedAt: makeApplyQueueDate("2026-03-01T10:00:00Z"),
+            postedAt: nil,
+            deadline: deadline,
+            jobDescription: "Build things."
+        )
+    }
+
+    let expired = queued("Past", deadline: makeApplyQueueDate("2026-03-09T23:00:00Z"))
+    let dueToday = queued("Today", deadline: makeApplyQueueDate("2026-03-10T01:00:00Z"))
+    let future = queued("Future", deadline: makeApplyQueueDate("2026-03-20T09:00:00Z"))
+    let noDeadline = queued("Open", deadline: nil)
+
+    let snapshot = queueService.snapshot(
+        from: [expired, dueToday, future, noDeadline],
+        dailyTarget: 2,
+        currentResumeRevisionID: nil,
+        matchPreferences: JobMatchPreferences(),
+        referenceDate: makeApplyQueueDate("2026-03-10T15:00:00Z")
+    )
+
+    #expect(snapshot.expired.map(\.application.companyName) == ["Past"])
+    #expect(snapshot.todayQueue.map(\.application.companyName) == ["Today", "Future"])
+    #expect(snapshot.backlog.map(\.application.companyName) == ["Open"])
+    #expect(snapshot.totalEstimatedMinutes == snapshot.todayQueue.reduce(0) { $0 + $1.estimatedMinutes })
+    #expect(snapshot.queuedCount == 3)
 }
 
 @Test func savedPreparationStatusRequiresResumeCoverLetterAndSuccessfulResearch() {

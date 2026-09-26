@@ -650,6 +650,7 @@ struct UpcomingView: View {
     @State private var draftingApplication: JobApplication?
     @State private var reviewingResumeApplication: JobApplication?
     @State private var isPreparingQueue = false
+    @State private var showingExpiredQueue = false
 
     private let viewModel = ApplicationDetailViewModel()
     private let queueService = ApplyQueueService()
@@ -677,6 +678,10 @@ struct UpcomingView: View {
 
     private var filteredBacklog: [ApplyQueueItem] {
         filterQueueItems(queueSnapshot.backlog)
+    }
+
+    private var filteredExpired: [ApplyQueueItem] {
+        filterQueueItems(queueSnapshot.expired)
     }
 
     private var sections: [UpcomingSection] {
@@ -743,7 +748,7 @@ struct UpcomingView: View {
             Divider()
                 .overlay(DesignSystem.Colors.divider(colorScheme))
 
-            if items.isEmpty && filteredTodayQueue.isEmpty && filteredBacklog.isEmpty {
+            if items.isEmpty && filteredTodayQueue.isEmpty && filteredBacklog.isEmpty && filteredExpired.isEmpty {
                 ContentUnavailableView {
                     Label("Nothing upcoming", systemImage: "calendar.badge.checkmark")
                 } description: {
@@ -828,6 +833,43 @@ struct UpcomingView: View {
                                         }
                                     )
                                 }
+                            }
+                        }
+
+                        if !filteredExpired.isEmpty {
+                            DisclosureGroup(isExpanded: $showingExpiredQueue) {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    ForEach(filteredExpired) { item in
+                                        ApplyQueueItemCard(
+                                            item: item,
+                                            onOpen: {
+                                                selectedApplication = item.application
+                                            },
+                                            onReviewResume: {
+                                                reviewingResumeApplication = item.application
+                                            },
+                                            onPrepare: nil,
+                                            onRemove: {
+                                                do {
+                                                    try viewModel.setApplyQueueMembership(false, for: item.application, context: modelContext)
+                                                } catch {
+                                                    actionErrorMessage = error.localizedDescription
+                                                }
+                                            },
+                                            onMarkApplied: {
+                                                do {
+                                                    _ = try viewModel.markAppliedFromQueue(for: item.application, context: modelContext)
+                                                } catch {
+                                                    actionErrorMessage = error.localizedDescription
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                                .padding(.top, 8)
+                            } label: {
+                                Text("Expired (\(filteredExpired.count))")
+                                    .font(.headline)
                             }
                         }
 

@@ -197,6 +197,53 @@ public enum JobMatchScoringService {
         )
     }
 
+    /// Updates salary, location and overall scores without an AI call when only local inputs changed; returns true if anything changed.
+    @MainActor
+    public static func recomputeLocalScores(
+        _ assessment: JobMatchAssessment,
+        application: JobApplication,
+        currentResumeRevisionID: UUID?,
+        preferences: JobMatchPreferences,
+        exchangeRateService: ExchangeRateProviding = ExchangeRateService.shared,
+        referenceDate: Date = Date()
+    ) async -> Bool {
+        guard assessment.status == .ready,
+              assessment.scoringVersion == scoringVersion,
+              assessment.resumeRevisionID == currentResumeRevisionID,
+              assessment.jobDescriptionHash == jobDescriptionHash(for: application) else {
+            return false
+        }
+
+        let salaryScore = await computeSalaryScore(
+            application: application,
+            preferences: preferences,
+            exchangeRateService: exchangeRateService,
+            referenceDate: referenceDate
+        )
+        let locationScore = computeLocationScore(application: application, preferences: preferences)
+        let overallScore = computeOverallScore(
+            skillsScore: assessment.skillsScore,
+            experienceScore: assessment.experienceScore,
+            salaryScore: salaryScore,
+            locationScore: locationScore
+        )
+        let fingerprint = preferences.fingerprint
+
+        guard assessment.salaryScore != salaryScore
+                || assessment.locationScore != locationScore
+                || assessment.overallScore != overallScore
+                || assessment.preferencesFingerprint != fingerprint else {
+            return false
+        }
+
+        assessment.salaryScore = salaryScore
+        assessment.locationScore = locationScore
+        assessment.overallScore = overallScore
+        assessment.preferencesFingerprint = fingerprint
+        assessment.touch()
+        return true
+    }
+
     public static func jobDescriptionHash(for application: JobApplication) -> String? {
         let description = application.jobDescription?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !description.isEmpty else { return nil }

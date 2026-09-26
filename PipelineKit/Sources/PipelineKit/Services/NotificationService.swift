@@ -849,18 +849,19 @@ public final class NotificationService: NSObject {
         }
 
         let queueService = ApplyQueueService()
+        guard let fireDate = queueService.nextNotificationDate(hour: hour, minute: minute) else {
+            return
+        }
+
         let snapshot = queueService.snapshot(
             from: applications,
             dailyTarget: dailyTarget,
             currentResumeRevisionID: currentResumeRevisionID,
-            matchPreferences: matchPreferences
+            matchPreferences: matchPreferences,
+            referenceDate: fireDate
         )
 
-        guard !snapshot.todayQueue.isEmpty,
-              let fireDate = queueService.nextNotificationDate(
-                hour: hour,
-                minute: minute
-              ) else {
+        guard !snapshot.todayQueue.isEmpty else {
             return
         }
 

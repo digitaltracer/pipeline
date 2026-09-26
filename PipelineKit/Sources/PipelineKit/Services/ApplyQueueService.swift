@@ -41,15 +41,18 @@ public struct ApplyQueueItem: Identifiable {
 public struct ApplyQueueSnapshot {
     public let todayQueue: [ApplyQueueItem]
     public let backlog: [ApplyQueueItem]
+    public let expired: [ApplyQueueItem]
     public let totalEstimatedMinutes: Int
 
     public init(
         todayQueue: [ApplyQueueItem],
         backlog: [ApplyQueueItem],
+        expired: [ApplyQueueItem] = [],
         totalEstimatedMinutes: Int
     ) {
         self.todayQueue = todayQueue
         self.backlog = backlog
+        self.expired = expired
         self.totalEstimatedMinutes = totalEstimatedMinutes
     }
 
@@ -76,9 +79,11 @@ public struct ApplyQueueService {
         from applications: [JobApplication],
         dailyTarget: Int,
         currentResumeRevisionID: UUID?,
-        matchPreferences: JobMatchPreferences
+        matchPreferences: JobMatchPreferences,
+        referenceDate: Date = Date()
     ) -> ApplyQueueSnapshot {
-        let eligibleItems = applications
+        let startOfReferenceDay = calendar.startOfDay(for: referenceDate)
+        let queuedItems = applications
             .filter { $0.status == .saved && $0.isInApplyQueue }
             .map {
                 makeItem(
@@ -89,6 +94,12 @@ public struct ApplyQueueService {
             }
             .sorted(by: compareQueueItems)
 
+        let isExpired: (ApplyQueueItem) -> Bool = { item in
+            guard let deadline = item.applicationDeadline else { return false }
+            return deadline < startOfReferenceDay
+        }
+        let eligibleItems = queuedItems.filter { !isExpired($0) }
+
         let clampedTarget = max(1, dailyTarget)
         let todayQueue = Array(eligibleItems.prefix(clampedTarget))
         let backlog = Array(eligibleItems.dropFirst(clampedTarget))
@@ -96,6 +107,7 @@ public struct ApplyQueueService {
         return ApplyQueueSnapshot(
             todayQueue: todayQueue,
             backlog: backlog,
+            expired: queuedItems.filter(isExpired),
             totalEstimatedMinutes: todayQueue.reduce(0) { $0 + $1.estimatedMinutes }
         )
     }

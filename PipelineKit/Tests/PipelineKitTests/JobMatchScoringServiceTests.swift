@@ -248,6 +248,134 @@ import Testing
     #expect(analytics.staleMatchCount == 1)
 }
 
+private let recomputeResumeID = UUID(uuidString: "CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC")!
+
+private func makeRecomputeFixture(
+    status: JobMatchAssessmentStatus = .ready,
+    preferences: JobMatchPreferences
+) -> (JobApplication, JobMatchAssessment) {
+    let application = JobApplication(
+        companyName: "Acme",
+        role: "Engineer",
+        location: "Remote",
+        jobDescription: "Build product features.",
+        currency: .usd,
+        salaryMin: 150_000,
+        salaryMax: 200_000
+    )
+    let assessment = JobMatchAssessment(
+        overallScore: 86,
+        skillsScore: 80,
+        experienceScore: 80,
+        salaryScore: 100,
+        locationScore: 100,
+        status: status,
+        resumeRevisionID: recomputeResumeID,
+        jobDescriptionHash: JobMatchScoringService.jobDescriptionHash(for: application),
+        preferencesFingerprint: preferences.fingerprint,
+        scoringVersion: JobMatchScoringService.scoringVersion,
+        scoredAt: Date()
+    )
+    if status != .ready {
+        assessment.overallScore = nil
+        assessment.salaryScore = nil
+        assessment.locationScore = nil
+    }
+    application.matchAssessment = assessment
+    assessment.application = application
+    return (application, assessment)
+}
+
+@MainActor
+@Test func localRecomputeUpdatesScoresAfterLocationAndSalaryChanges() async {
+    let preferences = JobMatchPreferences(preferredCurrency: .usd, preferredSalaryMin: 180_000, allowedWorkModes: [.remote])
+    let (application, assessment) = makeRecomputeFixture(preferences: preferences)
+    let rates = LocalMockExchangeRateProvider(rate: 0.5)
+
+    application.location = "New York, NY (On-site)"
+    #expect(await JobMatchScoringService.recomputeLocalScores(
+        assessment, application: application, currentResumeRevisionID: recomputeResumeID,
+        preferences: preferences, exchangeRateService: rates
+    ))
+    #expect(assessment.locationScore == 0)
+    #expect(assessment.salaryScore == 100)
+    #expect(assessment.overallScore == 71)
+
+    application.currency = .eur
+    #expect(await JobMatchScoringService.recomputeLocalScores(
+        assessment, application: application, currentResumeRevisionID: recomputeResumeID,
+        preferences: preferences, exchangeRateService: rates
+    ))
+    #expect(assessment.salaryScore == 56)
+    #expect(assessment.overallScore == 64)
+
+    #expect(await JobMatchScoringService.recomputeLocalScores(
+        assessment, application: application, currentResumeRevisionID: recomputeResumeID,
+        preferences: preferences, exchangeRateService: rates
+    ) == false)
+}
+
+@MainActor
+@Test func localRecomputeRefreshesFingerprintAfterPreferenceChange() async {
+    let preferences = JobMatchPreferences(preferredCurrency: .usd, preferredSalaryMin: 180_000, allowedWorkModes: [.remote])
+    let (application, assessment) = makeRecomputeFixture(preferences: preferences)
+    let changed = JobMatchPreferences(preferredCurrency: .usd, preferredSalaryMin: 250_000, allowedWorkModes: [.remote])
+
+    #expect(JobMatchScoringService.isStale(assessment, application: application, currentResumeRevisionID: recomputeResumeID, preferences: changed))
+    #expect(await JobMatchScoringService.recomputeLocalScores(
+        assessment, application: application, currentResumeRevisionID: recomputeResumeID,
+        preferences: changed, exchangeRateService: LocalMockExchangeRateProvider(rate: 1.0)
+    ))
+    #expect(assessment.salaryScore == 80)
+    #expect(assessment.preferencesFingerprint == changed.fingerprint)
+    #expect(!JobMatchScoringService.isStale(assessment, application: application, currentResumeRevisionID: recomputeResumeID, preferences: changed))
+}
+
+@MainActor
+@Test func localRecomputeIgnoresUnrelatedEditsAndStaleAIInputs() async {
+    let preferences = JobMatchPreferences(preferredCurrency: .usd, preferredSalaryMin: 180_000, allowedWorkModes: [.remote])
+    let (application, assessment) = makeRecomputeFixture(preferences: preferences)
+    let rates = LocalMockExchangeRateProvider(rate: 1.0)
+    let updatedAt = assessment.updatedAt
+
+    application.overviewMarkdown = "Talked to the recruiter."
+    #expect(await JobMatchScoringService.recomputeLocalScores(
+        assessment, application: application, currentResumeRevisionID: recomputeResumeID,
+        preferences: preferences, exchangeRateService: rates
+    ) == false)
+    #expect(assessment.overallScore == 86)
+    #expect(assessment.updatedAt == updatedAt)
+
+    application.location = "New York, NY (On-site)"
+    #expect(await JobMatchScoringService.recomputeLocalScores(
+        assessment, application: application, currentResumeRevisionID: UUID(),
+        preferences: preferences, exchangeRateService: rates
+    ) == false)
+    application.jobDescription = "A different role."
+    #expect(await JobMatchScoringService.recomputeLocalScores(
+        assessment, application: application, currentResumeRevisionID: recomputeResumeID,
+        preferences: preferences, exchangeRateService: rates
+    ) == false)
+    #expect(assessment.locationScore == 100)
+}
+
+@MainActor
+@Test func localRecomputeLeavesBlockedAndFailedAssessmentsUntouched() async {
+    let preferences = JobMatchPreferences(preferredCurrency: .usd, preferredSalaryMin: 180_000, allowedWorkModes: [.remote])
+    for status in [JobMatchAssessmentStatus.blocked, .failed] {
+        let (application, assessment) = makeRecomputeFixture(status: status, preferences: preferences)
+        application.location = "New York, NY (On-site)"
+
+        #expect(await JobMatchScoringService.recomputeLocalScores(
+            assessment, application: application, currentResumeRevisionID: recomputeResumeID,
+            preferences: preferences, exchangeRateService: LocalMockExchangeRateProvider(rate: 1.0)
+        ) == false)
+        #expect(assessment.overallScore == nil)
+        #expect(assessment.salaryScore == nil)
+        #expect(assessment.locationScore == nil)
+    }
+}
+
 private func makeDate(_ value: String) -> Date {
     let formatter = DateFormatter()
     formatter.calendar = Calendar(identifier: .gregorian)

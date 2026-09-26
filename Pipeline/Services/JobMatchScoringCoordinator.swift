@@ -32,6 +32,15 @@ final class JobMatchScoringCoordinator {
             }
 
             guard let assessment = application.matchAssessment else { continue }
+            if await JobMatchScoringService.recomputeLocalScores(
+                assessment,
+                application: application,
+                currentResumeRevisionID: currentResumeRevisionID,
+                preferences: preferences
+            ) {
+                try? modelContext.save()
+            }
+
             guard JobMatchScoringService.shouldAutoRefresh(
                 assessment,
                 application: application,
