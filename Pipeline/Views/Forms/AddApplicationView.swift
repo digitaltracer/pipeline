@@ -13,6 +13,7 @@ struct AddApplicationView: View {
     @State private var rejectionPromptActivity: ApplicationActivity?
     @State private var dismissAfterRejectionPrompt = false
     @Environment(\.colorScheme) private var colorScheme
+    let initialTab: AddTab
     let settingsViewModel: SettingsViewModel
     let onOpenSettings: (() -> Void)?
     let onReplayOnboarding: (() -> Void)?
@@ -35,6 +36,7 @@ struct AddApplicationView: View {
         onOpenSettings: (() -> Void)? = nil,
         onReplayOnboarding: (() -> Void)? = nil
     ) {
+        self.initialTab = initialTab
         self.settingsViewModel = settingsViewModel
         _aiViewModel = State(initialValue: AIParsingViewModel(settingsViewModel: settingsViewModel))
         _selectedTab = State(initialValue: initialTab)
@@ -165,6 +167,12 @@ struct AddApplicationView: View {
         }
         .onAppear {
             aiViewModel.modelContext = modelContext
+            selectedTab = initialTab
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .pipelinePendingJobImportDidChange)) { _ in
+            withAnimation(.easeInOut(duration: 0.2)) {
+                selectedTab = .aiParse
+            }
         }
     }
 
