@@ -42,7 +42,7 @@ xcrun simctl list devices
 
 ## Testing Guidelines
 
-- No automated test target is set up yet; validate changes via a quick manual smoke test:
+- Automated tests live in the PipelineKit package (`swift test --package-path PipelineKit`). The SwiftUI app target has none, so validate app changes via a quick manual smoke test:
   - Launch app on macOS and an iOS Simulator.
   - Add/edit an application; verify list, filters, and detail view update correctly.
   - For panel/layout changes, verify:
