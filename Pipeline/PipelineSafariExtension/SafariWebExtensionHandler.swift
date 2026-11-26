@@ -46,6 +46,8 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                 response = handleReview(message: message)
             case "check-duplicate":
                 response = await handleDuplicateCheck(message: message)
+            case "alert-import":
+                response = PendingDiscoveryHintService.importResponse(for: message)
             default:
                 response = ["error": "Unknown command: \(command)"]
             }

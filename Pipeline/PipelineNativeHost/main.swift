@@ -98,6 +98,8 @@ Task {
         response = NativeMessageHandler.handleReview(message: message)
     case "check-duplicate":
         response = await NativeMessageHandler.handleDuplicateCheck(message: message)
+    case "alert-import":
+        response = NativeMessageHandler.handleAlertImport(message: message)
     default:
         response = ["error": "Unknown command: \(command)"]
     }

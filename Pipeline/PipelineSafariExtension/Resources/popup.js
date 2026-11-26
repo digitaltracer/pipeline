@@ -33,6 +33,9 @@
   const emptyReason = document.getElementById("empty-reason");
   const diagnosticsEl = document.getElementById("diagnostics");
   const diagnosticsContent = document.getElementById("diagnostics-content");
+  const jobAlertEl = document.getElementById("job-alert");
+  const jobAlertText = document.getElementById("job-alert-text");
+  const jobAlertBtn = document.getElementById("job-alert-btn");
 
   let extractedData = null;
   let descriptionPreviewText = ""; // track the formatted preview for edit detection
@@ -115,6 +118,7 @@
     descriptionPreviewText = formatDescriptionPreview(extractedData.description);
     previewDescription.value = descriptionPreviewText;
     renderAttachments(extractedData.attachments || []);
+    renderJobAlert(extractedData.jobAlert);
 
     if (fromCache) {
       reExtractBtn.classList.remove("hidden");
@@ -259,6 +263,44 @@
     });
 
     attachmentsField.classList.remove("hidden");
+  }
+
+  function renderJobAlert(jobAlert) {
+    if (!jobAlertEl) return;
+    const count = Array.isArray(jobAlert?.jobs) ? jobAlert.jobs.length : 0;
+    if (!count) {
+      jobAlertEl.classList.add("hidden");
+      return;
+    }
+    const label = jobAlert.sourceLabel ? `${jobAlert.sourceLabel} ` : "";
+    jobAlertText.textContent = `${count} job${count === 1 ? "" : "s"} found in this ${label}alert`;
+    jobAlertBtn.disabled = false;
+    jobAlertBtn.textContent = "Send to Pipeline Discover";
+    jobAlertEl.classList.remove("hidden");
+  }
+
+  async function sendJobAlert() {
+    const jobAlert = extractedData?.jobAlert;
+    if (!jobAlert?.jobs?.length) return;
+
+    jobAlertBtn.disabled = true;
+    jobAlertBtn.textContent = "Sending...";
+    hideStatus();
+
+    try {
+      const result = await runtime.runtime.sendMessage({ action: "importJobAlert", data: jobAlert });
+      if (result?.success) {
+        const imported = result.imported ?? jobAlert.jobs.length;
+        showStatus("success", `Sent ${imported} job${imported === 1 ? "" : "s"} to Discover. Open Pipeline to see them.`);
+        jobAlertBtn.textContent = "Sent to Discover";
+        return;
+      }
+      showStatus("error", result?.error || "Failed to send the alert to Pipeline.");
+    } catch (err) {
+      showStatus("error", `Error: ${err.message}`);
+    }
+    jobAlertBtn.disabled = false;
+    jobAlertBtn.textContent = "Send to Pipeline Discover";
   }
 
   function selectedAttachments() {
@@ -590,6 +632,7 @@
   reviewAIBtn.addEventListener("click", reviewWithAI);
   saveForLaterBtn.addEventListener("click", () => saveJob(true));
   copyJsonBtn.addEventListener("click", copyParsedJson);
+  if (jobAlertBtn) jobAlertBtn.addEventListener("click", sendJobAlert);
   if (diagnoseBtn) diagnoseBtn.addEventListener("click", diagnoseNativeHost);
   debugBtn.addEventListener("click", copyDebugPacket);
   domDebugBtn.addEventListener("click", copyDomDebugPacket);

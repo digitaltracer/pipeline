@@ -148,6 +148,13 @@ enum NativeMessageHandler {
         )
     }
 
+    // MARK: - Job Alert Import
+
+    /// Queues the alert's jobs in the app group; the app turns them into Discover postings.
+    static func handleAlertImport(message: [String: Any]) -> [String: Any] {
+        PendingDiscoveryHintService.importResponse(for: message)
+    }
+
     // MARK: - Duplicate Check
 
     static func handleDuplicateCheck(message: [String: Any]) async -> [String: Any] {

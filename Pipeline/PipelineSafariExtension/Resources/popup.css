@@ -126,6 +126,24 @@ header {
   gap: 8px;
 }
 
+.job-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+
+.job-alert.hidden {
+  display: none;
+}
+
+.job-alert-text {
+  font-weight: 600;
+}
+
 .field {
   background: var(--surface);
   border: 1px solid var(--border);

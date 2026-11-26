@@ -85,6 +85,13 @@ runtime.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
+  if (request.action === "importJobAlert") {
+    handleAlertImport(request.data)
+      .then((result) => sendResponse(result))
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
   if (request.action === "diagnoseNativeHost") {
     handleDiagnose()
       .then((result) => sendResponse(result))
@@ -198,6 +205,22 @@ async function handleReview(jobData) {
       attachments,
     });
     return response;
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+}
+
+async function handleAlertImport(jobAlert) {
+  try {
+    const jobs = (jobAlert?.jobs || []).map((job) => ({
+      source: job.source,
+      postingID: job.postingID,
+      url: job.url,
+      title: job.title,
+      company: job.company,
+      location: job.location,
+    }));
+    return await sendNativeMessage("alert-import", { jobs });
   } catch (err) {
     return { success: false, error: err.message };
   }

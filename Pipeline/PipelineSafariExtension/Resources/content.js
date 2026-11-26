@@ -2459,22 +2459,223 @@
     return location.hostname === "mail.google.com";
   }
 
-  function extractGmailMessageData() {
-    const messageRoot =
+  function gmailMessageRoot() {
+    return (
       [...document.querySelectorAll(".adn, [role='listitem']")]
         .filter((node) => node.offsetParent !== null)
-        .pop() || document.querySelector("[role='main']") || document.body;
+        .pop() || document.querySelector("[role='main']") || document.body
+    );
+  }
+
+  function gmailSender(messageRoot) {
+    return normalizeText(
+      messageRoot.querySelector(".gD[email]")?.getAttribute("email") ||
+      messageRoot.querySelector(".gD")?.textContent ||
+      ""
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Job-alert emails: pure functions (DOM or HTML plus sender in, job list out)
+  // ---------------------------------------------------------------------------
+
+  const JOB_ALERT_SOURCES = {
+    linkedin: { domain: "linkedin.com", label: "LinkedIn" },
+    naukri: { domain: "naukri.com", label: "Naukri" },
+    indeed: { domain: "indeed.com", label: "Indeed" },
+  };
+  const JOB_ALERT_GENERIC_TEXT =
+    /^(view( job| details)?|apply( now)?|easy apply|easily apply|see (the )?job|see (all|more) jobs?|view (all|more|similar) jobs?|show more|more jobs?|save( job)?|new|promoted|actively recruiting|be an early applicant|urgently hiring|\d+\+? (applicants?|connections?|alumni|school alumni)\b.*|\d+ (days?|hours?|weeks?) ago|just posted|today)$/i;
+  const JOB_ALERT_BLOCK_TAGS = new Set([
+    "address", "article", "blockquote", "br", "dd", "div", "dl", "dt", "footer", "h1", "h2", "h3", "h4", "h5", "h6",
+    "header", "hr", "li", "ol", "p", "section", "table", "tbody", "td", "th", "thead", "tr", "ul",
+  ]);
+  const JOB_ALERT_FIELD_LIMIT = 300;
+
+  function jobAlertHostMatches(host, domain) {
+    const lowered = String(host || "").toLowerCase();
+    return lowered === domain || lowered.endsWith(`.${domain}`);
+  }
+
+  /** Recognizes a job link and returns its source, posting ID and a tracking-free URL, or null. */
+  function parseJobAlertLink(href) {
+    let url;
+    try {
+      url = new URL(href);
+    } catch {
+      return null;
+    }
+    if (jobAlertHostMatches(url.hostname, "google.com") && url.pathname === "/url") {
+      const target = url.searchParams.get("q") || url.searchParams.get("url");
+      return target ? parseJobAlertLink(target) : null;
+    }
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+
+    const host = url.hostname.toLowerCase();
+    if (jobAlertHostMatches(host, JOB_ALERT_SOURCES.linkedin.domain)) {
+      const match = url.pathname.match(/^(?:\/comm)?\/jobs\/view\/(?:[^/]*-)?(\d+)(?:\/|$)/);
+      if (!match) return null;
+      return { source: "linkedin", postingID: match[1], url: `https://www.linkedin.com/jobs/view/${match[1]}/` };
+    }
+    if (jobAlertHostMatches(host, JOB_ALERT_SOURCES.naukri.domain)) {
+      const match = url.pathname.match(/^\/job-listings-([a-z0-9-]+?)(?:-(\d{6,}))?\/?$/i);
+      if (!match) return null;
+      const path = url.pathname.replace(/\/$/, "");
+      return { source: "naukri", postingID: match[2] || match[1], url: `https://www.naukri.com${path}` };
+    }
+    if (jobAlertHostMatches(host, JOB_ALERT_SOURCES.indeed.domain)) {
+      const jk = url.searchParams.get("jk");
+      if (!jk || !/^[a-z0-9]{8,40}$/i.test(jk)) return null;
+      // Keep a country host like in.indeed.com; tracking hosts become www.
+      const viewHost = /^[a-z]{2}\.indeed\.com$/.test(host) ? host : "www.indeed.com";
+      return { source: "indeed", postingID: jk, url: `https://${viewHost}/viewjob?jk=${jk}` };
+    }
+    return null;
+  }
+
+  /** Visible text split into lines at block elements; doesn't rely on layout, so it works on parsed fixtures. */
+  function jobAlertLines(node) {
+    const parts = [];
+    const walk = (current) => {
+      if (current.nodeType === 3) {
+        parts.push(current.nodeValue);
+        return;
+      }
+      if (current.nodeType !== 1) return;
+      const tag = current.tagName.toLowerCase();
+      if (tag === "style" || tag === "script" || tag === "head" || tag === "title") return;
+      const isBlock = JOB_ALERT_BLOCK_TAGS.has(tag);
+      if (isBlock) parts.push("\n");
+      current.childNodes.forEach(walk);
+      if (isBlock) parts.push("\n");
+    };
+    walk(node);
+    return parts
+      .join("")
+      .split("\n")
+      .map((line) => line.replace(/[\s ​]+/g, " ").trim())
+      .filter(Boolean);
+  }
+
+  function jobAlertSourceForSender(sender) {
+    const domain = String(sender || "").toLowerCase().split("@").pop().replace(/[>\s]/g, "");
+    return Object.keys(JOB_ALERT_SOURCES).find((key) => jobAlertHostMatches(domain, JOB_ALERT_SOURCES[key].domain)) || null;
+  }
+
+  function looksLikeAlertLocation(line) {
+    if (line.length > 80) return false;
+    if (/[₹$€£]|\d{2,}|\b(yrs?|years?|exp|experience|disclosed|salary|lpa|lacs?|lakhs?|ctc|annum|a year|an hour|per month)\b/i.test(line)) return false;
+    return /,|remote|hybrid|on-?site|work from home|\(|india|united|kingdom/i.test(line) || !/\d/.test(line);
+  }
+
+  /** The largest small ancestor of the link that holds no other posting's link: that job's card in the email. */
+  function jobAlertCard(link, postingKey, root, parsedByAnchor) {
+    let card = link;
+    for (let node = link.parentElement; node; node = node.parentElement) {
+      const holdsOtherJob = [...node.querySelectorAll("a[href]")].some((anchor) => {
+        const parsed = parsedByAnchor.get(anchor);
+        return parsed && `${parsed.source}:${parsed.postingID}` !== postingKey;
+      });
+      if (holdsOtherJob || jobAlertLines(node).length > 12) break;
+      card = node;
+      if (node === root) break;
+    }
+    return card;
+  }
+
+  function jobAlertFields(card, linkTexts) {
+    const lines = jobAlertLines(card).filter((line) => !JOB_ALERT_GENERIC_TEXT.test(line));
+    const title = linkTexts.find((text) => text && !JOB_ALERT_GENERIC_TEXT.test(text)) || lines[0] || "";
+    const rest = lines.filter((line) => line !== title);
+    let company = rest[0] || "";
+    let location = "";
+
+    // LinkedIn puts "Company · Location" on one line.
+    const separator = /\s+[·•|]\s+/;
+    if (separator.test(company)) {
+      const [first, ...others] = company.split(separator);
+      company = first;
+      location = others.join(", ");
+    } else {
+      location = rest.slice(1).find(looksLikeAlertLocation) || "";
+    }
+
+    const clip = (value) => value.slice(0, JOB_ALERT_FIELD_LIMIT);
+    return { title: clip(title), company: clip(company), location: clip(location) };
+  }
+
+  /**
+   * Returns { source, sourceLabel, jobs: [{ source, postingID, url, title, company, location }] }.
+   * An email counts as an alert when it comes from the job site, or (for example when forwarded) links at least two of its postings.
+   */
+  function extractJobAlertFromRoot(root, sender) {
+    const empty = { source: null, sourceLabel: "", jobs: [] };
+    if (!root) return empty;
+
+    const parsedByAnchor = new Map();
+    const entries = new Map();
+    for (const anchor of root.querySelectorAll("a[href]")) {
+      const parsed = parseJobAlertLink(anchor.getAttribute("href"));
+      if (!parsed) continue;
+      parsedByAnchor.set(anchor, parsed);
+      const key = `${parsed.source}:${parsed.postingID}`;
+      const entry = entries.get(key) || { key, parsed, anchors: [] };
+      entry.anchors.push(anchor);
+      entries.set(key, entry);
+    }
+
+    const countsBySource = {};
+    for (const entry of entries.values()) {
+      countsBySource[entry.parsed.source] = (countsBySource[entry.parsed.source] || 0) + 1;
+    }
+    const senderSource = jobAlertSourceForSender(sender);
+    const isAlertSource = (source) => source === senderSource || countsBySource[source] >= 2;
+
+    const jobs = [];
+    for (const entry of entries.values()) {
+      if (!isAlertSource(entry.parsed.source)) continue;
+      // A link may wrap the whole card, so its first real line is the title.
+      const linkTexts = entry.anchors.map(
+        (anchor) => jobAlertLines(anchor).find((line) => !JOB_ALERT_GENERIC_TEXT.test(line)) || ""
+      );
+      const titled = entry.anchors.find((_, index) => linkTexts[index] && !JOB_ALERT_GENERIC_TEXT.test(linkTexts[index]));
+      const card = jobAlertCard(titled || entry.anchors[0], entry.key, root, parsedByAnchor);
+      jobs.push({ ...entry.parsed, ...jobAlertFields(card, linkTexts) });
+    }
+    if (!jobs.length) return empty;
+
+    const source = senderSource && countsBySource[senderSource] ? senderSource : jobs[0].source;
+    return { source, sourceLabel: JOB_ALERT_SOURCES[source].label, jobs };
+  }
+
+  function extractJobAlertFromHTML(html, sender) {
+    const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+    return extractJobAlertFromRoot(doc.body, sender);
+  }
+
+  function extractGmailJobAlert() {
+    const messageRoot = gmailMessageRoot();
+    const bodies = [...messageRoot.querySelectorAll(".a3s")];
+    const root = bodies.length === 1 ? bodies[0] : messageRoot;
+    return extractJobAlertFromRoot(root, gmailSender(messageRoot));
+  }
+
+  // For manual fixture checks from the DevTools console (select the Pipeline content-script context).
+  globalThis.__pipelineJobAlerts = {
+    extractFromHTML: extractJobAlertFromHTML,
+    extractFromRoot: extractJobAlertFromRoot,
+    parseLink: parseJobAlertLink,
+  };
+
+  function extractGmailMessageData() {
+    const messageRoot = gmailMessageRoot();
 
     const subject = normalizeText(
       document.querySelector("h2.hP")?.textContent ||
       document.querySelector("[data-thread-perm-id]")?.textContent ||
       document.title.replace(/\s+-\s+Gmail\s*$/i, "")
     );
-    const sender = normalizeText(
-      messageRoot.querySelector(".gD[email]")?.getAttribute("email") ||
-      messageRoot.querySelector(".gD")?.textContent ||
-      ""
-    );
+    const sender = gmailSender(messageRoot);
     const body = normalizeText(
       [...messageRoot.querySelectorAll(".a3s")]
         .map((node) => node.innerText || node.textContent || "")
@@ -3168,6 +3369,8 @@
               });
               return;
             }
+            const jobAlert = extractGmailJobAlert();
+            data.jobAlert = jobAlert.jobs.length ? jobAlert : null;
             sendResponse({ success: true, data });
             return;
           }
