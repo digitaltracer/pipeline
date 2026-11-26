@@ -17,6 +17,8 @@ public enum AIUsageFeature: String, Codable, CaseIterable, Sendable, Identifiabl
     case interviewLearnings = "interview_learnings"
     case rejectionLearnings = "rejection_learnings"
     case skillBulletDrafting = "skill_bullet_drafting"
+    case discoveryProfile = "discovery_profile"
+    case companySuggestions = "company_suggestions"
 
     public var id: String { rawValue }
 
@@ -52,6 +54,10 @@ public enum AIUsageFeature: String, Codable, CaseIterable, Sendable, Identifiabl
             return "Rejection Learnings"
         case .skillBulletDrafting:
             return "Skill Bullet Drafting"
+        case .discoveryProfile:
+            return "Discovery Profile Draft"
+        case .companySuggestions:
+            return "Company Suggestions"
         }
     }
 }

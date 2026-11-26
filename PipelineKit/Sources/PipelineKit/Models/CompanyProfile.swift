@@ -19,6 +19,10 @@ public final class CompanyProfile {
     public var lastResearchSummary: String?
     public var lastResearchedAt: Date?
     public var lastSalaryResearchAt: Date?
+    public private(set) var jobBoardProviderRawValue: String?
+    public private(set) var jobBoardSlug: String?
+    public private(set) var jobBoardRegionRawValue: String?
+    public var isWatched: Bool = false
     public var createdAt: Date = Date()
     public var updatedAt: Date = Date()
 
@@ -93,6 +97,31 @@ public final class CompanyProfile {
             let newRawValue = newValue?.rawValue
             guard sizeBandRawValue != newRawValue else { return }
             sizeBandRawValue = newRawValue
+            updateTimestamp()
+        }
+    }
+
+    public var jobBoardReference: JobBoardReference? {
+        get {
+            guard let jobBoardProviderRawValue,
+                  let provider = JobBoardProvider(rawValue: jobBoardProviderRawValue),
+                  let slug = Self.normalizedText(jobBoardSlug)
+            else {
+                return nil
+            }
+            let region = jobBoardRegionRawValue.flatMap(JobBoardRegion.init(rawValue:)) ?? .global
+            return JobBoardReference(provider: provider, slug: slug, region: region)
+        }
+        set {
+            let providerRawValue = newValue?.provider.rawValue
+            let slug = newValue?.slug
+            let regionRawValue = newValue?.region.rawValue
+            guard jobBoardProviderRawValue != providerRawValue
+                    || jobBoardSlug != slug
+                    || jobBoardRegionRawValue != regionRawValue else { return }
+            jobBoardProviderRawValue = providerRawValue
+            jobBoardSlug = slug
+            jobBoardRegionRawValue = regionRawValue
             updateTimestamp()
         }
     }

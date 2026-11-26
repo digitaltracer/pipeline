@@ -44,6 +44,8 @@ public final class JobApplication {
     public var applicationDeadline: Date?
     public var dismissedChecklistTemplateIDs: [String] = []
     public private(set) var pendingTailoringProposalJSON: String?
+    /// The discovered posting this application was saved from, as `<board key>:<posting id>`.
+    public var discoverySourceKey: String?
 
     public var cycle: JobSearchCycle?
     public var originCycle: JobSearchCycle?

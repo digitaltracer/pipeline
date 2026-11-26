@@ -81,6 +81,30 @@ public enum Constants {
         public static let jobMatchPreferredSalaryMaxText = "jobMatchPreferredSalaryMaxText"
         public static let jobMatchAllowedWorkModes = "jobMatchAllowedWorkModes"
         public static let jobMatchPreferredLocations = "jobMatchPreferredLocations"
+        public static let discoverySearchProfile = "discoverySearchProfile"
+        /// App-group and never synced: the app and the background runner on this device share one throttle.
+        public static let discoveryLastRunAt = "discoveryLastRunAt"
+        /// App-group, like the run throttle: source id → last successful fetch.
+        public static let discoverySearchSourceLastFetchAt = "discoverySearchSourceLastFetchAt"
+        /// App-group JSON of the discovery settings, for runners outside the app.
+        public static let discoverySettingsSnapshot = "discoverySettingsSnapshot"
+        /// App-group token that changes whenever any process writes the discovery store.
+        public static let discoveryStoreRevision = "discoveryStoreRevision"
+        /// Device-local: the user's choice for the Mac background checks; the real state comes from SMAppService.
+        public static let discoveryBackgroundChecksEnabled = "discoveryBackgroundChecksEnabled"
+        public static let discoveryRemotiveEnabled = "discoveryRemotiveEnabled"
+        public static let discoveryRemoteOKEnabled = "discoveryRemoteOKEnabled"
+        public static let discoveryHackerNewsEnabled = "discoveryHackerNewsEnabled"
+        /// The Adzuna key itself is only ever in the Keychain.
+        public static let discoveryAdzunaEnabled = "discoveryAdzunaEnabled"
+        public static let discoveryAdzunaCountry = "discoveryAdzunaCountry"
+        /// Cache of this month's "Who is hiring?" story; never synced.
+        public static let discoveryHackerNewsStory = "discoveryHackerNewsStory"
+        /// Device-local: only the opted-in device spends web searches on company suggestions.
+        public static let companySuggestionsEnabled = "companySuggestionsEnabled"
+        public static let companySuggestionsLastRunAt = "companySuggestionsLastRunAt"
+        public static let companySuggestionsRejectedBoardKeys = "companySuggestionsRejectedBoardKeys"
+        public static let companySuggestionsPending = "companySuggestionsPending"
         public static let hiddenStatusesInAllApplications = "hiddenStatusesInAllApplications"
         public static let customApplicationStatuses = "customApplicationStatuses"
         public static let customSources = "customSources"
@@ -118,6 +142,12 @@ public enum Constants {
             UserDefaultsKeys.jobMatchPreferredSalaryMaxText,
             UserDefaultsKeys.jobMatchAllowedWorkModes,
             UserDefaultsKeys.jobMatchPreferredLocations,
+            UserDefaultsKeys.discoverySearchProfile,
+            UserDefaultsKeys.discoveryRemotiveEnabled,
+            UserDefaultsKeys.discoveryRemoteOKEnabled,
+            UserDefaultsKeys.discoveryHackerNewsEnabled,
+            UserDefaultsKeys.discoveryAdzunaEnabled,
+            UserDefaultsKeys.discoveryAdzunaCountry,
             UserDefaultsKeys.hiddenStatusesInAllApplications,
             UserDefaultsKeys.hasCompletedOnboarding,
             UserDefaultsKeys.onboardingGuidanceMuted,
