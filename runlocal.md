@@ -40,6 +40,28 @@ If you are testing the Chrome extension from an Xcode **Debug** build, this macO
 2. Press **Cmd+R** or click the Play button
 3. The simulator will launch with the app
 
+### 5. Test Discover Background Checks on macOS (Optional)
+
+Background checks run the embedded native host as a login item, so they need a signed build: use the Cmd+R build from step 3 (automatic signing), not a `CODE_SIGNING_ALLOWED=NO` command-line build. Running it from `/Applications` avoids a stale path after later builds.
+
+1. Launch Pipeline once so it shares its Discover settings, then turn on **Check for new jobs in the background** under Background Checks in Settings.
+2. If the row says it's waiting for approval, click **Open Login Items** and allow Pipeline.
+3. Quit Pipeline and force a run:
+
+   ```bash
+   launchctl kickstart -k gui/$(id -u)/io.github.digitaltracer.pipeline.discovery
+   launchctl print gui/$(id -u)/io.github.digitaltracer.pipeline.discovery | grep "last exit code"
+   ```
+
+   Exit code 0 covers "ran", "not due", "another run in progress" and "nothing to check"; anything else means the run failed. launchd discards the job's output, so to see the one-line summary, run the same mode from Terminal:
+
+   ```bash
+   "/Applications/Pipeline.app/Contents/MacOS/PipelineNativeHost" --discovery-run
+   ```
+
+   A run only fetches when the shared 12-hour throttle has passed or a job alert is waiting; otherwise it prints `Pipeline discovery: not due`.
+4. Reopen Pipeline and check Discover for the new postings. Turning the setting off unregisters the login item, and `launchctl print` then reports the service isn't found.
+
 ## iCloud Sync Setup (Optional)
 
 To enable data sync between devices:

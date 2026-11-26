@@ -163,6 +163,165 @@ flowchart TD
     F -->|"Both"| I["Schedule both notifications"]
 ```
 
+## Discover workflow
+
+Discover pulls postings from three kinds of source, recorded as each posting's origin:
+
+- **Board:** the public Greenhouse, Lever, Ashby, Workable and SmartRecruiters boards of watched companies.
+- **Search:** the opt-in feeds (Remotive, Remote OK, Hacker News "Who is hiring?" and Adzuna), under pseudo board keys such as `search:remotive`.
+- **Alert:** jobs from alert emails the browser extension sends, under keys such as `alert:linkedin`.
+
+The watchlist lives on synced `CompanyProfile` fields, but discovered postings live in a separate on-device store (`DiscoveryContainer`, `Discovery.store`, never synced). Only a saved posting becomes a synced `JobApplication`. Only board postings are pruned when their company is unwatched.
+
+### Discovery run
+
+- `ContentView.refreshAppState` starts `DiscoveryCoordinator.runIfDue` as a separate task after its other steps. The coordinator keeps the in-app parts (the running flag, the Adzuna source from the Keychain, the inbox reload and company suggestions) and hands the run itself to `DiscoveryRunner`, which works from any process.
+- The runner reads settings from a `DiscoverySettingsSnapshot` that the app keeps in app-group defaults. The 12-hour throttle and per-source fetch times also live there, so the app and the background runner share one schedule.
+- Only one process runs discovery at a time: the runner takes a non-blocking `flock` on `Discovery.lock` next to the shared store and skips the run if another process holds it.
+- Fetching and scoring run off the main actor. Store changes are applied on the main actor that owns the discovery context.
+- Postings are upserted by `sourceKey` (`<board key>:<posting id>`), so a user's Dismiss or Save survives every refresh. Board postings close after two consecutive misses on complete scans. Search postings close after 21 days unseen or past the profile's maximum age, and alert postings 21 days after they arrive. The same job from a board and a feed is shown once, as the board posting.
+- After saving, the runner writes a new store revision to app-group defaults. When the app becomes active and sees a revision it didn't write, it reopens the discovery store and refetches the inbox, so rows written by another process aren't read stale.
+
+```mermaid
+sequenceDiagram
+    participant Content as ContentView
+    participant Coordinator as DiscoveryCoordinator
+    participant Runner as DiscoveryRunner
+    participant Group as App-group defaults
+    participant Shared as Shared store
+    participant Service as DiscoveryService
+    participant Sources as Board and feed APIs
+    participant Local as Discovery store
+
+    Content->>Coordinator: runIfDue() after refresh steps
+    Coordinator->>Group: store revision changed by another process?
+    opt changed
+        Coordinator->>Local: reopen the store and refetch the inbox
+    end
+    Coordinator->>Runner: run(settings snapshot, Adzuna source if full run)
+    Runner->>Group: queued alert hints, last run time
+    alt not due and no hints
+        Runner-->>Coordinator: not due
+    else nothing watched, no feeds, no hints
+        Runner-->>Coordinator: nothing to check (coordinator only checks suggestions)
+    else another process holds Discovery.lock
+        Runner-->>Coordinator: locked, run skipped
+    else run
+        Runner->>Shared: watched companies and saved discoverySourceKeys
+        Runner->>Local: delete board postings of unwatched boards (skipped if the watchlist looks empty)
+        Runner->>Service: run(boards, feeds, alert hints, profile, preferences)
+        loop up to 4 boards at a time
+            Service->>Sources: GET public postings (details only for new or changed SmartRecruiters postings)
+            Sources-->>Service: postings (complete or partial)
+        end
+        loop each due feed
+            Service->>Sources: search by target titles
+        end
+        Service->>Service: filter, eligibility, local score, cross-source dedupe
+        Service->>Local: upsert by sourceKey, apply closure rules, save
+        Service-->>Runner: summary (new, updated, closed, board and feed errors)
+        Runner->>Group: feed fetch times, new store revision, throttle if a fetch succeeded
+        Runner->>Group: remove drained hints (only if the save succeeded)
+        Runner-->>Coordinator: completed
+        Coordinator->>Coordinator: refresh badge and status
+        opt this device opted in and a week has passed
+            Coordinator->>Coordinator: suggestCompaniesIfDue()
+        end
+    end
+```
+
+### Alert import
+
+The extension reads alert emails the user opens in Gmail. It sends only what the email shows (link, posting ID, title, company, location); the app never fetches alert links.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Gmail as content.js in Gmail
+    participant Popup as popup.js
+    participant Background as background.js
+    participant Native as Native host or Safari handler
+    participant Hints as PendingDiscoveryHintService (app group)
+    participant Coordinator as DiscoveryCoordinator
+    participant Runner as DiscoveryRunner
+
+    User->>Popup: open the extension on an alert email
+    Popup->>Gmail: extractJobData
+    Gmail->>Gmail: find LinkedIn, Naukri or Indeed job links, dedupe by ID
+    Gmail-->>Popup: jobAlert (N jobs)
+    User->>Popup: Send to Pipeline Discover
+    Popup->>Background: importJobAlert
+    Background->>Native: alert-import (after the Chrome origin check)
+    Native->>Hints: validate and enqueue, dedupe by source key, cap 500
+    Hints-->>Popup: queued count, or an error when the queue is full
+    Note over Coordinator: next app activation or run
+    Coordinator->>Runner: runIfDue()
+    Runner->>Hints: load hints
+    Runner->>Runner: add as alert postings with no description
+    Runner->>Hints: remove them after the store save succeeds
+```
+
+### Background runner (macOS)
+
+An opt-in LaunchAgent (`io.github.digitaltracer.pipeline.discovery`, registered with `SMAppService` from Settings) starts the embedded native host every two hours while the user is logged in. The shared 12-hour throttle decides whether a run actually fetches.
+
+```mermaid
+sequenceDiagram
+    participant Launchd as launchd
+    participant Host as PipelineNativeHost --discovery-run
+    participant Runner as DiscoveryRunner.runHeadless
+    participant Group as App-group defaults
+    participant Stores as Shared store (no CloudKit) and Discovery store
+    participant App as Pipeline app
+
+    Launchd->>Host: StartInterval 7200
+    Host->>Host: route on arguments before the Chrome origin check
+    Host->>Runner: runHeadless()
+    Runner->>Group: settings snapshot (fails if the app never wrote one)
+    Runner->>Stores: open
+    Runner->>Runner: same run as in the app (boards, keyless feeds, alert hints) under Discovery.lock
+    Note over Runner: never Adzuna, AI or the Keychain
+    Runner->>Group: new store revision, throttle
+    Runner-->>Host: outcome
+    Host->>Host: one summary line on stderr, exit 0 (non-zero only on failure)
+    Note over App: later, on activation
+    App->>Group: store revision differs, reopen the discovery store and refetch
+```
+
+### Save
+
+`DiscoverySaveService` creates the application the same way the native host saves browser captures. The posting is marked saved only after the application is persisted. The inbox also hides any posting whose `sourceKey` an application already has, so a save on another device hides it here once the application syncs, and any posting whose canonical URL matches an application's job URL, so an alert job saved through the extension disappears too. A saved alert posting has only the fields the email showed and no description.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Inbox as DiscoverView
+    participant Save as DiscoverySaveService
+    participant Shared as Shared store
+    participant Coordinator as DiscoveryCoordinator
+    participant Local as Discovery store
+
+    User->>Inbox: Save posting
+    Inbox->>Save: save(job, companyID)
+    Save->>Shared: application with the same discoverySourceKey?
+    alt already saved
+        Shared-->>Save: existing application
+        Save-->>Inbox: existing application
+        Inbox->>Coordinator: markSaved(job, applicationID)
+        Coordinator->>Local: state = saved
+    else duplicate check matches
+        Save-->>Inbox: possible duplicate, nothing created
+        Inbox-->>User: Open Existing, Save Anyway or Cancel
+    else new posting
+        Save->>Shared: insert Saved JobApplication with full description, URL and source key
+        Save->>Shared: link company, sync checklist, seed timeline, save
+        Save-->>Inbox: new application
+        Inbox->>Coordinator: markSaved(job, applicationID)
+        Coordinator->>Local: state = saved
+        Note over Shared: Job match scoring picks up the new application as usual
+    end
+```
+
 ## Data model relationship
 
 ```mermaid
