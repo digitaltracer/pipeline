@@ -381,6 +381,7 @@ struct SidebarFilterRow: View {
 struct SidebarView: View {
     @Binding var selectedDestination: MainDestination
     @Binding var showingAddApplication: Bool
+    @Binding var addApplicationInitialTab: AddApplicationView.AddTab
     @Binding var showingAddContact: Bool
     @Binding var showingSettings: Bool
     @Binding var settingsEntryPoint: SettingsEntryPoint
