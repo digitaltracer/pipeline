@@ -984,12 +984,8 @@ public enum CompanyResearchService {
         return hostMatches(host, domain: companyDomain)
     }
 
-    /// True when the host is the domain itself or one of its subdomains.
     static func hostMatches(_ host: String, domain: String) -> Bool {
-        let host = host.lowercased()
-        let domain = domain.lowercased()
-        guard !host.isEmpty, !domain.isEmpty else { return false }
-        return host == domain || host.hasSuffix("." + domain)
+        URLHelpers.hostMatches(host, domain: domain)
     }
 
     private static func isWebURL(_ urlString: String) -> Bool {

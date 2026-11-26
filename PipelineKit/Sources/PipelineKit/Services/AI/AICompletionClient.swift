@@ -255,28 +255,19 @@ public enum AICompletionClient {
         domains: [String],
         maxTokens: Int
     ) async throws -> AIWebSearchResponse {
-        var requestBody: [String: Any] = [
-            "model": model,
-            "input": makeWebSearchInput(query: query, systemPrompt: systemPrompt),
-            "tools": [[
-                "type": "web_search"
-            ]],
-            "max_output_tokens": maxTokens
-        ]
-
-        if !domains.isEmpty {
-            requestBody["tool_choice"] = [
-                "type": "web_search"
-            ]
-        }
-
         let data = try await sendRequest(
             url: "https://api.openai.com/v1/responses",
             headers: [
                 "Authorization": "Bearer \(apiKey)",
                 "Content-Type": "application/json"
             ],
-            body: requestBody,
+            body: openAIWebSearchRequestBody(
+                model: model,
+                query: query,
+                systemPrompt: systemPrompt,
+                domains: domains,
+                maxTokens: maxTokens
+            ),
             providerName: "OpenAI Web Search"
         )
 
@@ -292,12 +283,7 @@ public enum AICompletionClient {
         )
 
         let text = extractOpenAIResponseText(json).trimmingCharacters(in: .whitespacesAndNewlines)
-        let citations = extractOpenAICitations(json)
-            .filter { citation in
-                domains.isEmpty || domains.contains(where: {
-                    citation.urlString.localizedCaseInsensitiveContains($0)
-                })
-            }
+        let citations = Self.citations(extractOpenAICitations(json), matchingAnyOf: domains)
 
         guard !text.isEmpty || !citations.isEmpty else {
             throw AIServiceError.invalidResponse
@@ -308,6 +294,34 @@ public enum AICompletionClient {
             citations: citations,
             usage: usageMetrics
         )
+    }
+
+    /// Domains go in the tool's `filters.allowed_domains`, which also covers subdomains.
+    static func openAIWebSearchRequestBody(
+        model: String,
+        query: String,
+        systemPrompt: String?,
+        domains: [String],
+        maxTokens: Int
+    ) -> [String: Any] {
+        var tool: [String: Any] = ["type": "web_search"]
+        if !domains.isEmpty {
+            tool["filters"] = ["allowed_domains": domains]
+        }
+
+        var requestBody: [String: Any] = [
+            "model": model,
+            "input": makeWebSearchInput(query: query, systemPrompt: systemPrompt),
+            "tools": [tool],
+            "max_output_tokens": maxTokens
+        ]
+
+        if !domains.isEmpty {
+            requestBody["tool_choice"] = [
+                "type": "web_search"
+            ]
+        }
+        return requestBody
     }
 
     // MARK: - Anthropic
@@ -428,12 +442,7 @@ public enum AICompletionClient {
             .joined(separator: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let citations = extractAnthropicCitations(content)
-            .filter { citation in
-                domains.isEmpty || domains.contains(where: {
-                    citation.urlString.localizedCaseInsensitiveContains($0)
-                })
-            }
+        let citations = Self.citations(extractAnthropicCitations(content), matchingAnyOf: domains)
 
         guard !text.isEmpty || !citations.isEmpty else {
             if let error = extractAnthropicToolError(content) {
@@ -583,12 +592,11 @@ public enum AICompletionClient {
             .joined(separator: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let citations = extractGeminiCitations(candidates)
-            .filter { citation in
-                domains.isEmpty || domains.contains(where: {
-                    citation.urlString.localizedCaseInsensitiveContains($0)
-                })
-            }
+        let citations = await geminiCitations(
+            extractGeminiCitations(candidates),
+            matchingAnyOf: domains,
+            resolver: .live
+        )
 
         guard !text.isEmpty || !citations.isEmpty else {
             throw AIServiceError.invalidResponse
@@ -869,6 +877,44 @@ public enum AICompletionClient {
         }
 
         return deduplicatedCitations(citations)
+    }
+
+    /// Exact host check: the citation's host must be a requested domain or a subdomain of one.
+    static func citations(_ citations: [AIWebSearchCitation], matchingAnyOf domains: [String]) -> [AIWebSearchCitation] {
+        guard !domains.isEmpty else { return citations }
+        return citations.filter { citation in
+            guard let host = URL(string: citation.urlString)?.host else { return false }
+            return domains.contains { URLHelpers.hostMatches(host, domain: $0) }
+        }
+    }
+
+    /// Gemini cites Google redirect links, so with a domain filter each is resolved and its real host checked; unresolved ones are dropped.
+    static func geminiCitations(
+        _ citations: [AIWebSearchCitation],
+        matchingAnyOf domains: [String],
+        resolver: GeminiRedirectResolver
+    ) async -> [AIWebSearchCitation] {
+        guard !domains.isEmpty else { return citations }
+
+        let redirectURLs = citations
+            .compactMap { URL(string: $0.urlString) }
+            .filter(GeminiRedirectResolver.isRedirect)
+        let resolvedByRedirect = await resolver.resolveAll(redirectURLs)
+
+        let resolvedCitations = citations.compactMap { citation -> AIWebSearchCitation? in
+            guard let url = URL(string: citation.urlString) else { return nil }
+            guard GeminiRedirectResolver.isRedirect(url) else { return citation }
+            guard let resolved = resolvedByRedirect[url] else { return nil }
+            return AIWebSearchCitation(
+                title: citation.title,
+                urlString: resolved.absoluteString,
+                snippet: citation.snippet,
+                sourceDomain: resolved.host,
+                rawPayload: citation.rawPayload
+            )
+        }
+
+        return deduplicatedCitations(self.citations(resolvedCitations, matchingAnyOf: domains))
     }
 
     private static func deduplicatedCitations(_ citations: [AIWebSearchCitation]) -> [AIWebSearchCitation] {

@@ -51,6 +51,14 @@ public enum URLHelpers {
         return domain
     }
 
+    /// True when the host is the domain itself or one of its subdomains.
+    public static func hostMatches(_ host: String, domain: String) -> Bool {
+        let host = host.lowercased()
+        let domain = domain.lowercased()
+        guard !host.isEmpty, !domain.isEmpty else { return false }
+        return host == domain || host.hasSuffix("." + domain)
+    }
+
     /// Extract the company domain for logo fetching
     public static func extractCompanyDomain(from urlString: String) -> String? {
         guard let domain = extractDomain(from: urlString) else {
