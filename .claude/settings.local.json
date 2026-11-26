@@ -12,16 +12,15 @@
       "Bash(swift test:*)",
       "Bash(git status:*)",
       "Bash(otool -L /Applications/Pipeline.app/Contents/MacOS/Pipeline)",
-      "Bash(grep -E \"\\(View|Service|ViewModel|Coordinator|Manager|Store|Cache|Handler|Sheet\\)$\")",
-      "Bash(grep -E \"^[A-Z][A-Za-z]*\\(View|ViewModel|Service|Coordinator|Sheet|Store|Handler|Section|Drafter\\)$\")",
-      "Bash(grep -vE \"^\\([A-Z][a-z]?y?\\)+[A-Z]*$|^A[A-Z][a-z]|^yA|AAy|AAy|^[A-Z]{2,}y\" /tmp/missing_names.txt)",
       "Bash(grep *)",
       "Bash(git log *)",
       "Bash(gh repo *)",
       "Bash(curl -sL https://raw.githubusercontent.com/santifer/career-ops/main/modes/oferta.md -o /tmp/co_oferta.md)",
       "Read(//tmp/**)",
       "Bash(curl -sL https://raw.githubusercontent.com/santifer/career-ops/main/modes/scan.md -o /tmp/co_scan.md)",
-      "Read(//Users/adarsh/Library/Developer/Xcode/DerivedData/Pipeline-gshqsdepdpitdacsylwbqklasazk/Build/Products/Debug/**)"
+      "Read(//Users/adarsh/Library/Developer/Xcode/DerivedData/Pipeline-gshqsdepdpitdacsylwbqklasazk/Build/Products/Debug/**)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)"
     ]
   },
   "spinnerVerbs": {
