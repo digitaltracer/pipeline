@@ -5,6 +5,7 @@ enum MainDestination: Hashable {
     case dashboard
     case weeklyDigest
     case upcoming
+    case discover
     case integrations
     case offerComparison
     case applications(SidebarFilter)
@@ -27,6 +28,8 @@ enum MainDestination: Hashable {
             return "Weekly Digest"
         case .upcoming:
             return "Upcoming"
+        case .discover:
+            return "Discover"
         case .integrations:
             return "Integrations"
         case .offerComparison:

@@ -9,13 +9,29 @@ import PipelineKit
 // Chrome spawns a new host process for each sendNativeMessage() call.
 
 let expectedOrigin = "chrome-extension://\(Constants.BrowserExtensions.Chrome.extensionID)/"
-if let callerOrigin = CommandLine.arguments.dropFirst().first,
-   callerOrigin != expectedOrigin {
+switch NativeHostLaunchMode.resolve(arguments: CommandLine.arguments, expectedOrigin: expectedOrigin) {
+case .discoveryRun:
+    // Launched by the background LaunchAgent: no stdin protocol, one summary line on stderr.
+    var outcome: DiscoveryRunOutcome = .failed("Discovery run did not finish.")
+    let runGroup = DispatchGroup()
+    runGroup.enter()
+    Task {
+        outcome = await DiscoveryRunner.runHeadless()
+        runGroup.leave()
+    }
+    while runGroup.wait(timeout: .now()) == .timedOut {
+        RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+    }
+    FileHandle.standardError.write(Data((DiscoveryHeadlessReport.summaryLine(for: outcome) + "\n").utf8))
+    exit(DiscoveryHeadlessReport.exitCode(for: outcome))
+case .unauthorizedOrigin(let callerOrigin):
     writeMessage([
         "success": false,
         "error": "Unauthorized Chrome extension origin: \(callerOrigin)"
     ])
     exit(1)
+case .chromeMessaging:
+    break
 }
 
 func readMessage() -> [String: Any]? {

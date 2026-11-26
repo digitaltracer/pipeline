@@ -190,6 +190,17 @@ struct ContentView: View {
                         matchPreferences: settingsViewModel.jobMatchPreferences,
                         highlightApplyQueue: pendingNotificationOpenRequest?.kind == .applyQueue
                     )
+                case .discover:
+                    DiscoverView(
+                        settingsViewModel: settingsViewModel,
+                        onOpenApplication: { application in
+                            selectedDestination = .applications(.all)
+                            selectedApplication = application
+                        },
+                        onOpenSettings: {
+                            openSettings()
+                        }
+                    )
                 case .integrations:
                     IntegrationsWorkspaceView()
                 case .offerComparison:
@@ -236,6 +247,7 @@ struct ContentView: View {
                         Button("Dashboard") { selectedDestination = .dashboard }
                         Button("Weekly Digest") { selectedDestination = .weeklyDigest }
                         Button("Upcoming") { selectedDestination = .upcoming }
+                        Button(discoverMenuTitle) { selectedDestination = .discover }
                         Button("Integrations") { selectedDestination = .integrations }
                         if applications.lazy.filter({ $0.status == .offered }).prefix(2).count >= 2 {
                             Button("Compare Offers") { selectedDestination = .offerComparison }
@@ -336,6 +348,11 @@ struct ContentView: View {
             }
         }
         #endif
+    }
+
+    private var discoverMenuTitle: String {
+        let count = DiscoveryCoordinator.shared.newPostingCount
+        return count > 0 ? "Discover (\(count))" : "Discover"
     }
 
     private var onboardingProgress: OnboardingProgress {
@@ -465,6 +482,9 @@ struct ContentView: View {
         await GoogleCalendarImportCoordinator.shared.syncIfNeeded(in: modelContext)
         await maybeGenerateInterviewBriefSnapshots(referenceDate: referenceDate)
         await syncInterviewPrepBriefNotifications()
+        Task {
+            await DiscoveryCoordinator.shared.runIfDue(sharedContext: modelContext, settingsViewModel: settingsViewModel)
+        }
     }
 
     @MainActor

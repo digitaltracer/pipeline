@@ -55,6 +55,12 @@ final class SettingsViewModel {
         static let jobMatchPreferredSalaryMaxText = "jobMatchPreferredSalaryMaxText"
         static let jobMatchAllowedWorkModes = "jobMatchAllowedWorkModes"
         static let jobMatchPreferredLocations = "jobMatchPreferredLocations"
+        static let discoverySearchProfile = Constants.UserDefaultsKeys.discoverySearchProfile
+        static let discoveryRemotiveEnabled = Constants.UserDefaultsKeys.discoveryRemotiveEnabled
+        static let discoveryRemoteOKEnabled = Constants.UserDefaultsKeys.discoveryRemoteOKEnabled
+        static let discoveryHackerNewsEnabled = Constants.UserDefaultsKeys.discoveryHackerNewsEnabled
+        static let discoveryAdzunaEnabled = Constants.UserDefaultsKeys.discoveryAdzunaEnabled
+        static let discoveryAdzunaCountry = Constants.UserDefaultsKeys.discoveryAdzunaCountry
     }
 
     private static let modelCatalogRefreshInterval: TimeInterval = 60 * 60 * 24
@@ -213,6 +219,7 @@ final class SettingsViewModel {
                 jobMatchPreferredCurrency.rawValue,
                 forKey: StorageKeys.jobMatchPreferredCurrency
             )
+            shareDiscoverySettings()
         }
     }
 
@@ -222,6 +229,7 @@ final class SettingsViewModel {
                 jobMatchPreferredSalaryMinText,
                 forKey: StorageKeys.jobMatchPreferredSalaryMinText
             )
+            shareDiscoverySettings()
         }
     }
 
@@ -231,6 +239,7 @@ final class SettingsViewModel {
                 jobMatchPreferredSalaryMaxText,
                 forKey: StorageKeys.jobMatchPreferredSalaryMaxText
             )
+            shareDiscoverySettings()
         }
     }
 
@@ -240,6 +249,7 @@ final class SettingsViewModel {
                 jobMatchAllowedWorkModesRawValues,
                 forKey: StorageKeys.jobMatchAllowedWorkModes
             )
+            shareDiscoverySettings()
         }
     }
 
@@ -249,7 +259,93 @@ final class SettingsViewModel {
                 jobMatchPreferredLocations,
                 forKey: StorageKeys.jobMatchPreferredLocations
             )
+            shareDiscoverySettings()
         }
+    }
+
+    private(set) var discoverySearchProfile: DiscoverySearchProfile {
+        didSet {
+            SettingsSyncCoordinator.shared.setSyncable(
+                discoverySearchProfile.storageData(),
+                forKey: StorageKeys.discoverySearchProfile
+            )
+            shareDiscoverySettings()
+        }
+    }
+
+    var discoveryRemotiveEnabled: Bool {
+        didSet {
+            SettingsSyncCoordinator.shared.setSyncable(discoveryRemotiveEnabled, forKey: StorageKeys.discoveryRemotiveEnabled)
+            shareDiscoverySettings()
+        }
+    }
+
+    var discoveryRemoteOKEnabled: Bool {
+        didSet {
+            SettingsSyncCoordinator.shared.setSyncable(discoveryRemoteOKEnabled, forKey: StorageKeys.discoveryRemoteOKEnabled)
+            shareDiscoverySettings()
+        }
+    }
+
+    var discoveryHackerNewsEnabled: Bool {
+        didSet {
+            SettingsSyncCoordinator.shared.setSyncable(discoveryHackerNewsEnabled, forKey: StorageKeys.discoveryHackerNewsEnabled)
+            shareDiscoverySettings()
+        }
+    }
+
+    var discoveryAdzunaEnabled: Bool {
+        didSet {
+            SettingsSyncCoordinator.shared.setSyncable(discoveryAdzunaEnabled, forKey: StorageKeys.discoveryAdzunaEnabled)
+            shareDiscoverySettings()
+        }
+    }
+
+    var discoveryAdzunaCountry: String {
+        didSet {
+            SettingsSyncCoordinator.shared.setSyncable(discoveryAdzunaCountry, forKey: StorageKeys.discoveryAdzunaCountry)
+            shareDiscoverySettings()
+        }
+    }
+
+    /// Whether this device's Keychain holds an Adzuna app ID and key; the values never leave it.
+    private(set) var hasAdzunaCredentials: Bool
+
+    var hasEnabledDiscoverySearchSources: Bool {
+        discoveryRemotiveEnabled || discoveryRemoteOKEnabled || discoveryHackerNewsEnabled || discoveryAdzunaEnabled
+    }
+
+    /// Reads the Keychain, so call it when a run starts rather than from a view body.
+    var adzunaSearchSource: AdzunaSearchSource? {
+        guard discoveryAdzunaEnabled else { return nil }
+        return AdzunaSearchSource(credentials: AdzunaCredentialStore.load(), countryCode: discoveryAdzunaCountry)
+    }
+
+    var discoverySettingsSnapshot: DiscoverySettingsSnapshot {
+        DiscoverySettingsSnapshot(
+            profile: discoverySearchProfile,
+            preferences: jobMatchPreferences,
+            remotiveEnabled: discoveryRemotiveEnabled,
+            remoteOKEnabled: discoveryRemoteOKEnabled,
+            hackerNewsEnabled: discoveryHackerNewsEnabled,
+            adzunaEnabled: discoveryAdzunaEnabled,
+            adzunaCountry: discoveryAdzunaCountry
+        )
+    }
+
+    /// Keeps the app-group copy current for discovery runs outside the app.
+    private func shareDiscoverySettings() {
+        discoverySettingsSnapshot.save()
+    }
+
+    func saveAdzunaCredentials(appID: String, appKey: String) throws {
+        try AdzunaCredentialStore.save(AdzunaCredentials(appID: appID, appKey: appKey))
+        hasAdzunaCredentials = AdzunaCredentialStore.load() != nil
+    }
+
+    func clearAdzunaCredentials() throws {
+        try AdzunaCredentialStore.clear()
+        hasAdzunaCredentials = false
     }
 
     // MARK: - Security
@@ -395,6 +491,16 @@ final class SettingsViewModel {
         self.jobMatchPreferredLocations = UserDefaults.standard.stringArray(
             forKey: StorageKeys.jobMatchPreferredLocations
         ) ?? []
+        self.discoverySearchProfile = DiscoverySearchProfile(
+            storageData: UserDefaults.standard.data(forKey: StorageKeys.discoverySearchProfile)
+        ) ?? DiscoverySearchProfile()
+        self.discoveryRemotiveEnabled = UserDefaults.standard.bool(forKey: StorageKeys.discoveryRemotiveEnabled)
+        self.discoveryRemoteOKEnabled = UserDefaults.standard.bool(forKey: StorageKeys.discoveryRemoteOKEnabled)
+        self.discoveryHackerNewsEnabled = UserDefaults.standard.bool(forKey: StorageKeys.discoveryHackerNewsEnabled)
+        self.discoveryAdzunaEnabled = UserDefaults.standard.bool(forKey: StorageKeys.discoveryAdzunaEnabled)
+        self.discoveryAdzunaCountry = UserDefaults.standard.string(forKey: StorageKeys.discoveryAdzunaCountry)
+            ?? AdzunaSearchSource.defaultCountryCode
+        self.hasAdzunaCredentials = AdzunaCredentialStore.load() != nil
 
         self.appLockEnabled = UserDefaults.standard.bool(forKey: StorageKeys.appLockEnabled)
 
@@ -402,6 +508,7 @@ final class SettingsViewModel {
         migrateSelectedAIModelIfNeeded()
         ensureSelectedAIModelIsValid()
         syncSharedNotificationSettings()
+        shareDiscoverySettings()
 
         self.remoteChangeObserver = NotificationCenter.default.addObserver(
             forName: .settingsDidChangeRemotely,
@@ -541,6 +648,32 @@ final class SettingsViewModel {
             let remote = UserDefaults.standard.stringArray(forKey: StorageKeys.jobMatchPreferredLocations) ?? []
             if jobMatchPreferredLocations != remote { jobMatchPreferredLocations = remote }
         }
+        if changedKeys.contains(StorageKeys.discoverySearchProfile) {
+            let remote = DiscoverySearchProfile(
+                storageData: UserDefaults.standard.data(forKey: StorageKeys.discoverySearchProfile)
+            ) ?? DiscoverySearchProfile()
+            if discoverySearchProfile != remote { discoverySearchProfile = remote }
+        }
+        if changedKeys.contains(StorageKeys.discoveryRemotiveEnabled) {
+            let remote = UserDefaults.standard.bool(forKey: StorageKeys.discoveryRemotiveEnabled)
+            if discoveryRemotiveEnabled != remote { discoveryRemotiveEnabled = remote }
+        }
+        if changedKeys.contains(StorageKeys.discoveryRemoteOKEnabled) {
+            let remote = UserDefaults.standard.bool(forKey: StorageKeys.discoveryRemoteOKEnabled)
+            if discoveryRemoteOKEnabled != remote { discoveryRemoteOKEnabled = remote }
+        }
+        if changedKeys.contains(StorageKeys.discoveryHackerNewsEnabled) {
+            let remote = UserDefaults.standard.bool(forKey: StorageKeys.discoveryHackerNewsEnabled)
+            if discoveryHackerNewsEnabled != remote { discoveryHackerNewsEnabled = remote }
+        }
+        if changedKeys.contains(StorageKeys.discoveryAdzunaEnabled) {
+            let remote = UserDefaults.standard.bool(forKey: StorageKeys.discoveryAdzunaEnabled)
+            if discoveryAdzunaEnabled != remote { discoveryAdzunaEnabled = remote }
+        }
+        if changedKeys.contains(StorageKeys.discoveryAdzunaCountry) {
+            let remote = UserDefaults.standard.string(forKey: StorageKeys.discoveryAdzunaCountry) ?? AdzunaSearchSource.defaultCountryCode
+            if discoveryAdzunaCountry != remote { discoveryAdzunaCountry = remote }
+        }
     }
 
     private func syncSharedNotificationSettings() {
@@ -630,6 +763,14 @@ final class SettingsViewModel {
             values.removeAll(where: { $0 == mode })
         }
         jobMatchAllowedWorkModesRawValues = values.map(\.rawValue)
+    }
+
+    func updateDiscoverySearchProfile(_ update: (inout DiscoverySearchProfile) -> Void) {
+        var profile = discoverySearchProfile
+        update(&profile)
+        guard profile != discoverySearchProfile else { return }
+        profile.updatedAt = Date()
+        discoverySearchProfile = profile
     }
 
     func addCustomModel(_ model: String, for provider: AIProvider) {

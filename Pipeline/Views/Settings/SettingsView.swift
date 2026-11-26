@@ -2,6 +2,9 @@ import SwiftUI
 import SwiftData
 import UserNotifications
 import PipelineKit
+#if os(macOS)
+import ServiceManagement
+#endif
 
 enum SettingsEntryPoint: Hashable {
     case root
@@ -1265,9 +1268,221 @@ struct AnalyticsSettingsView: View {
             } footer: {
                 Text("These preferences power salary and location alignment in Job Match scoring. Per-application expected compensation overrides the global salary target.")
             }
+
+            Section {
+                DiscoverySearchProfileFields(viewModel: viewModel)
+            } header: {
+                Text("Job Discovery")
+            } footer: {
+                Text(DiscoverySearchProfileFields.footnote)
+            }
+
+            Section {
+                DiscoverySourceToggles(viewModel: viewModel)
+            } header: {
+                Text("Discovery Sources")
+            } footer: {
+                Text(DiscoverySourceToggles.footnote)
+            }
+
+            #if os(macOS)
+            Section {
+                DiscoveryBackgroundChecksControl()
+            } header: {
+                Text("Background Checks")
+            } footer: {
+                Text(DiscoveryBackgroundChecksControl.footnote)
+            }
+            #endif
         }
         .formStyle(.grouped)
         .navigationTitle("Analytics")
+    }
+}
+
+struct DiscoverySearchProfileFields: View {
+    static let footnote = "Discover filters and ranks postings from watched job boards with this profile. Locations and work modes come from Job Match Preferences. Work authorization and sponsorship are only ever set here."
+
+    @Bindable var viewModel: SettingsViewModel
+    @State private var targetTitlesText: String
+    @State private var excludedTitleTermsText: String
+    @State private var mustHaveSkillsText: String
+    @State private var niceToHaveSkillsText: String
+    @State private var workAuthorizationCountriesText: String
+    @State private var maxPostingAgeDaysText: String
+
+    init(viewModel: SettingsViewModel) {
+        self.viewModel = viewModel
+        let profile = viewModel.discoverySearchProfile
+        _targetTitlesText = State(initialValue: profile.targetTitles.joined(separator: ", "))
+        _excludedTitleTermsText = State(initialValue: profile.excludedTitleTerms.joined(separator: ", "))
+        _mustHaveSkillsText = State(initialValue: profile.mustHaveSkills.joined(separator: ", "))
+        _niceToHaveSkillsText = State(initialValue: profile.niceToHaveSkills.joined(separator: ", "))
+        _workAuthorizationCountriesText = State(initialValue: profile.workAuthorizationCountries.joined(separator: ", "))
+        _maxPostingAgeDaysText = State(initialValue: profile.maxPostingAgeDays.map(String.init) ?? "")
+    }
+
+    var body: some View {
+        Group {
+            DiscoveryProfileDraftControl(viewModel: viewModel, onApplied: reloadTextFromProfile)
+
+            TextField("Target titles, e.g. iOS Engineer, Mobile Developer", text: listBinding($targetTitlesText) { $0.targetTitles = $1 }, axis: .vertical)
+                .lineLimit(1...3)
+
+            TextField("Excluded title words, e.g. Staff, Contract", text: listBinding($excludedTitleTermsText) { $0.excludedTitleTerms = $1 }, axis: .vertical)
+                .lineLimit(1...3)
+
+            Picker("Seniority", selection: Binding(
+                get: { viewModel.discoverySearchProfile.seniority },
+                set: { value in viewModel.updateDiscoverySearchProfile { $0.seniority = value } }
+            )) {
+                Text("Any").tag(SeniorityBand?.none)
+                ForEach(SeniorityBand.allCases) { band in
+                    Text(band.title).tag(SeniorityBand?.some(band))
+                }
+            }
+
+            TextField("Must-have skills, e.g. Swift, SwiftUI", text: listBinding($mustHaveSkillsText) { $0.mustHaveSkills = $1 }, axis: .vertical)
+                .lineLimit(1...3)
+
+            TextField("Nice-to-have skills", text: listBinding($niceToHaveSkillsText) { $0.niceToHaveSkills = $1 }, axis: .vertical)
+                .lineLimit(1...3)
+
+            TextField("Countries you can work in, e.g. India", text: listBinding($workAuthorizationCountriesText) { $0.workAuthorizationCountries = $1 }, axis: .vertical)
+                .lineLimit(1...3)
+
+            Picker("Needs visa sponsorship", selection: Binding(
+                get: { viewModel.discoverySearchProfile.requiresSponsorship },
+                set: { value in viewModel.updateDiscoverySearchProfile { $0.requiresSponsorship = value } }
+            )) {
+                Text("Not set").tag(Bool?.none)
+                Text("Yes").tag(Bool?.some(true))
+                Text("No").tag(Bool?.some(false))
+            }
+
+            TextField("Max posting age in days (blank for any)", text: Binding(
+                get: { maxPostingAgeDaysText },
+                set: { newValue in
+                    maxPostingAgeDaysText = newValue
+                    let days = Int(newValue.filter(\.isNumber)).flatMap { $0 > 0 ? $0 : nil }
+                    viewModel.updateDiscoverySearchProfile { $0.maxPostingAgeDays = days }
+                }
+            ))
+        }
+    }
+
+    private func reloadTextFromProfile() {
+        let profile = viewModel.discoverySearchProfile
+        targetTitlesText = profile.targetTitles.joined(separator: ", ")
+        excludedTitleTermsText = profile.excludedTitleTerms.joined(separator: ", ")
+        mustHaveSkillsText = profile.mustHaveSkills.joined(separator: ", ")
+        niceToHaveSkillsText = profile.niceToHaveSkills.joined(separator: ", ")
+    }
+
+    /// Keeps the typed text locally so separators and trailing spaces survive while the parsed list is saved.
+    private func listBinding(
+        _ text: Binding<String>,
+        apply: @escaping (inout DiscoverySearchProfile, [String]) -> Void
+    ) -> Binding<String> {
+        Binding(
+            get: { text.wrappedValue },
+            set: { newValue in
+                text.wrappedValue = newValue
+                viewModel.updateDiscoverySearchProfile { apply(&$0, DiscoverySearchProfile.parseList(newValue)) }
+            }
+        )
+    }
+}
+
+struct DiscoverySourceToggles: View {
+    static let footnote = "Remote job feeds search by your first target title, and results are filtered and ranked with your profile. Postings link back to Remotive and Remote OK, which provide them. Remotive shows jobs 24 hours after they're posted, and each feed is checked at most every 6 hours. Hacker News reads this month's \u{201C}Who is hiring?\u{201D} thread once a day and links each posting to its comment."
+
+    @Bindable var viewModel: SettingsViewModel
+
+    var body: some View {
+        Group {
+            Toggle("Remotive remote jobs", isOn: $viewModel.discoveryRemotiveEnabled)
+            Toggle("Remote OK remote jobs", isOn: $viewModel.discoveryRemoteOKEnabled)
+            Toggle("Hacker News \u{201C}Who is hiring?\u{201D}", isOn: $viewModel.discoveryHackerNewsEnabled)
+            AdzunaSourceFields(viewModel: viewModel)
+        }
+    }
+}
+
+struct AdzunaSourceFields: View {
+    static let note = "Adzuna searches your first three target titles in your first preferred location, using your own free key. The key stays in this device's Keychain and doesn't sync. Adzuna's free access is for personal use; other uses need Adzuna's permission. Adzuna postings are labelled \u{201C}\(AdzunaSearchSource.attributionText)\u{201D}."
+
+    @Bindable var viewModel: SettingsViewModel
+    @State private var appID = ""
+    @State private var appKey = ""
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Toggle("Adzuna job search", isOn: $viewModel.discoveryAdzunaEnabled)
+
+        Picker("Adzuna country", selection: $viewModel.discoveryAdzunaCountry) {
+            ForEach(AdzunaSearchSource.supportedCountries) { country in
+                Text(country.name).tag(country.code)
+            }
+        }
+
+        TextField("Adzuna app ID", text: $appID)
+            .autocorrectionDisabled()
+        SecureField("Adzuna app key", text: $appKey)
+
+        HStack(spacing: 10) {
+            Button("Save Key") {
+                save()
+            }
+            .disabled(appID.trimmingCharacters(in: .whitespaces).isEmpty || appKey.trimmingCharacters(in: .whitespaces).isEmpty)
+
+            if viewModel.hasAdzunaCredentials {
+                Button("Remove Key", role: .destructive) {
+                    remove()
+                }
+            }
+
+            Spacer()
+
+            Link("Get a free key", destination: AdzunaSearchSource.signUpURL)
+        }
+
+        Text(statusText)
+            .font(.caption)
+            .foregroundColor(errorMessage == nil ? .secondary : .red)
+
+        Text(Self.note)
+            .font(.caption)
+            .foregroundColor(.secondary)
+    }
+
+    private var statusText: String {
+        if let errorMessage {
+            return errorMessage
+        }
+        return viewModel.hasAdzunaCredentials
+            ? "A key is saved on this device."
+            : "No key saved. Adzuna is skipped until you add one."
+    }
+
+    private func save() {
+        do {
+            try viewModel.saveAdzunaCredentials(appID: appID, appKey: appKey)
+            appID = ""
+            appKey = ""
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func remove() {
+        do {
+            try viewModel.clearAdzunaCredentials()
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
 
@@ -1337,8 +1552,125 @@ struct AnalyticsSettingsContent: View {
                 }
             }
         }
+
+        SettingsFormSectionCard(
+            title: "Job Discovery",
+            subtitle: DiscoverySearchProfileFields.footnote,
+            icon: "binoculars"
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                DiscoverySearchProfileFields(viewModel: viewModel)
+                    .textFieldStyle(.roundedBorder)
+                    .pickerStyle(.menu)
+            }
+        }
+
+        SettingsFormSectionCard(
+            title: "Discovery Sources",
+            subtitle: DiscoverySourceToggles.footnote,
+            icon: "globe"
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                DiscoverySourceToggles(viewModel: viewModel)
+            }
+        }
+
+        #if os(macOS)
+        SettingsFormSectionCard(
+            title: "Background Checks",
+            subtitle: DiscoveryBackgroundChecksControl.footnote,
+            icon: "clock.arrow.circlepath"
+        ) {
+            DiscoveryBackgroundChecksControl()
+        }
+        #endif
     }
 }
+
+#if os(macOS)
+/// Registers the discovery LaunchAgent with SMAppService; the toggle shows the real service state, not the stored choice.
+struct DiscoveryBackgroundChecksControl: View {
+    static let footnote = "While you're logged in, even with Pipeline closed, macOS checks your watched boards, free job feeds and job alerts about every 12 hours. Adzuna and AI company suggestions only run in the app."
+
+    @State private var status: SMAppService.Status = .notRegistered
+    @State private var errorMessage: String?
+
+    private var service: SMAppService {
+        SMAppService.agent(plistName: DiscoveryBackgroundAgent.plistName)
+    }
+
+    private var isOn: Bool {
+        status == .enabled || status == .requiresApproval
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("Check for new jobs in the background", isOn: Binding(get: { isOn }, set: setEnabled))
+
+            HStack(spacing: 10) {
+                Text(statusText)
+                    .font(.caption)
+                    .foregroundColor(status == .requiresApproval || status == .notFound ? .orange : .secondary)
+                if status == .requiresApproval {
+                    Button("Open Login Items") {
+                        SMAppService.openSystemSettingsLoginItems()
+                    }
+                    .controlSize(.small)
+                }
+            }
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.caption)
+                    .foregroundColor(.red)
+            }
+        }
+        .onAppear(perform: refreshStatus)
+    }
+
+    private var statusText: String {
+        switch status {
+        case .enabled:
+            return "On. Pipeline checks about every 12 hours while you're logged in."
+        case .requiresApproval:
+            return "Waiting for your approval in System Settings > General > Login Items."
+        case .notFound:
+            return "macOS can't find the background item in this copy of Pipeline. Move Pipeline to Applications and try again."
+        case .notRegistered:
+            return "Off."
+        @unknown default:
+            return "Unknown state."
+        }
+    }
+
+    private func setEnabled(_ enabled: Bool) {
+        do {
+            if enabled {
+                try service.register()
+            } else {
+                try service.unregister()
+            }
+            UserDefaults.standard.set(enabled, forKey: Constants.UserDefaultsKeys.discoveryBackgroundChecksEnabled)
+            errorMessage = nil
+        } catch {
+            errorMessage = Self.message(for: error, enabling: enabled)
+        }
+        refreshStatus()
+    }
+
+    private func refreshStatus() {
+        status = service.status
+    }
+
+    private static func message(for error: Error, enabling: Bool) -> String {
+        let action = enabling ? "turn on" : "turn off"
+        if (error as NSError).code == kSMErrorInvalidSignature {
+            return "Couldn't \(action) background checks: macOS only runs background items from a signed copy of Pipeline."
+        }
+        return "Couldn't \(action) background checks: \(error.localizedDescription)"
+    }
+}
+#endif
 
 struct NotificationSettingsContent: View {
     @Bindable var viewModel: SettingsViewModel

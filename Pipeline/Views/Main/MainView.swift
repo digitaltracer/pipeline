@@ -10,6 +10,7 @@ struct MainView: View {
     @Query private var applications: [JobApplication]
     @Query private var contacts: [Contact]
     @Query(sort: \ResumeMasterRevision.createdAt, order: .reverse) private var resumeRevisions: [ResumeMasterRevision]
+    @Query(filter: #Predicate<CompanyProfile> { $0.isWatched == true }) private var watchedCompanies: [CompanyProfile]
     @Environment(\.colorScheme) private var colorScheme
 
     @Binding var selectedDestination: MainDestination
@@ -117,6 +118,14 @@ struct MainView: View {
         contactsViewModel.filterContacts(contacts)
     }
 
+    /// Changes when a save, a job URL (including extension saves) or a watchlist edit could change the Discover badge.
+    private var discoverBadgeToken: String {
+        let savedKeys = applications.compactMap(\.discoverySourceKey).sorted().joined(separator: ",")
+        let watchedKeys = watchedCompanies.compactMap { $0.jobBoardReference?.key }.sorted().joined(separator: ",")
+        let jobURLs = Set(applications.compactMap(\.jobURL)).hashValue
+        return "\(DiscoveryCoordinator.shared.inboxRevision)|\(savedKeys)|\(watchedKeys)|\(jobURLs)"
+    }
+
     private var upcomingItems: [UpcomingItem] {
         UpcomingItem.build(from: applications, searchText: searchText)
     }
@@ -183,6 +192,18 @@ struct MainView: View {
         case .upcoming:
             upcomingColumn
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        case .discover:
+            DiscoverView(
+                settingsViewModel: settingsViewModel,
+                onOpenApplication: { application in
+                    selectedDestination = .applications(.all)
+                    selectedApplication = application
+                },
+                onOpenSettings: {
+                    settingsEntryPoint = .root
+                    showingSettings = true
+                }
+            )
         case .integrations:
             IntegrationsWorkspaceView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -354,6 +375,7 @@ struct MainView: View {
                 includeInAllApplications: allApplicationsInclusionRule
             ),
             upcomingCount: pendingDueItemCount,
+            discoverCount: DiscoveryCoordinator.shared.newPostingCount,
             offeredCount: offeredApplications.count,
             isOfferComparisonEnabled: isOfferComparisonEnabled,
             settingsViewModel: settingsViewModel
@@ -500,6 +522,9 @@ struct MainView: View {
                 modelContext: modelContext,
                 settingsViewModel: settingsViewModel
             )
+        }
+        .task(id: discoverBadgeToken) {
+            _ = DiscoveryCoordinator.shared.reloadInbox(sharedContext: modelContext)
         }
 #if os(macOS)
         .onDisappear {

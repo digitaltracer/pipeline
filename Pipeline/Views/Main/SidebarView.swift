@@ -13,6 +13,7 @@ struct SidebarView: View {
     @Binding var settingsEntryPoint: SettingsEntryPoint
     let statusCounts: [SidebarFilter: Int]
     let upcomingCount: Int
+    let discoverCount: Int
     let offeredCount: Int
     let isOfferComparisonEnabled: Bool
     @Bindable var settingsViewModel: SettingsViewModel
@@ -98,6 +99,16 @@ struct SidebarView: View {
                         count: upcomingCount
                     ) {
                         selectedDestination = .upcoming
+                    }
+
+                    destinationButton(
+                        title: "Discover",
+                        icon: "binoculars",
+                        isSelected: selectedDestination == .discover,
+                        accentColor: .purple,
+                        count: discoverCount
+                    ) {
+                        selectedDestination = .discover
                     }
                 }
 
@@ -371,6 +382,7 @@ struct SidebarFilterRow: View {
             .archived: 1
         ],
         upcomingCount: 6,
+        discoverCount: 4,
         offeredCount: 2,
         isOfferComparisonEnabled: true,
         settingsViewModel: SettingsViewModel()
@@ -387,6 +399,7 @@ struct SidebarView: View {
     @Binding var settingsEntryPoint: SettingsEntryPoint
     let statusCounts: [SidebarFilter: Int]
     let upcomingCount: Int
+    let discoverCount: Int
     let offeredCount: Int
     let isOfferComparisonEnabled: Bool
     @Bindable var settingsViewModel: SettingsViewModel
