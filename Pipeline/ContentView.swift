@@ -654,8 +654,15 @@ struct ContentView: View {
         await maybeGenerateWeeklyDigest(referenceDate: referenceDate)
     }
 
+    @MainActor private static let appStateRefresh = SingleFlightRefresh()
+
     @MainActor
-    private func refreshAppState(referenceDate: Date = Date()) async {
+    private func refreshAppState() async {
+        await Self.appStateRefresh.request { await performAppStateRefresh() }
+    }
+
+    @MainActor
+    private func performAppStateRefresh(referenceDate: Date = Date()) async {
         await syncNotifications(referenceDate: referenceDate)
         await syncApplyQueueReminder()
         await GoogleCalendarImportCoordinator.shared.restoreSessionIfPossible(in: modelContext)
@@ -713,7 +720,7 @@ struct ContentView: View {
         guard !upcomingActivities.isEmpty else { return }
 
         let existingSnapshots = fetchInterviewBriefSnapshots()
-        let snapshotsByActivityID = Dictionary(uniqueKeysWithValues: existingSnapshots.map { ($0.activityID, $0) })
+        let snapshotsByActivityID = Dictionary(existingSnapshots.map { ($0.activityID, $0) }, uniquingKeysWith: { newest, _ in newest })
 
         for (application, activity) in upcomingActivities {
             let existingSnapshot = snapshotsByActivityID[activity.id]
@@ -769,7 +776,7 @@ struct ContentView: View {
 
     @MainActor
     private func syncInterviewPrepBriefNotifications() async {
-        let snapshotsByActivityID = Dictionary(uniqueKeysWithValues: fetchInterviewBriefSnapshots().map { ($0.activityID, $0) })
+        let snapshotsByActivityID = Dictionary(fetchInterviewBriefSnapshots().map { ($0.activityID, $0) }, uniquingKeysWith: { newest, _ in newest })
 
         for application in applications {
             for activity in application.sortedInterviewActivities where activity.occurredAt > Date() {
@@ -865,6 +872,31 @@ struct ContentView: View {
         resolvedSnapshot.generatedAt = content.generatedAt
         resolvedSnapshot.isStale = false
         resolvedSnapshot.updateTimestamp()
+    }
+}
+
+/// Runs one refresh pass at a time; requests made during a pass coalesce into one more pass afterwards.
+@MainActor
+private final class SingleFlightRefresh {
+    private var running: Task<Void, Never>?
+    private var queued: (@MainActor () async -> Void)?
+
+    /// Returns once no pass is running; a queued pass runs the latest request, since the lock screen can swap view copies.
+    func request(_ pass: @escaping @MainActor () async -> Void) async {
+        queued = pass
+        if let running {
+            await running.value
+            return
+        }
+        let task = Task { @MainActor in
+            while let next = self.queued {
+                self.queued = nil
+                await next()
+            }
+            self.running = nil
+        }
+        running = task
+        await task.value
     }
 }
 
