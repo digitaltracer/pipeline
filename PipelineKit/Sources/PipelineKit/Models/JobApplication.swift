@@ -90,6 +90,9 @@ public final class JobApplication {
     @Relationship(deleteRule: .cascade, inverse: \ReferralAttempt.application)
     public var referralAttempts: [ReferralAttempt]?
 
+    @Relationship(deleteRule: .nullify, inverse: \PrepPlan.application)
+    public var prepPlans: [PrepPlan]?
+
     public var calendarImports: [GoogleCalendarImportRecord]?
 
     public var createdAt: Date = Date()

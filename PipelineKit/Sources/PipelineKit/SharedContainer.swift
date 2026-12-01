@@ -7,10 +7,8 @@ public enum SharedContainer {
     /// Key used to track whether store migration has been completed.
     private static let migrationCompletedKey = "SharedContainer.migrationCompleted"
 
-    public static func makeModelContainer(
-        cloudKitDatabase: ModelConfiguration.CloudKitDatabase = .none
-    ) throws -> ModelContainer {
-        let schema = Schema([
+    static var schema: Schema {
+        Schema([
             JobApplication.self,
             JobSearchCycle.self,
             SearchGoal.self,
@@ -54,8 +52,17 @@ public enum SharedContainer {
             ReferralAttempt.self,
             WeeklyDigestSnapshot.self,
             WeeklyDigestInsight.self,
-            WeeklyDigestActionItem.self
+            WeeklyDigestActionItem.self,
+            PrepPlan.self,
+            PrepRequirement.self,
+            PrepStep.self
         ])
+    }
+
+    public static func makeModelContainer(
+        cloudKitDatabase: ModelConfiguration.CloudKitDatabase = .none
+    ) throws -> ModelContainer {
+        let schema = schema
 
         let storeURL = resolvedStoreURL()
 
@@ -68,6 +75,15 @@ public enum SharedContainer {
         return try ModelContainer(
             for: schema,
             configurations: [modelConfiguration]
+        )
+    }
+
+    /// A throwaway store that never touches the App Group file or iCloud. Used by the UI tour.
+    public static func makeInMemoryModelContainer() throws -> ModelContainer {
+        let schema = schema
+        return try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)]
         )
     }
 
