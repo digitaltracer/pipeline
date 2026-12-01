@@ -35,7 +35,13 @@ public struct NotificationOpenRequest: Equatable, Sendable {
 public final class NotificationService: NSObject {
     public static let shared = NotificationService()
 
+    #if DEBUG
+    /// Set by the app under the UI tour so no system notifications are scheduled, replaced or cleared.
+    nonisolated(unsafe) public static var isSuppressed = false
+    private let notificationCenter = SuppressibleNotificationCenter()
+    #else
     private let notificationCenter = UNUserNotificationCenter.current()
+    #endif
     private var pendingOpenRequest: NotificationOpenRequest?
     @MainActor private var openRequestHandler: ((NotificationOpenRequest) -> Void)?
 
@@ -1039,3 +1045,74 @@ extension NotificationService: UNUserNotificationCenterDelegate {
         }
     }
 }
+
+#if DEBUG
+/// The adds and removes the service makes, so a test can stand in for the system centre.
+protocol NotificationScheduling: AnyObject {
+    func add(_ request: UNNotificationRequest) async throws
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String])
+    func removeAllPendingNotificationRequests()
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String])
+}
+
+extension UNUserNotificationCenter: NotificationScheduling {}
+
+/// Forwards to the system centre; adds and removes do nothing while `NotificationService.isSuppressed` is set.
+final class SuppressibleNotificationCenter {
+    private let center: UNUserNotificationCenter!
+    private let scheduler: NotificationScheduling
+
+    init() {
+        let center = UNUserNotificationCenter.current()
+        self.center = center
+        self.scheduler = center
+    }
+
+    /// For tests: only the adds and removes can be used.
+    init(scheduler: NotificationScheduling) {
+        self.center = nil
+        self.scheduler = scheduler
+    }
+
+    func add(_ request: UNNotificationRequest) async throws {
+        guard !NotificationService.isSuppressed else { return }
+        try await scheduler.add(request)
+    }
+
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
+        guard !NotificationService.isSuppressed else { return }
+        scheduler.removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+
+    func removeAllPendingNotificationRequests() {
+        guard !NotificationService.isSuppressed else { return }
+        scheduler.removeAllPendingNotificationRequests()
+    }
+
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {
+        guard !NotificationService.isSuppressed else { return }
+        scheduler.removeDeliveredNotifications(withIdentifiers: identifiers)
+    }
+
+    func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
+        try await center.requestAuthorization(options: options)
+    }
+
+    func notificationSettings() async -> UNNotificationSettings {
+        await center.notificationSettings()
+    }
+
+    func pendingNotificationRequests() async -> [UNNotificationRequest] {
+        await center.pendingNotificationRequests()
+    }
+
+    func setNotificationCategories(_ categories: Set<UNNotificationCategory>) {
+        center.setNotificationCategories(categories)
+    }
+
+    var delegate: UNUserNotificationCenterDelegate? {
+        get { center.delegate }
+        set { center.delegate = newValue }
+    }
+}
+#endif
