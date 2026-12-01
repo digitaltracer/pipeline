@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mac Settings</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.mac .icon-btn.flat{-webkit-backdrop-filter:none;backdrop-filter:none}
+</style>
+</helmet>
+<div class="pl mac {{theme}}" style="width: 980px; height: 700px; display: flex">
+
+  <aside class="side" style="flex: 0 0 240px">
+    <span class="t-m" style="padding: 0 10px">Settings</span>
+    <nav aria-label="Settings panes" style="display: flex; flex-direction: column; gap: 2px">
+      <a class="side-item on" href="#ai" aria-current="page"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,144a15.78,15.78,0,0,1-10.42,14.94L146,178l-19,51.62a15.92,15.92,0,0,1-29.88,0L78,178l-51.62-19a15.92,15.92,0,0,1,0-29.88L78,110l19-51.62a15.92,15.92,0,0,1,29.88,0L146,110l51.62,19A15.78,15.78,0,0,1,208,144ZM152,48h16V64a8,8,0,0,0,16,0V48h16a8,8,0,0,0,0-16H184V16a8,8,0,0,0-16,0V32H152a8,8,0,0,0,0,16Zm88,32h-8V72a8,8,0,0,0-16,0v8h-8a8,8,0,0,0,0,16h8v8a8,8,0,0,0,16,0V96h8a8,8,0,0,0,0-16Z"></path></svg>AI provider</a>
+      <a class="side-item" href="#profile"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M221.87,83.16A104.1,104.1,0,1,1,195.67,49l22.67-22.68a8,8,0,0,1,11.32,11.32l-96,96a8,8,0,0,1-11.32-11.32l27.72-27.72a40,40,0,1,0,17.87,31.09,8,8,0,1,1,16-.9,56,56,0,1,1-22.38-41.65L184.3,60.39a87.88,87.88,0,1,0,23.13,29.67,8,8,0,0,1,14.44-6.9Z"></path></svg>Search profile</a>
+      <a class="side-item" href="#notifications"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z"></path></svg>Notifications</a>
+      <a class="side-item" href="#integrations"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M149.66,138.34a8,8,0,0,0-11.32,0L120,156.69,99.31,136l18.35-18.34a8,8,0,0,0-11.32-11.32L88,124.69,69.66,106.34a8,8,0,0,0-11.32,11.32L64.69,124,41.37,147.31a32,32,0,0,0,0,45.26l5.38,5.37-28.41,28.4a8,8,0,0,0,11.32,11.32l28.4-28.41,5.37,5.38a32,32,0,0,0,45.26,0L132,191.31l6.34,6.35a8,8,0,0,0,11.32-11.32L131.31,168l18.35-18.34A8,8,0,0,0,149.66,138.34Zm-52.29,65a16,16,0,0,1-22.62,0L52.69,181.25a16,16,0,0,1,0-22.62L76,135.31,120.69,180Zm140.29-185a8,8,0,0,0-11.32,0l-28.4,28.41-5.37-5.38a32.05,32.05,0,0,0-45.26,0L124,64.69l-6.34-6.35a8,8,0,0,0-11.32,11.32l80,80a8,8,0,0,0,11.32-11.32L191.31,132l23.32-23.31a32,32,0,0,0,0-45.26l-5.38-5.37,28.41-28.4A8,8,0,0,0,237.66,18.34Zm-34.35,79L180,120.69,135.31,76l23.32-23.31a16,16,0,0,1,22.62,0l22.06,22A16,16,0,0,1,203.31,97.37Z"></path></svg>Integrations</a>
+      <a class="side-item" href="#appearance"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm8,16.37a86.4,86.4,0,0,1,16,3V212.67a86.4,86.4,0,0,1-16,3Zm32,9.26a87.81,87.81,0,0,1,16,10.54V195.83a87.81,87.81,0,0,1-16,10.54ZM40,128a88.11,88.11,0,0,1,80-87.63V215.63A88.11,88.11,0,0,1,40,128Zm160,50.54V77.46a87.82,87.82,0,0,1,0,101.08Z"></path></svg>Appearance</a>
+      <a class="side-item" href="#privacy"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Zm-68-56a12,12,0,1,1-12-12A12,12,0,0,1,140,152Z"></path></svg>Privacy and sync</a>
+      <a class="side-item" href="#about"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-40a8,8,0,0,1-8,8,16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40A8,8,0,0,1,144,176ZM112,84a12,12,0,1,1,12,12A12,12,0,0,1,112,84Z"></path></svg>About</a>
+    </nav>
+    <span class="t-c" style="margin-top: auto; padding: 0 10px 6px">Pipeline 0.6 (2503)</span>
+  </aside>
+
+  <main style="flex: 1; min-width: 0; background: var(--surface); padding: 26px 28px 20px; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; align-items: baseline; gap: 10px">
+      <h1 class="t-l">AI provider</h1>
+      <span class="t-s">Provider, model and API key</span>
+    </div>
+
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <h2 class="sec">Provider</h2>
+      <div role="radiogroup" aria-label="AI provider" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+          <button role="radio" aria-checked="false" style="appearance: none; border: 0; background: transparent; text-align: left; padding: 12px 12px 12px 14px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line2); display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0">
+            <span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span class="t-b b6">OpenAI</span><span style="width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line2); flex: none"></span></span>
+            <span class="t-c">No key</span>
+          </button>
+          <button role="radio" aria-checked="true" style="appearance: none; border: 0; background: transparent; text-align: left; padding: 12px 12px 12px 14px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--ink); display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0">
+            <span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span class="t-b b6">Anthropic</span><span style="width: 18px; height: 18px; border-radius: 50%; background: var(--ink); color: var(--on-ink); display: grid; place-items: center; flex: none"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true" style="width: 10px; height: 10px"><path d="M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z"></path></svg></span></span>
+            <span class="t-c">2 keys saved</span>
+          </button>
+          <button role="radio" aria-checked="false" style="appearance: none; border: 0; background: transparent; text-align: left; padding: 12px 12px 12px 14px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line2); display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0">
+            <span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span class="t-b b6">Google Gemini</span><span style="width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line2); flex: none"></span></span>
+            <span class="t-c">No key</span>
+          </button>
+          <button role="radio" aria-checked="false" style="appearance: none; border: 0; background: transparent; text-align: left; padding: 12px 12px 12px 14px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line2); display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0">
+            <span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span class="t-b b6">Custom</span><span style="width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line2); flex: none"></span></span>
+            <span class="t-c">Your own https domain</span>
+          </button>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <h2 class="sec">Model</h2>
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+        <button class="field" aria-haspopup="listbox" aria-label="Model: claude-sonnet-4-5" style="appearance: none; border: 0; flex: 0 1 280px; justify-content: space-between; color: var(--ink); cursor: pointer; text-align: left">claude-sonnet-4-5<svg class="ic sm pi ink3" viewBox="0 0 256 256" aria-hidden="true" style="width: 12px; height: 12px"><path d="M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z"></path></svg></button>
+        <button class="btn"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,48V96a12,12,0,0,1-12,12H168a12,12,0,0,1,0-24h19l-7.8-7.8a75.55,75.55,0,0,0-53.32-22.26h-.43A75.49,75.49,0,0,0,72.39,75.57,12,12,0,1,1,55.61,58.41a99.38,99.38,0,0,1,69.87-28.47H126A99.42,99.42,0,0,1,196.2,59.23L204,67V48a12,12,0,0,1,24,0ZM183.61,180.43a75.49,75.49,0,0,1-53.09,21.63h-.43A75.55,75.55,0,0,1,76.77,179.8L69,172H88a12,12,0,0,0,0-24H40a12,12,0,0,0-12,12v48a12,12,0,0,0,24,0V189l7.8,7.8A99.42,99.42,0,0,0,130,226.06h.56a99.38,99.38,0,0,0,69.87-28.47,12,12,0,0,0-16.78-17.16Z"></path></svg>Refresh models</button>
+        <span class="t-s">List updated today at 9:12</span>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; align-items: baseline; gap: 10px">
+        <h2 class="sec">API key</h2>
+        <span class="t-c">Stored in your system Keychain.</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px">
+        <label class="field" style="flex: 1"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M196,76a16,16,0,1,1-16-16A16,16,0,0,1,196,76Zm48,22.74A84.3,84.3,0,0,1,160.11,180H160a83.52,83.52,0,0,1-23.65-3.38l-7.86,7.87A12,12,0,0,1,120,188H108v12a12,12,0,0,1-12,12H84v12a12,12,0,0,1-12,12H40a20,20,0,0,1-20-20V187.31a19.86,19.86,0,0,1,5.86-14.14l53.52-53.52A84,84,0,1,1,244,98.74ZM202.43,53.57A59.48,59.48,0,0,0,158,36c-32,1-58,27.89-58,59.89a59.69,59.69,0,0,0,4.2,22.19,12,12,0,0,1-2.55,13.21L44,189v23H60V200a12,12,0,0,1,12-12H84V176a12,12,0,0,1,12-12h19l9.65-9.65a12,12,0,0,1,13.22-2.55A59.58,59.58,0,0,0,160,156h.08c32,0,58.87-26.07,59.89-58A59.55,59.55,0,0,0,202.43,53.57Z"></path></svg><input type="password" placeholder="Paste another Anthropic key" aria-label="New API key"></label>
+        <button class="icon-btn flat" aria-label="Show the key"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z"></path></svg></button>
+        <button class="btn">Test connection</button>
+        <button class="btn">Add key</button>
+      </div>
+      <span class="t-s" style="display: flex; align-items: center; gap: 6px; color: var(--ink)"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M176.49,95.51a12,12,0,0,1,0,17l-56,56a12,12,0,0,1-17,0l-24-24a12,12,0,1,1,17-17L112,143l47.51-47.52A12,12,0,0,1,176.49,95.51ZM236,128A108,108,0,1,1,128,20,108.12,108.12,0,0,1,236,128Zm-24,0a84,84,0,1,0-84,84A84.09,84.09,0,0,0,212,128Z"></path></svg>Connection works. Tested with the primary key.</span>
+
+      <div style="display: flex; align-items: baseline; gap: 10px; padding-top: 12px">
+        <h3 class="sec">Saved keys</h3>
+        <span class="t-c">Used from the top. If the first key fails, the next one is tried.</span>
+      </div>
+      <ol style="list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line)">
+          <li style="display: flex; align-items: center; gap: 12px; height: 46px; border-top: 1px solid var(--line)">
+            <span class="t-s num" style="width: 14px; text-align: right">1</span>
+            <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; flex: 1; min-width: 0">Key ending 4f2a</span>
+            <span class="t-c" style="height: 22px; padding: 0 9px; border-radius: 11px; background: var(--ink); color: var(--on-ink); display: inline-flex; align-items: center; font-weight: 600">Primary</span>
+            <div style="display: flex; gap: 2px">
+              <button class="icon-btn flat" aria-label="Move key 1 up" disabled="disabled" style="opacity: .3; cursor: default"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true" style="transform: rotate(180deg)"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"></path></svg></button>
+              <button class="icon-btn flat" aria-label="Move key 1 down"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"></path></svg></button>
+              <button class="icon-btn flat" aria-label="Delete key 1" style="color: var(--reject)"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z"></path></svg></button>
+            </div>
+          </li>
+          <li style="display: flex; align-items: center; gap: 12px; height: 46px; border-top: 1px solid var(--line)">
+            <span class="t-s num" style="width: 14px; text-align: right">2</span>
+            <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; flex: 1; min-width: 0">Key ending 9c1d</span>
+            <button class="btn" style="min-height: 26px; padding: 0 10px">Make primary</button>
+            <div style="display: flex; gap: 2px">
+              <button class="icon-btn flat" aria-label="Move key 2 up"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true" style="transform: rotate(180deg)"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"></path></svg></button>
+              <button class="icon-btn flat" aria-label="Move key 2 down" disabled="disabled" style="opacity: .3; cursor: default"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"></path></svg></button>
+              <button class="icon-btn flat" aria-label="Delete key 2" style="color: var(--reject)"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z"></path></svg></button>
+            </div>
+          </li>
+      </ol>
+    </section>
+
+    <div style="margin-top: auto; display: flex; justify-content: flex-end">
+      <button class="btn ink" style="min-width: 80px">Done</button>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":980,"height":700}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: this.props.dark ? 'dark' : '' };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone new contact</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.pl .inp{appearance:none;border:0;border-radius:0;background:transparent;font-family:inherit;font-size:inherit;line-height:inherit;letter-spacing:inherit;color:var(--ink);outline:0;flex:1;min-width:0;padding:0;margin:0;resize:none}.pl .inp::placeholder{color:var(--ink3);font-weight:400}.pl .frow:focus-within{background:var(--inset)}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 844px; position: relative; overflow: hidden">
+  <div style="padding: 10px 20px 0; display: flex; flex-direction: column; gap: 14px">
+    <div style="width: 36px; height: 5px; border-radius: 3px; background: var(--line2); align-self: center"></div>
+
+    <div style="display: flex; align-items: center; justify-content: space-between; height: 44px">
+      <a class="btn ghost" href="PhoneContacts.dc.html" style="padding: 0; color: var(--ink2)">Cancel</a>
+      <h1 class="t-m">New contact</h1>
+      <span style="width: 52px"></span>
+    </div>
+
+    <div class="card" style="overflow: hidden">
+      <label class="row frow" style="padding: 12px 16px">
+        <span class="t-c" style="width: 84px; flex: none">Full name</span>
+        <input class="inp b6" type="text" name="name" value="Priya Raman" required="required" autocomplete="off">
+      </label>
+      <label class="row frow" style="padding: 12px 16px">
+        <span class="t-c" style="width: 84px; flex: none">Role or title</span>
+        <input class="inp b6" type="text" name="title" placeholder="Their job title" autocomplete="off">
+      </label>
+      <label class="row frow" style="padding: 12px 16px">
+        <span class="t-c" style="width: 84px; flex: none">Company</span>
+        <input class="inp b6" type="text" name="company" value="Northwind" autocomplete="off">
+      </label>
+      <div class="row" style="padding: 12px 16px 16px; flex-direction: column; align-items: stretch; gap: 10px">
+        <span class="t-c" id="relationship">Relationship</span>
+        <div role="radiogroup" aria-labelledby="relationship" style="display: flex; flex-wrap: wrap; gap: 12px 8px">
+          <button class="chip on" role="radio" aria-checked="true">Recruiter</button>
+          <button class="chip" role="radio" aria-checked="false">Hiring manager</button>
+          <button class="chip" role="radio" aria-checked="false">Interviewer</button>
+          <button class="chip" role="radio" aria-checked="false">Referrer</button>
+          <button class="chip" role="radio" aria-checked="false">Other</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="overflow: hidden">
+      <label class="row frow" style="padding: 12px 16px">
+        <span class="t-c" style="width: 84px; flex: none">Email</span>
+        <input class="inp b6" type="email" name="email" placeholder="name@company.com" autocomplete="off">
+      </label>
+      <label class="row frow" style="padding: 12px 16px">
+        <span class="t-c" style="width: 84px; flex: none">Phone</span>
+        <input class="inp b6 num" type="tel" name="phone" placeholder="With country code" autocomplete="off">
+      </label>
+      <label class="row frow" style="padding: 12px 16px">
+        <span class="t-c" style="width: 84px; flex: none">LinkedIn URL</span>
+        <input class="inp b6" type="url" name="linkedin" placeholder="linkedin.com/in/…" autocomplete="off">
+      </label>
+    </div>
+
+    <div class="card" style="overflow: hidden">
+      <label class="row frow" style="padding: 12px 16px 14px; flex-direction: column; align-items: stretch; gap: 6px">
+        <span class="t-c">Notes</span>
+        <textarea class="inp" name="notes" rows="6" placeholder="How you met and what they said"></textarea>
+      </label>
+    </div>
+  </div>
+
+  <div style="position: absolute; left: 20px; right: 20px; bottom: 22px; display: flex; flex-direction: column; gap: 8px; align-items: center">
+    <span class="t-c">Only the name is required.</span>
+    <a class="btn ink" href="PhoneContact.dc.html" style="width: 100%; min-height: 52px; border-radius: 18px">Save contact</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return { theme: this.props.dark ? 'dark' : '' }; }
+}
+</script>
+</body>
+</html>

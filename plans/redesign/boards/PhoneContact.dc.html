@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone contact</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 1212px; position: relative; overflow: hidden">
+  <div style="padding: 62px 20px 0; display: flex; flex-direction: column; gap: 20px">
+
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <a class="icon-btn" href="PhoneContacts.dc.html" aria-label="Back to Contacts"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z"></path></svg></a>
+      <button class="icon-btn" aria-label="More actions: edit or delete this contact"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm56-12a12,12,0,1,0,12,12A12,12,0,0,0,196,116ZM60,116a12,12,0,1,0,12,12A12,12,0,0,0,60,116Z"></path></svg></button>
+    </div>
+
+    <header style="display: flex; align-items: center; gap: 14px">
+      <div class="av lg round">PR</div>
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+        <h1 class="t-l">Priya Raman</h1>
+        <span class="t-s">Recruiter · Northwind</span>
+      </div>
+    </header>
+
+    <div style="display: flex; gap: 8px">
+      <a class="btn" href="mailto:priya.raman@northwind.example" style="flex: 1; padding: 0 10px"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,44H32A12,12,0,0,0,20,56V192a20,20,0,0,0,20,20H216a20,20,0,0,0,20-20V56A12,12,0,0,0,224,44ZM193.15,68,128,127.72,62.85,68ZM44,188V83.28l75.89,69.57a12,12,0,0,0,16.22,0L212,83.28V188Z"></path></svg>Email</a>
+      <a class="btn" href="tel:+14155550134" style="flex: 1; padding: 0 10px"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,154.8l-47.09-21.11-.18-.08a19.94,19.94,0,0,0-19,1.75,13.08,13.08,0,0,0-1.12.84l-22.31,19c-13-7.05-26.43-20.37-33.49-33.21l19.06-22.66a11.76,11.76,0,0,0,.85-1.15,20,20,0,0,0,1.66-18.83,1.42,1.42,0,0,1-.08-.18L101.2,32A20.06,20.06,0,0,0,80.42,20.15,60.27,60.27,0,0,0,28,80c0,81.61,66.39,148,148,148a60.27,60.27,0,0,0,59.85-52.42A20.06,20.06,0,0,0,224,154.8ZM176,204A124.15,124.15,0,0,1,52,80,36.29,36.29,0,0,1,80.48,44.46l18.82,42L80.14,109.28a12,12,0,0,0-.86,1.16A20,20,0,0,0,78,130.08c9.42,19.28,28.83,38.56,48.31,48A20,20,0,0,0,146,176.63a11.63,11.63,0,0,0,1.11-.85l22.43-19.07,42,18.81A36.29,36.29,0,0,1,176,204Z"></path></svg>Call</a>
+      <a class="btn" href="#linkedin" style="flex: 1; padding: 0 10px"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M117.18,188.74a12,12,0,0,1,0,17l-5.12,5.12A58.26,58.26,0,0,1,70.6,228h0A58.62,58.62,0,0,1,29.14,127.92L63.89,93.17a58.64,58.64,0,0,1,98.56,28.11,12,12,0,1,1-23.37,5.44,34.65,34.65,0,0,0-58.22-16.58L46.11,144.89A34.62,34.62,0,0,0,70.57,204h0a34.41,34.41,0,0,0,24.49-10.14l5.11-5.12A12,12,0,0,1,117.18,188.74ZM226.83,45.17a58.65,58.65,0,0,0-82.93,0l-5.11,5.11a12,12,0,0,0,17,17l5.12-5.12a34.63,34.63,0,1,1,49,49L175.1,145.86A34.39,34.39,0,0,1,150.61,156h0a34.63,34.63,0,0,1-33.69-26.72,12,12,0,0,0-23.38,5.44A58.64,58.64,0,0,0,150.56,180h.05a58.28,58.28,0,0,0,41.47-17.17l34.75-34.75a58.62,58.62,0,0,0,0-82.91Z"></path></svg>LinkedIn</a>
+    </div>
+
+    <section class="rise d1" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px">
+      <div style="grid-column: 1 / -1; padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span class="t-c">Email</span><span class="t-b b6 clip">priya.raman@northwind.example</span></div>
+      <div style="padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span class="t-c">Phone</span><span class="t-b b6 num">+1 415 555 0134</span></div>
+      <div style="padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span class="t-c">Company</span><span class="t-b b6">Northwind</span></div>
+      <div style="padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span class="t-c">Role</span><span class="t-b b6">Technical recruiter</span></div>
+      <div style="padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span class="t-c">Relationship</span><span class="t-b b6">Recruiter</span></div>
+      <div style="grid-column: 1 / -1; padding: 12px 0 0; display: flex; flex-direction: column; gap: 2px"><span class="t-c">LinkedIn</span><span class="t-b b6 clip">linkedin.com/in/priya-raman-nw</span></div>
+    </section>
+
+    <hr class="hair">
+
+    <section style="display: flex; flex-direction: column; gap: 6px">
+      <h2 class="t-m">Notes</h2>
+      <p class="t-b" style="text-wrap: pretty">Prefers email and replies within a day. Said the team wants someone who has run database migrations in production.</p>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 10px; padding-top: 6px">
+      <div style="display: flex; align-items: baseline; justify-content: space-between">
+        <h2 class="t-m">Linked applications</h2>
+        <span class="t-c num">1 application</span>
+      </div>
+      <div class="card rise d2">
+        <a class="row" href="PhoneDetail.dc.html" style="align-items: flex-start">
+          <div class="av">N</div>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+            <span class="t-b b6 clip">Senior Backend Engineer</span>
+            <span class="t-s clip">Northwind · Remote</span>
+            <span class="t-s" style="display: flex; align-items: center; gap: 8px; margin-top: 4px">
+              <span class="rail s-interview" role="img" aria-label="Stage 3 of 4, interviewing"><span class="on"></span><span class="on"></span><span class="on"></span><span></span></span>
+              <span class="stage clip s-interview">Tech 2 on Thu</span>
+            </span>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 16px; padding-top: 6px">
+      <div style="display: flex; align-items: baseline; justify-content: space-between">
+        <h2 class="t-m">Activity with Priya</h2>
+        <span class="t-c">4 entries</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="display: flex; gap: 12px">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 4px"><span class="av sm round"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,44H32A12,12,0,0,0,20,56V192a20,20,0,0,0,20,20H216a20,20,0,0,0,20-20V56A12,12,0,0,0,224,44ZM193.15,68,128,127.72,62.85,68ZM44,188V83.28l75.89,69.57a12,12,0,0,0,16.22,0L212,83.28V188Z"></path></svg></span><span style="flex: 1; width: 1.5px; background: var(--line2)"></span></div>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 0 18px">
+            <span class="t-b b6">Scheduling the technical rounds</span>
+            <span class="t-s">Email · 24 Nov</span>
+          </div>
+        </div>
+        <div style="display: flex; gap: 12px">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 4px"><span class="av sm round"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M236.34,187.09A84,84,0,0,0,172.29,68.9,84,84,0,0,0,19.66,139.09l-6.84,23.26a20,20,0,0,0,24.83,24.83l23.26-6.84a83.94,83.94,0,0,0,22.76,6.74,84.06,84.06,0,0,0,111.42,41.26l23.26,6.84a20,20,0,0,0,24.83-24.83ZM62,155.5a11.88,11.88,0,0,0-3.39.49l-20.72,6.09L44,141.35a12,12,0,0,0-.93-9A60,60,0,1,1,67.7,156.92,12,12,0,0,0,62,155.5Zm150.89,24.8a12,12,0,0,0-.93,9l6.09,20.73L197.36,204a12,12,0,0,0-9.06.93A60,60,0,0,1,111,186.63a83.93,83.93,0,0,0,68.55-91.37,60,60,0,0,1,33.38,85Z"></path></svg></span><span style="flex: 1; width: 1.5px; background: var(--line2)"></span></div>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 0 18px">
+            <span class="t-b b6">Phone screen</span>
+            <span class="t-s">Interview · 18 Nov · 30 min · rated 4 of 5</span>
+          </div>
+        </div>
+        <div style="display: flex; gap: 12px">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 4px"><span class="av sm round"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,154.8l-47.09-21.11-.18-.08a19.94,19.94,0,0,0-19,1.75,13.08,13.08,0,0,0-1.12.84l-22.31,19c-13-7.05-26.43-20.37-33.49-33.21l19.06-22.66a11.76,11.76,0,0,0,.85-1.15,20,20,0,0,0,1.66-18.83,1.42,1.42,0,0,1-.08-.18L101.2,32A20.06,20.06,0,0,0,80.42,20.15,60.27,60.27,0,0,0,28,80c0,81.61,66.39,148,148,148a60.27,60.27,0,0,0,59.85-52.42A20.06,20.06,0,0,0,224,154.8ZM176,204A124.15,124.15,0,0,1,52,80,36.29,36.29,0,0,1,80.48,44.46l18.82,42L80.14,109.28a12,12,0,0,0-.86,1.16A20,20,0,0,0,78,130.08c9.42,19.28,28.83,38.56,48.31,48A20,20,0,0,0,146,176.63a11.63,11.63,0,0,0,1.11-.85l22.43-19.07,42,18.81A36.29,36.29,0,0,1,176,204Z"></path></svg></span><span style="flex: 1; width: 1.5px; background: var(--line2)"></span></div>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 0 18px">
+            <span class="t-b b6">Pay range and notice period</span>
+            <span class="t-s">Call · 16 Nov · 10 min</span>
+          </div>
+        </div>
+        <div style="display: flex; gap: 12px">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 4px"><span class="av sm round"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,44H32A12,12,0,0,0,20,56V192a20,20,0,0,0,20,20H216a20,20,0,0,0,20-20V56A12,12,0,0,0,224,44ZM193.15,68,128,127.72,62.85,68ZM44,188V83.28l75.89,69.57a12,12,0,0,0,16.22,0L212,83.28V188Z"></path></svg></span></div>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 0 0">
+            <span class="t-b b6">Times for a first call</span>
+            <span class="t-s">Email · 13 Nov</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <nav class="tabbar" aria-label="Sections">
+    <a class="tab" href="Main.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z"></path><text x="128" y="190">30</text></svg>Today</a>
+    <a class="tab" href="PhonePipeline.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,48H40a8,8,0,0,0-8,8V208a16,16,0,0,0,16,16H88a16,16,0,0,0,16-16V160h48v16a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V56A8,8,0,0,0,216,48ZM88,208H48V128H88Zm0-96H48V64H88Zm64,32H104V64h48Zm56,32H168V128h40Zm0-64H168V64h40Z"></path></svg>Pipeline</a>
+    <a class="tab" href="PhoneDiscover.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M237.2,151.87v0a47.1,47.1,0,0,0-2.35-5.45L193.26,51.8a7.82,7.82,0,0,0-1.66-2.44,32,32,0,0,0-45.26,0A8,8,0,0,0,144,55V80H112V55a8,8,0,0,0-2.34-5.66,32,32,0,0,0-45.26,0,7.82,7.82,0,0,0-1.66,2.44L21.15,146.4a47.1,47.1,0,0,0-2.35,5.45v0A48,48,0,1,0,112,168V96h32v72a48,48,0,1,0,93.2-16.13ZM76.71,59.75a16,16,0,0,1,19.29-1v73.51a47.9,47.9,0,0,0-46.79-9.92ZM64,200a32,32,0,1,1,32-32A32,32,0,0,1,64,200ZM160,58.74a16,16,0,0,1,19.29,1l27.5,62.58A47.9,47.9,0,0,0,160,132.25ZM192,200a32,32,0,1,1,32-32A32,32,0,0,1,192,200Z"></path></svg>Discover</a>
+    <a class="tab" href="PhoneInsights.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"></path></svg>Insights</a>
+    <a class="tab on" href="PhoneToolkit.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,64H176V56a24,24,0,0,0-24-24H104A24,24,0,0,0,80,56v8H32A16,16,0,0,0,16,80v28a4,4,0,0,0,4,4H64V96.27A8.17,8.17,0,0,1,71.47,88,8,8,0,0,1,80,96v16h96V96.27A8.17,8.17,0,0,1,183.47,88,8,8,0,0,1,192,96v16h44a4,4,0,0,0,4-4V80A16,16,0,0,0,224,64Zm-64,0H96V56a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8Zm80,68v60a16,16,0,0,1-16,16H32a16,16,0,0,1-16-16V132a4,4,0,0,1,4-4H64v16a8,8,0,0,0,8.53,8A8.17,8.17,0,0,0,80,143.73V128h96v16a8,8,0,0,0,8.53,8,8.17,8.17,0,0,0,7.47-8.25V128h44A4,4,0,0,1,240,132Z"></path></svg>Toolkit</a>
+  </nav>
+  <a class="fab" href="PhoneAdd.dc.html" aria-label="New application"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"></path></svg></a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1212}}'>
+class Component extends DCLogic {
+  renderVals() { return { theme: this.props.dark ? 'dark' : '' }; }
+}
+</script>
+</body>
+</html>

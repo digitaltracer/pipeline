@@ -1,0 +1,472 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-11-30T17:48:02Z"
+ },
+ "title": "Pipeline redesign",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "System.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 960,
+   "title": "System · colour, type, components"
+  },
+  "Motion.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 960,
+   "title": "Motion · six moments, live",
+   "is_interactive": true
+  },
+  "Main.dc.html": {
+   "x": 0,
+   "y": 1320,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Today",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhonePipeline.dc.html": {
+   "x": 470,
+   "y": 1320,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Pipeline",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneFilter.dc.html": {
+   "x": 940,
+   "y": 1320,
+   "w": 390,
+   "h": 1056,
+   "title": "iPhone · Sort and filter",
+   "radius": 44,
+   "is_interactive": false
+  },
+  "PhoneAdd.dc.html": {
+   "x": 1410,
+   "y": 1320,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · New application",
+   "radius": 44
+  },
+  "PhoneDiscover.dc.html": {
+   "x": 1880,
+   "y": 1320,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Discover",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneDetail.dc.html": {
+   "x": 2510,
+   "y": 1320,
+   "w": 390,
+   "h": 1720,
+   "title": "iPhone · Application · Overview",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneDetailActivity.dc.html": {
+   "x": 2980,
+   "y": 1320,
+   "w": 390,
+   "h": 1508,
+   "title": "iPhone · Application · Activity",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneDetailMatch.dc.html": {
+   "x": 3450,
+   "y": 1320,
+   "w": 390,
+   "h": 2552,
+   "title": "iPhone · Application · Match",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneDetailPeople.dc.html": {
+   "x": 3920,
+   "y": 1320,
+   "w": 390,
+   "h": 1140,
+   "title": "iPhone · Application · People",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneDetailDocs.dc.html": {
+   "x": 4390,
+   "y": 1320,
+   "w": 390,
+   "h": 1690,
+   "title": "iPhone · Application · Docs",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneLogActivity.dc.html": {
+   "x": 4860,
+   "y": 1320,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Log activity",
+   "radius": 44
+  },
+  "PhoneInsights.dc.html": {
+   "x": 0,
+   "y": 4272,
+   "w": 390,
+   "h": 1520,
+   "title": "iPhone · Insights · Search",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneDigest.dc.html": {
+   "x": 470,
+   "y": 4272,
+   "w": 390,
+   "h": 1766,
+   "title": "iPhone · Insights · This week",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneSpend.dc.html": {
+   "x": 940,
+   "y": 4272,
+   "w": 390,
+   "h": 1838,
+   "title": "iPhone · Insights · AI spend",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneToolkit.dc.html": {
+   "x": 1570,
+   "y": 4272,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Toolkit",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhonePrep.dc.html": {
+   "x": 2040,
+   "y": 4272,
+   "w": 390,
+   "h": 1240,
+   "title": "iPhone · Prep plan",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneResume.dc.html": {
+   "x": 2510,
+   "y": 4272,
+   "w": 390,
+   "h": 1176,
+   "title": "iPhone · Resume",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneContacts.dc.html": {
+   "x": 2980,
+   "y": 4272,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Contacts",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneContact.dc.html": {
+   "x": 3450,
+   "y": 4272,
+   "w": 390,
+   "h": 1212,
+   "title": "iPhone · A contact",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneContactEdit.dc.html": {
+   "x": 3920,
+   "y": 4272,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · New contact",
+   "radius": 44
+  },
+  "PhoneOffers.dc.html": {
+   "x": 4390,
+   "y": 4272,
+   "w": 390,
+   "h": 2604,
+   "title": "iPhone · Compare offers (full scroll)",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneSettingsAI.dc.html": {
+   "x": 0,
+   "y": 7276,
+   "w": 390,
+   "h": 1251,
+   "title": "iPhone · Settings · AI provider",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneSettingsProfile.dc.html": {
+   "x": 470,
+   "y": 7276,
+   "w": 390,
+   "h": 2235,
+   "title": "iPhone · Settings · Search profile",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneSettingsNotifications.dc.html": {
+   "x": 940,
+   "y": 7276,
+   "w": 390,
+   "h": 960,
+   "title": "iPhone · Settings · Notifications",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneSettingsAppearance.dc.html": {
+   "x": 1410,
+   "y": 7276,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Settings · Appearance",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneSettingsPrivacy.dc.html": {
+   "x": 1880,
+   "y": 7276,
+   "w": 390,
+   "h": 937,
+   "title": "iPhone · Settings · Privacy and sync",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneSettingsIntegrations.dc.html": {
+   "x": 2350,
+   "y": 7276,
+   "w": 390,
+   "h": 1387,
+   "title": "iPhone · Settings · Integrations",
+   "radius": 44,
+   "is_interactive": true
+  },
+  "PhoneOnboardingWelcome.dc.html": {
+   "x": 2980,
+   "y": 7276,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Tour · Welcome",
+   "radius": 44
+  },
+  "PhoneOnboardingSteps.dc.html": {
+   "x": 3450,
+   "y": 7276,
+   "w": 1280,
+   "h": 624,
+   "title": "iPhone · Tour · Steps 2 to 6"
+  },
+  "PhoneOnboardingSetup.dc.html": {
+   "x": 4810,
+   "y": 7276,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Tour · Setup",
+   "radius": 44
+  },
+  "PhoneLock.dc.html": {
+   "x": 5280,
+   "y": 7276,
+   "w": 390,
+   "h": 844,
+   "title": "iPhone · Locked",
+   "radius": 44
+  },
+  "MacToday.dc.html": {
+   "x": 0,
+   "y": 9911,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Today",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MacPipeline.dc.html": {
+   "x": 1520,
+   "y": 9911,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Pipeline with an application open",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MacBoard.dc.html": {
+   "x": 3040,
+   "y": 9911,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Board",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MacDiscover.dc.html": {
+   "x": 4560,
+   "y": 9911,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Discover",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MacInsights.dc.html": {
+   "x": 0,
+   "y": 10931,
+   "w": 1440,
+   "h": 1040,
+   "title": "Mac · Insights",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MacResume.dc.html": {
+   "x": 1520,
+   "y": 10931,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Resume",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MacOffers.dc.html": {
+   "x": 3040,
+   "y": 10931,
+   "w": 1440,
+   "h": 900,
+   "title": "Mac · Compare offers",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MacSettings.dc.html": {
+   "x": 4560,
+   "y": 10931,
+   "w": 980,
+   "h": 700,
+   "title": "Mac · Settings window"
+  }
+ },
+ "order": [
+  "System.dc.html",
+  "Motion.dc.html",
+  "Main.dc.html",
+  "PhonePipeline.dc.html",
+  "PhoneFilter.dc.html",
+  "PhoneAdd.dc.html",
+  "PhoneDiscover.dc.html",
+  "PhoneDetail.dc.html",
+  "PhoneDetailActivity.dc.html",
+  "PhoneDetailMatch.dc.html",
+  "PhoneDetailPeople.dc.html",
+  "PhoneDetailDocs.dc.html",
+  "PhoneLogActivity.dc.html",
+  "PhoneInsights.dc.html",
+  "PhoneDigest.dc.html",
+  "PhoneSpend.dc.html",
+  "PhoneToolkit.dc.html",
+  "PhonePrep.dc.html",
+  "PhoneResume.dc.html",
+  "PhoneContacts.dc.html",
+  "PhoneContact.dc.html",
+  "PhoneContactEdit.dc.html",
+  "PhoneOffers.dc.html",
+  "PhoneSettingsAI.dc.html",
+  "PhoneSettingsProfile.dc.html",
+  "PhoneSettingsNotifications.dc.html",
+  "PhoneSettingsAppearance.dc.html",
+  "PhoneSettingsPrivacy.dc.html",
+  "PhoneSettingsIntegrations.dc.html",
+  "PhoneOnboardingWelcome.dc.html",
+  "PhoneOnboardingSteps.dc.html",
+  "PhoneOnboardingSetup.dc.html",
+  "PhoneLock.dc.html",
+  "MacToday.dc.html",
+  "MacPipeline.dc.html",
+  "MacBoard.dc.html",
+  "MacDiscover.dc.html",
+  "MacInsights.dc.html",
+  "MacResume.dc.html",
+  "MacOffers.dc.html",
+  "MacSettings.dc.html"
+ ],
+ "notes": {
+  "t-foundations": {
+   "x": 0,
+   "y": -300,
+   "text": "Foundations",
+   "kind": "title1",
+   "maxW": 2640
+  },
+  "t-iphone": {
+   "x": 0,
+   "y": 1060,
+   "text": "iPhone · every day",
+   "kind": "title1",
+   "maxW": 2270
+  },
+  "t-iphone-app": {
+   "x": 2510,
+   "y": 1060,
+   "text": "iPhone · one application",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "t-iphone-insights": {
+   "x": 0,
+   "y": 4012,
+   "text": "iPhone · Insights",
+   "kind": "title1",
+   "maxW": 1330
+  },
+  "t-iphone-toolkit": {
+   "x": 1570,
+   "y": 4012,
+   "text": "iPhone · Toolkit",
+   "kind": "title1",
+   "maxW": 3210
+  },
+  "t-iphone-settings": {
+   "x": 0,
+   "y": 7016,
+   "text": "iPhone · Settings",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "t-iphone-first": {
+   "x": 2980,
+   "y": 7016,
+   "text": "iPhone · first run and lock",
+   "kind": "title1",
+   "maxW": 2690
+  },
+  "t-mac": {
+   "x": 0,
+   "y": 9651,
+   "text": "Mac",
+   "kind": "title1",
+   "maxW": 6000
+  }
+ },
+ "designSystems": []
+}

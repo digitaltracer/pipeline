@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone Insights, AI spend</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 1838px; position: relative; overflow: hidden">
+  <div style="padding: 62px 20px 0; display: flex; flex-direction: column; gap: 16px">
+
+    <header style="display: flex; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span class="t-c">Q4 2026 search</span>
+        <h1 class="t-xl">Insights</h1>
+      </div>
+      <button class="icon-btn" aria-label="Cycles and goals"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M221.87,83.16A104.1,104.1,0,1,1,195.67,49l22.67-22.68a8,8,0,0,1,11.32,11.32l-96,96a8,8,0,0,1-11.32-11.32l27.72-27.72a40,40,0,1,0,17.87,31.09,8,8,0,1,1,16-.9,56,56,0,1,1-22.38-41.65L184.3,60.39a87.88,87.88,0,1,0,23.13,29.67,8,8,0,0,1,14.44-6.9Z"></path></svg></button>
+    </header>
+
+    <div class="seg" role="tablist" aria-label="Insights sections">
+      <a href="PhoneInsights.dc.html">Search</a>
+      <a href="PhoneDigest.dc.html">This week</a>
+      <button class="on" role="tab" aria-selected="true">AI spend</button>
+    </div>
+
+    <div style="display: flex; gap: 8px" role="group" aria-label="Period">
+      <button class="chip" aria-pressed="false">7 days</button>
+      <button class="chip" aria-pressed="false">14 days</button>
+      <button class="chip on" aria-pressed="true">30 days</button>
+      <button class="chip" aria-pressed="false">All time</button>
+    </div>
+
+    <section style="display: flex; flex-direction: column; gap: 8px; padding-top: 6px">
+      <div style="display: flex; align-items: flex-end; justify-content: space-between">
+        <span class="num" style="font-size: 84px; line-height: 80px; font-weight: 700; letter-spacing: -.045em">$4.82</span>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px; padding-bottom: 6px">
+          <span class="t-b num ink2"><span class="b6" style="color: var(--ink)">1.25M</span> tokens</span>
+          <span class="t-b num ink2"><span class="b6" style="color: var(--ink)">212</span> calls</span>
+        </div>
+      </div>
+      <span class="t-b"><span class="b6">spent on AI in the last 30 days.</span></span>
+    </section>
+
+    <hr class="hair">
+
+    <section style="display: flex; flex-direction: column; gap: 12px">
+      <h2 class="t-m">By provider</h2>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; align-items: center; gap: 10px"><span class="t-s" style="width: 96px">Anthropic</span><div style="flex: 1"><div style="width: 100%; height: 14px; border-radius: 5px; background: var(--ink)"></div></div><span class="t-s num b6" style="width: 40px; text-align: right; color: var(--ink)">$4.12</span></div>
+        <div style="display: flex; align-items: center; gap: 10px"><span class="t-s" style="width: 96px">OpenAI</span><div style="flex: 1"><div style="width: 14%; height: 14px; border-radius: 5px; background: var(--ink)"></div></div><span class="t-s num b6" style="width: 40px; text-align: right; color: var(--ink)">$0.58</span></div>
+        <div style="display: flex; align-items: center; gap: 10px"><span class="t-s" style="width: 96px">Google Gemini</span><div style="flex: 1"><div style="width: 3%; height: 14px; border-radius: 5px; background: var(--ink)"></div></div><span class="t-s num b6" style="width: 40px; text-align: right; color: var(--ink)">$0.12</span></div>
+      </div>
+    </section>
+
+    <hr class="hair">
+
+    <section style="display: flex; flex-direction: column; gap: 12px">
+      <h2 class="t-m">By feature</h2>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; justify-content: space-between"><span class="t-b">Resume tailoring</span><span class="t-b num b6">$1.94</span></div>
+        <div class="bar"><b style="width: 100%"></b></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; justify-content: space-between"><span class="t-b">Match scoring</span><span class="t-b num b6">$1.12</span></div>
+        <div class="bar"><b style="width: 58%"></b></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; justify-content: space-between"><span class="t-b">Interview prep</span><span class="t-b num b6">$0.86</span></div>
+        <div class="bar"><b style="width: 44%"></b></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; justify-content: space-between"><span class="t-b">Link reading</span><span class="t-b num b6">$0.62</span></div>
+        <div class="bar"><b style="width: 32%"></b></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; justify-content: space-between"><span class="t-b">Follow-up drafts</span><span class="t-b num b6">$0.28</span></div>
+        <div class="bar"><b style="width: 14%"></b></div>
+      </div>
+    </section>
+
+    <hr class="hair">
+
+    <section style="display: flex; flex-direction: column; gap: 4px">
+      <h2 class="t-m">By model</h2>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line)">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span class="t-b b6 clip">claude-sonnet-4-5</span><span class="t-s num clip">Anthropic · 96 calls · 742k tokens</span></div>
+        <span class="t-b num b6">$3.48</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line)">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span class="t-b b6 clip">claude-3-5-haiku-latest</span><span class="t-s num clip">Anthropic · 71 calls · 318k tokens</span></div>
+        <span class="t-b num b6">$0.64</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line)">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span class="t-b b6 clip">gpt-5-mini</span><span class="t-s num clip">OpenAI · 33 calls · 141k tokens</span></div>
+        <span class="t-b num b6">$0.58</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line)">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span class="t-b b6 clip">gemini-2.5-flash</span><span class="t-s num clip">Google Gemini · 9 calls · 38k tokens</span></div>
+        <span class="t-b num b6">$0.12</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0 0">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span class="t-b b6 clip">gpt-4.1</span><span class="t-s num clip">OpenAI · 3 calls · 12k tokens</span></div>
+        <span class="t-s">No price</span>
+      </div>
+    </section>
+
+    <hr class="hair">
+
+    <section style="display: flex; flex-direction: column; gap: 4px">
+      <div style="display: flex; align-items: baseline; justify-content: space-between">
+        <h2 class="t-m">Recent calls</h2>
+        <span class="t-c">Newest first</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line)">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span class="t-b clip"><span class="b6">Resume tailoring</span> <span class="ink2">· Northwind</span></span><span class="t-s num clip">Today 09:14 · claude-sonnet-4-5</span></div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 1px"><span class="t-b num b6">$0.09</span><span class="t-s num">8,412 tokens</span></div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line)">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span class="t-b clip"><span class="b6">Interview prep</span> <span class="ink2">· Northwind</span></span><span class="t-s num clip">Today 09:02 · claude-sonnet-4-5</span></div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 1px"><span class="t-b num b6">$0.07</span><span class="t-s num">6,930 tokens</span></div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line)">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span class="t-b clip"><span class="b6">Match scoring</span> <span class="ink2">· Fabrikam</span></span><span class="t-s num clip">29 Nov 18:40 · claude-3-5-haiku-latest</span></div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 1px"><span class="t-b num b6">$0.01</span><span class="t-s num">4,105 tokens</span></div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line)">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span class="t-b clip"><span class="b6">Link reading</span> <span class="ink2">· Globex</span></span><span class="t-s num clip">28 Nov 11:27 · gpt-5-mini</span></div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 1px"><span class="t-b num b6">$0.02</span><span class="t-s num">5,220 tokens</span></div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line)">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span class="t-b clip"><span class="b6">Follow-up draft</span> <span class="ink2">· Contoso</span></span><span class="t-s num clip">27 Nov 16:05 · claude-3-5-haiku-latest</span></div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 1px"><span class="t-b num b6">$0.01</span><span class="t-s num">2,380 tokens</span></div>
+      </div>
+      <a href="#usage-log" style="display: flex; align-items: center; gap: 8px; min-height: 48px">
+        <span class="t-b b6 num" style="flex: 1">See all 212 calls</span>
+        <svg class="ic sm ink3 pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"></path></svg>
+      </a>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 12px; padding-top: 6px">
+      <p class="t-s num" style="text-wrap: pretty"><span class="stage s-interview">1 model has no price.</span> gpt-4.1 made 3 calls that are missing from the total. Add its price to count them.</p>
+      <div class="card">
+        <a class="row" href="#prices">
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span class="t-b b6">Prices per million tokens</span><span class="t-s clip">Edit rates, add a model or reset to defaults</span></div>
+          <svg class="ic sm ink3 pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"></path></svg>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <nav class="tabbar" aria-label="Sections">
+    <a class="tab" href="Main.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z"></path><text x="128" y="190">30</text></svg>Today</a>
+    <a class="tab" href="PhonePipeline.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,48H40a8,8,0,0,0-8,8V208a16,16,0,0,0,16,16H88a16,16,0,0,0,16-16V160h48v16a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V56A8,8,0,0,0,216,48ZM88,208H48V128H88Zm0-96H48V64H88Zm64,32H104V64h48Zm56,32H168V128h40Zm0-64H168V64h40Z"></path></svg>Pipeline</a>
+    <a class="tab" href="PhoneDiscover.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M237.2,151.87v0a47.1,47.1,0,0,0-2.35-5.45L193.26,51.8a7.82,7.82,0,0,0-1.66-2.44,32,32,0,0,0-45.26,0A8,8,0,0,0,144,55V80H112V55a8,8,0,0,0-2.34-5.66,32,32,0,0,0-45.26,0,7.82,7.82,0,0,0-1.66,2.44L21.15,146.4a47.1,47.1,0,0,0-2.35,5.45v0A48,48,0,1,0,112,168V96h32v72a48,48,0,1,0,93.2-16.13ZM76.71,59.75a16,16,0,0,1,19.29-1v73.51a47.9,47.9,0,0,0-46.79-9.92ZM64,200a32,32,0,1,1,32-32A32,32,0,0,1,64,200ZM160,58.74a16,16,0,0,1,19.29,1l27.5,62.58A47.9,47.9,0,0,0,160,132.25ZM192,200a32,32,0,1,1,32-32A32,32,0,0,1,192,200Z"></path></svg>Discover</a>
+    <a class="tab on" href="PhoneInsights.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM200,192H56a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v76.69l34.34-34.35a8,8,0,0,1,11.32,0L128,132.69,172.69,88H144a8,8,0,0,1,0-16h48a8,8,0,0,1,8,8v48a8,8,0,0,1-16,0V99.31l-50.34,50.35a8,8,0,0,1-11.32,0L104,131.31l-40,40V176H200a8,8,0,0,1,0,16Z"></path></svg>Insights</a>
+    <a class="tab" href="PhoneToolkit.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,64H176V56a24,24,0,0,0-24-24H104A24,24,0,0,0,80,56v8H32A16,16,0,0,0,16,80V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V80A16,16,0,0,0,224,64ZM96,56a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96ZM224,80v32H192v-8a8,8,0,0,0-16,0v8H80v-8a8,8,0,0,0-16,0v8H32V80Zm0,112H32V128H64v8a8,8,0,0,0,16,0v-8h96v8a8,8,0,0,0,16,0v-8h32v64Z"></path></svg>Toolkit</a>
+  </nav>
+  <a class="fab" href="PhoneAdd.dc.html" aria-label="New application"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"></path></svg></a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1838}}'>
+class Component extends DCLogic {
+  renderVals() { return { theme: this.props.dark ? 'dark' : '' }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone new application</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 844px; position: relative; overflow: hidden">
+  <div style="padding: 10px 20px 0; display: flex; flex-direction: column; gap: 14px">
+    <div style="width: 36px; height: 5px; border-radius: 3px; background: var(--line2); align-self: center"></div>
+
+    <div style="display: flex; align-items: center; justify-content: space-between; height: 44px">
+      <a class="btn ghost" href="PhonePipeline.dc.html" style="padding: 0; color: var(--ink2)">Cancel</a>
+      <h1 class="t-m">New application</h1>
+      <span style="width: 52px"></span>
+    </div>
+
+    <div class="card" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+      <label class="t-c" for="joblink">Job link</label>
+      <div class="field" style="padding-right: 6px">
+        <svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M117.18,188.74a12,12,0,0,1,0,17l-5.12,5.12A58.26,58.26,0,0,1,70.6,228h0A58.62,58.62,0,0,1,29.14,127.92L63.89,93.17a58.64,58.64,0,0,1,98.56,28.11,12,12,0,1,1-23.37,5.44,34.65,34.65,0,0,0-58.22-16.58L46.11,144.89A34.62,34.62,0,0,0,70.57,204h0a34.41,34.41,0,0,0,24.49-10.14l5.11-5.12A12,12,0,0,1,117.18,188.74ZM226.83,45.17a58.65,58.65,0,0,0-82.93,0l-5.11,5.11a12,12,0,0,0,17,17l5.12-5.12a34.63,34.63,0,1,1,49,49L175.1,145.86A34.39,34.39,0,0,1,150.61,156h0a34.63,34.63,0,0,1-33.69-26.72,12,12,0,0,0-23.38,5.44A58.64,58.64,0,0,0,150.56,180h.05a58.28,58.28,0,0,0,41.47-17.17l34.75-34.75a58.62,58.62,0,0,0,0-82.91Z"></path></svg>
+        <input id="joblink" type="url" value="jobs.lever.co/northwind/senior-backend">
+        <span class="chip on" style="height: 32px">Reading…</span>
+      </div>
+      <span class="t-c">Paste a link and the fields below fill themselves. Or skip it and type.</span>
+    </div>
+
+    <div class="card">
+      <div class="row rise d1" style="padding: 12px 16px">
+        <span class="t-c" style="width: 84px; flex: none">Company</span>
+        <span class="t-b b6 clip" style="flex: 1">Northwind</span>
+        <svg class="ic sm ink3 pi" viewBox="0 0 256 256" role="img" aria-label="Filled from the link"><path d="M199,125.31l-49.88-18.39L130.69,57a19.92,19.92,0,0,0-37.38,0L74.92,106.92,25,125.31a19.92,19.92,0,0,0,0,37.38l49.88,18.39L93.31,231a19.92,19.92,0,0,0,37.38,0l18.39-49.88L199,162.69a19.92,19.92,0,0,0,0-37.38Zm-63.38,35.16a12,12,0,0,0-7.11,7.11L112,212.28l-16.47-44.7a12,12,0,0,0-7.11-7.11L43.72,144l44.7-16.47a12,12,0,0,0,7.11-7.11L112,75.72l16.47,44.7a12,12,0,0,0,7.11,7.11L180.28,144ZM140,40a12,12,0,0,1,12-12h12V16a12,12,0,0,1,24,0V28h12a12,12,0,0,1,0,24H188V64a12,12,0,0,1-24,0V52H152A12,12,0,0,1,140,40ZM252,88a12,12,0,0,1-12,12h-4v4a12,12,0,0,1-24,0v-4h-4a12,12,0,0,1,0-24h4V72a12,12,0,0,1,24,0v4h4A12,12,0,0,1,252,88Z"></path></svg>
+      </div>
+      <div class="row rise d2" style="padding: 12px 16px">
+        <span class="t-c" style="width: 84px; flex: none">Role</span>
+        <span class="t-b b6 clip" style="flex: 1">Senior Backend Engineer</span>
+        <svg class="ic sm ink3 pi" viewBox="0 0 256 256" role="img" aria-label="Filled from the link"><path d="M199,125.31l-49.88-18.39L130.69,57a19.92,19.92,0,0,0-37.38,0L74.92,106.92,25,125.31a19.92,19.92,0,0,0,0,37.38l49.88,18.39L93.31,231a19.92,19.92,0,0,0,37.38,0l18.39-49.88L199,162.69a19.92,19.92,0,0,0,0-37.38Zm-63.38,35.16a12,12,0,0,0-7.11,7.11L112,212.28l-16.47-44.7a12,12,0,0,0-7.11-7.11L43.72,144l44.7-16.47a12,12,0,0,0,7.11-7.11L112,75.72l16.47,44.7a12,12,0,0,0,7.11,7.11L180.28,144ZM140,40a12,12,0,0,1,12-12h12V16a12,12,0,0,1,24,0V28h12a12,12,0,0,1,0,24H188V64a12,12,0,0,1-24,0V52H152A12,12,0,0,1,140,40ZM252,88a12,12,0,0,1-12,12h-4v4a12,12,0,0,1-24,0v-4h-4a12,12,0,0,1,0-24h4V72a12,12,0,0,1,24,0v4h4A12,12,0,0,1,252,88Z"></path></svg>
+      </div>
+      <div class="row rise d3" style="padding: 12px 16px">
+        <span class="t-c" style="width: 84px; flex: none">Location</span>
+        <span class="t-b b6 clip" style="flex: 1">Remote</span>
+        <svg class="ic sm ink3 pi" viewBox="0 0 256 256" role="img" aria-label="Filled from the link"><path d="M199,125.31l-49.88-18.39L130.69,57a19.92,19.92,0,0,0-37.38,0L74.92,106.92,25,125.31a19.92,19.92,0,0,0,0,37.38l49.88,18.39L93.31,231a19.92,19.92,0,0,0,37.38,0l18.39-49.88L199,162.69a19.92,19.92,0,0,0,0-37.38Zm-63.38,35.16a12,12,0,0,0-7.11,7.11L112,212.28l-16.47-44.7a12,12,0,0,0-7.11-7.11L43.72,144l44.7-16.47a12,12,0,0,0,7.11-7.11L112,75.72l16.47,44.7a12,12,0,0,0,7.11,7.11L180.28,144ZM140,40a12,12,0,0,1,12-12h12V16a12,12,0,0,1,24,0V28h12a12,12,0,0,1,0,24H188V64a12,12,0,0,1-24,0V52H152A12,12,0,0,1,140,40ZM252,88a12,12,0,0,1-12,12h-4v4a12,12,0,0,1-24,0v-4h-4a12,12,0,0,1,0-24h4V72a12,12,0,0,1,24,0v4h4A12,12,0,0,1,252,88Z"></path></svg>
+      </div>
+      <div class="row" style="padding: 12px 16px">
+        <span class="t-c" style="width: 84px; flex: none">Pay</span>
+        <span class="sk" style="width: 128px"></span>
+      </div>
+      <div class="row" style="padding: 14px 16px; align-items: flex-start">
+        <span class="t-c" style="width: 84px; flex: none; padding-top: 1px">Description</span>
+        <span style="flex: 1; display: flex; flex-direction: column; gap: 8px; padding-top: 3px">
+          <span class="sk" style="width: 100%"></span>
+          <span class="sk" style="width: 86%"></span>
+          <span class="sk" style="width: 54%"></span>
+        </span>
+      </div>
+    </div>
+
+    <div class="card" style="padding: 14px 16px 4px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span class="t-c">Stage</span>
+        <div class="seg"><button class="on">Saved</button><button>Applied</button><button>Interviewing</button><button>Offered</button></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span class="t-c">Priority</span>
+        <div class="seg"><button>Low</button><button class="on">Medium</button><button>High</button></div>
+      </div>
+      <button class="btn ghost" style="justify-content: space-between; padding: 0; border-top: 1px solid var(--line); border-radius: 0; font-weight: 500">Source, pay, dates and more<svg class="ic sm ink3 pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"></path></svg></button>
+    </div>
+  </div>
+
+  <div style="position: absolute; left: 20px; right: 20px; bottom: 22px; display: flex; flex-direction: column; gap: 8px; align-items: center">
+    <span class="t-c">3 of 5 fields read so far. Check them before you save.</span>
+    <a class="btn ink" href="PhonePipeline.dc.html" style="width: 100%; min-height: 52px; border-radius: 18px">Add to pipeline</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return { theme: this.props.dark ? 'dark' : '' }; }
+}
+</script>
+</body>
+</html>
