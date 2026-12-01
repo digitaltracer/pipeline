@@ -23,13 +23,13 @@ public enum DiscoverySearchSourceError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .missingTargetTitle:
-            return "Add a target title in Settings > Job Discovery to search this source."
+            return "Add a target title in Settings > Search profile to search this source."
         case .noHiringThread:
             return "Couldn't find a recent \u{201C}Who is hiring?\u{201D} thread."
         case .missingCredentials:
-            return "Add your app ID and key in Settings > Job Discovery to use this source."
+            return "Add your app ID and key in Settings > Search profile to use this source."
         case .credentialsRejected:
-            return "The app ID or key was rejected. Check them in Settings > Job Discovery."
+            return "The app ID or key was rejected. Check them in Settings > Search profile."
         }
     }
 }

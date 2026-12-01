@@ -45,7 +45,7 @@ public enum CompanySuggestionError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .noTargetTitles:
-            return "Add target titles to your Job Discovery profile to get company suggestions."
+            return "Add target titles to your search profile to get company suggestions."
         case .webSearchUnsupported(let provider):
             return "Company suggestions aren't supported with the selected \(provider.rawValue) model, because it can't search the web."
         }

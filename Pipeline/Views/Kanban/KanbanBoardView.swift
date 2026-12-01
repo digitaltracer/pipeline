@@ -20,7 +20,7 @@ struct KanbanBoardView: View {
         Group {
             if applications.isEmpty, let onOnboardingAction {
                 OnboardingFeatureCalloutCard(
-                    title: "Kanban becomes useful once your search has live stages",
+                    title: "The board becomes useful once your search has live stages",
                     message: "After you add a few real applications, this board will separate saved, applied, interviewing, and offered work into one drag-and-drop view.",
                     icon: .pipeline,
                     actions: [
@@ -48,7 +48,7 @@ struct KanbanBoardView: View {
                         if applications.count < 3, let onOnboardingAction {
                             OnboardingFeatureCalloutCard(
                                 title: "Add a few more applications to see stage flow clearly",
-                                message: "Kanban works best once you have real movement across statuses. Add or import more jobs to make the board actionable.",
+                                message: "The board works best once you have real movement across statuses. Add or import more jobs to make the board actionable.",
                                 icon: .pipeline,
                                 actions: [
                                     OnboardingCardAction(

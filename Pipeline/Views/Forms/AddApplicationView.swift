@@ -137,7 +137,7 @@ struct AddApplicationView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("A kept capture stays in the AI Parse tab until you save or discard it.")
+            Text("A kept capture stays on this form until you save or discard it.")
         }
         .interactiveDismissDisabled(aiViewModel.activeImportID != nil)
         .onAppear {

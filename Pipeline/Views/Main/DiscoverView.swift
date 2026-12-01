@@ -80,10 +80,10 @@ struct DiscoverView: View {
                 isPresented: Binding(get: { pendingDuplicate != nil }, set: { if !$0 { pendingDuplicate = nil } }),
                 presenting: pendingDuplicate
             ) { pending in
-                Button("Open Existing") {
+                Button("Open existing") {
                     onOpenApplication(pending.match)
                 }
-                Button("Save Anyway") {
+                Button("Save anyway") {
                     save(pending.job, allowPossibleDuplicate: true)
                 }
                 Button("Cancel", role: .cancel) {}
@@ -236,7 +236,7 @@ struct DiscoverView: View {
                                 .contextMenu {
                                     Button("Save") { save(job) }
                                     Button("Dismiss") { coordinator.dismiss(job) }
-                                    Button("Open Posting") { open(job) }
+                                    Button("Open posting") { open(job) }
                                 }
                             }
                         }

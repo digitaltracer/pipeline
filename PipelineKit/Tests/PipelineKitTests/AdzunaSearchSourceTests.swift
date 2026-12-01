@@ -226,7 +226,7 @@ private func fullPage(for components: URLComponents) -> String {
 
     #expect(stub.requests.isEmpty)
     #expect(summary.searchSourceErrors.isEmpty)
-    #expect(summary.searchSourceNotices["adzuna"] == "Adzuna: Add your app ID and key in Settings > Job Discovery to use this source.")
+    #expect(summary.searchSourceNotices["adzuna"] == "Adzuna: Add your app ID and key in Settings > Search profile to use this source.")
     #expect(summary.fetchedSearchSourceIDs.isEmpty)
 }
 
