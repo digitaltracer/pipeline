@@ -16,30 +16,15 @@ struct AddApplicationView: View {
     @State private var saveResultAwaitingSkipNotice: AddEditApplicationViewModel.SaveResult?
     @State private var skippedAttachmentCount = 0
     @Environment(\.colorScheme) private var colorScheme
-    let initialTab: AddTab
     let settingsViewModel: SettingsViewModel
     let onOpenSettings: (() -> Void)?
     let onReplayOnboarding: (() -> Void)?
 
-    enum AddTab: String, CaseIterable {
-        case manual = "Manual Entry"
-        case aiParse = "AI Parse"
-
-        var icon: String {
-            switch self {
-            case .manual: return "square.and.pencil"
-            case .aiParse: return "wand.and.stars"
-            }
-        }
-    }
-
     init(
-        initialTab: AddTab = .manual,
         settingsViewModel: SettingsViewModel = SettingsViewModel(),
         onOpenSettings: (() -> Void)? = nil,
         onReplayOnboarding: (() -> Void)? = nil
     ) {
-        self.initialTab = initialTab
         self.settingsViewModel = settingsViewModel
         _aiViewModel = State(initialValue: AIParsingViewModel(settingsViewModel: settingsViewModel))
         self.onOpenSettings = onOpenSettings
@@ -252,49 +237,6 @@ struct AddApplicationView: View {
         .background(DesignSystem.Colors.ground)
     }
     }
-
-struct TabButton: View {
-    let title: String
-    let icon: String
-    let isSelected: Bool
-    let action: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 14, weight: .semibold))
-
-                Text(title)
-                    .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
-            }
-            .foregroundColor(isSelected ? DesignSystem.Colors.ink : .secondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(
-                        isSelected
-                            ? DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.18 : 0.10)
-                            : Color.clear
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(
-                        isSelected
-                            ? DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.45 : 0.24)
-                            : DesignSystem.Colors.line,
-                        lineWidth: 1
-                    )
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity)
-    }
-}
 
 #Preview {
     AddApplicationView()

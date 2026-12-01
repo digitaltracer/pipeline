@@ -13,7 +13,6 @@ struct SidebarView: View {
     @Query private var prepPlans: [PrepPlan]
     @Binding var selectedDestination: MainDestination
     @Binding var showingAddApplication: Bool
-    @Binding var addApplicationInitialTab: AddApplicationView.AddTab
     @Binding var showingSettings: Bool
     @Binding var settingsEntryPoint: SettingsEntryPoint
     let pipelineCount: Int
@@ -39,7 +38,6 @@ struct SidebarView: View {
             .accessibilityElement(children: .combine)
 
             Button {
-                addApplicationInitialTab = .manual
                 showingAddApplication = true
             } label: {
                 HStack {
@@ -204,7 +202,6 @@ private extension View {
 struct SidebarView: View {
     @Binding var selectedDestination: MainDestination
     @Binding var showingAddApplication: Bool
-    @Binding var addApplicationInitialTab: AddApplicationView.AddTab
     @Binding var showingSettings: Bool
     @Binding var settingsEntryPoint: SettingsEntryPoint
     let pipelineCount: Int

@@ -28,32 +28,6 @@ final class ApplicationListViewModel {
         case stale = "Stale"
     }
 
-    // MARK: - Statistics
-
-    func calculateStats(from applications: [JobApplication]) -> ApplicationStats {
-        let total = applications.count
-        let applied = applications.filter { $0.status == .applied || $0.status == .interviewing || $0.status == .offered || $0.status == .rejected }.count
-        let interviewing = applications.filter { $0.status == .interviewing }.count
-        let offers = applications.filter { $0.status == .offered }.count
-        let rejected = applications.filter { $0.status == .rejected }.count
-
-        let responseRate: Double
-        if applied > 0 {
-            responseRate = Double(interviewing + offers + rejected) / Double(applied) * 100
-        } else {
-            responseRate = 0
-        }
-
-        return ApplicationStats(
-            total: total,
-            applied: applied,
-            interviewing: interviewing,
-            offers: offers,
-            rejected: rejected,
-            responseRate: responseRate
-        )
-    }
-
     // MARK: - Filtering
 
     func filterApplications(
@@ -240,20 +214,5 @@ final class ApplicationListViewModel {
         }
 
         return lhs.updatedAt > rhs.updatedAt
-    }
-}
-
-// MARK: - Application Stats
-
-struct ApplicationStats {
-    let total: Int
-    let applied: Int
-    let interviewing: Int
-    let offers: Int
-    let rejected: Int
-    let responseRate: Double
-
-    var formattedResponseRate: String {
-        String(format: "%.0f%%", responseRate)
     }
 }
