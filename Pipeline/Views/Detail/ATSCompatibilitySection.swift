@@ -2,6 +2,8 @@ import SwiftUI
 import SwiftData
 import PipelineKit
 
+private typealias DS = DesignSystem
+
 struct ATSCompatibilitySection: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \ResumeMasterRevision.createdAt, order: .reverse) private var resumeRevisions: [ResumeMasterRevision]
@@ -11,8 +13,8 @@ struct ATSCompatibilitySection: View {
     let onGenerateFixes: (ATSCompatibilityAssessment) -> Void
     let onGenerateQuickFixes: (ATSCompatibilityAssessment) -> Void
 
-    @State private var isExpanded = true
     @State private var isRefreshing = false
+    @State private var showsHistory = false
 
     private var currentMasterRevision: ResumeMasterRevision? {
         resumeRevisions.first(where: \.isCurrent) ?? resumeRevisions.first
@@ -57,87 +59,24 @@ struct ATSCompatibilitySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            DisclosureGroup(isExpanded: $isExpanded) {
-                VStack(alignment: .leading, spacing: 14) {
-                    scoreRow
-                    componentGrid
-                    statusContent
+            ApplicationSectionHeader(title: "Resume screening") {
+                Button {
+                    Task { await refreshIfNeeded(force: true, trigger: .manualRescan) }
+                } label: {
+                    HStack(spacing: 6) {
+                        if isRefreshing { ProgressView().controlSize(.mini) } else { Icon(.refresh, size: 14) }
+                        Text(isRefreshing ? "Scanning…" : (isStale ? "Refresh scan" : "Re-scan"))
+                    }
                 }
-                .padding(.top, 12)
-            } label: {
-                HStack {
-                    Label("ATS Compatibility", systemImage: "text.badge.checkmark")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.secondary)
-
-                    Spacer()
-
-                    assessmentBadge
-                }
+                .buttonStyle(.quiet)
+                .controlSize(.small)
+                .disabled(isRefreshing)
+                .interactiveHandCursor()
             }
-            .disclosureGroupStyle(FullWidthDisclosureStyle())
+            statusContent
         }
-        .padding(16)
-        .appCard(elevated: true)
         .task(id: refreshTaskKey) {
             await refreshIfNeeded(force: false, trigger: .autoViewRefresh)
-        }
-    }
-
-    @ViewBuilder
-    private var assessmentBadge: some View {
-        if let assessment,
-           let score = assessment.overallScore {
-            Text("\(score)%")
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(DesignSystem.Colors.accent.opacity(0.18)))
-        } else if isRefreshing {
-            ProgressView()
-                .controlSize(.small)
-        } else {
-            Text("Pending")
-                .font(.caption.weight(.semibold))
-                .foregroundColor(.secondary)
-        }
-    }
-
-    @ViewBuilder
-    private var scoreRow: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(assessment?.formattedOverallScore ?? "—")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-
-                if let scoredAt = assessment?.scoredAt {
-                    Text(timestampText(for: scoredAt))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                } else if let source = preferredResumeSource {
-                    Text("Using \(source.label)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-            }
-
-            Spacer()
-
-            Button(isRefreshing ? "Refreshing..." : (isStale ? "Refresh ATS" : "Re-scan")) {
-                Task { await refreshIfNeeded(force: true, trigger: .manualRescan) }
-            }
-            .buttonStyle(.bordered)
-            .disabled(isRefreshing)
-            .interactiveHandCursor()
-        }
-    }
-
-    private var componentGrid: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
-            scoreCard(title: "Keywords", score: assessment?.keywordScore)
-            scoreCard(title: "Sections", score: assessment?.sectionScore)
-            scoreCard(title: "Contact", score: assessment?.contactScore)
-            scoreCard(title: "Format", score: assessment?.formatScore)
         }
     }
 
@@ -146,262 +85,221 @@ struct ATSCompatibilitySection: View {
         if let assessment {
             switch assessment.status {
             case .ready:
-                provenanceBlock(assessment)
-
+                scoreSummary(assessment)
+                componentGrid(assessment)
                 if let summary = normalized(assessment.summary) {
                     Text(summary)
-                        .font(.subheadline)
+                        .typography(.body)
+                        .foregroundStyle(DS.Colors.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                complianceRows(assessment)
-
-                findingGroup(
-                    title: "Successes",
-                    severity: .success,
-                    values: successFindings(for: assessment)
-                )
-
-                findingGroup(
-                    title: "Keyword Evidence",
-                    severity: .warning,
-                    values: assessment.keywordEvidenceSummary
-                )
-
-                findingGroup(
-                    title: "Warnings",
-                    severity: .warning,
-                    values: assessment.warningFindings
-                )
-
-                findingGroup(
-                    title: "Critical",
-                    severity: .critical,
-                    values: assessment.criticalFindings
-                )
-
-                keywordList(title: "Missing From Resume", values: assessment.missingKeywords, tint: .orange)
-                keywordList(title: "Present But Not In Skills", values: assessment.skillsPromotionKeywords, tint: .blue)
-                keywordList(title: "Matched Keywords", values: visibleMatchedKeywords, tint: .green)
-
+                findingsList(assessment)
+                ApplicationChipGroup(title: "Missing from the resume", values: assessment.missingKeywords)
+                ApplicationChipGroup(title: "Present but not in skills", values: assessment.skillsPromotionKeywords)
+                ApplicationChipGroup(title: "Matched", values: visibleMatchedKeywords)
                 actionRow(assessment)
                 historySection
             case .blocked:
-                Label(
-                    assessment.lastErrorMessage
+                ApplicationStateLine(
+                    text: assessment.lastErrorMessage
                         ?? assessment.blockedReason?.message
                         ?? "ATS analysis is missing the inputs required to run.",
-                    systemImage: "exclamationmark.triangle.fill"
+                    tone: .warning
                 )
-                .font(.subheadline)
-                .foregroundColor(.secondary)
             case .failed:
-                Label(
-                    assessment.lastErrorMessage ?? "ATS analysis failed.",
-                    systemImage: "exclamationmark.octagon.fill"
-                )
-                .font(.subheadline)
-                .foregroundColor(.red)
+                ApplicationStateLine(text: assessment.lastErrorMessage ?? "ATS analysis failed.", tone: .failure)
             }
         } else {
-            Label("No ATS scan has been generated yet.", systemImage: "text.badge.checkmark")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+            ApplicationStateLine(text: preferredResumeSource.map { "No scan yet. It will use \($0.label)." } ?? "No ATS scan has been generated yet.")
         }
     }
 
-    private func scoreCard(title: String, score: Int?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundColor(.secondary)
-            Text(score.map { "\($0)%" } ?? "N/A")
-                .font(.title3.weight(.bold))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.cardSmall, style: .continuous)
-                .fill(Color.secondary.opacity(0.08))
-        )
-    }
-
-    private func provenanceBlock(_ assessment: ATSCompatibilityAssessment) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let sourceKind = assessment.resumeSourceKind {
-                Label("Using \(sourceKind.title)", systemImage: "doc.text")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+    private func scoreSummary(_ assessment: ATSCompatibilityAssessment) -> some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            if let score = assessment.overallScore {
+                HStack(spacing: DS.Spacing.ms) {
+                    Text("\(score) of 100")
+                        .typography(.body)
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                        .foregroundStyle(DS.Colors.ink)
+                    ProgressBar(value: Double(score) / 100)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Screening score \(score) of 100")
             }
+            Text(provenanceText(for: assessment))
+                .typography(.caption)
+                .foregroundStyle(DS.Colors.ink3)
+        }
+    }
 
-            ATSFlowLayout(values: provenanceTags(for: assessment)) { value in
-                Text(value)
-                    .font(.caption.weight(.medium))
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(
-                        Capsule()
-                            .fill(Color.secondary.opacity(0.10))
-                    )
+    private func componentGrid(_ assessment: ATSCompatibilityAssessment) -> some View {
+        Grid(horizontalSpacing: DS.Spacing.ml, verticalSpacing: 0) {
+            GridRow {
+                gridCell("Keywords", assessment.keywordScore)
+                gridCell("Sections", assessment.sectionScore)
+            }
+            GridRow {
+                gridCell("Contact", assessment.contactScore)
+                gridCell("Format", assessment.formatScore)
             }
         }
+        .overlay(alignment: .top) { Hairline() }
     }
 
-    private func complianceRows(_ assessment: ATSCompatibilityAssessment) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            complianceRow(
-                title: "Contact",
-                state: contactState(for: assessment),
-                detail: contactDetail(for: assessment)
-            )
-            complianceRow(
-                title: "Sections",
-                state: sectionState(for: assessment),
-                detail: sectionDetail(for: assessment)
-            )
-            complianceRow(
-                title: "Format",
-                state: formatState(for: assessment),
-                detail: formatDetail(for: assessment)
-            )
+    private func gridCell(_ title: String, _ score: Int?) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+            Spacer(minLength: DS.Spacing.sm)
+            Text(score.map(String.init) ?? "—")
+                .typography(.body)
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .foregroundStyle(DS.Colors.ink)
         }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .bottom) { Hairline() }
+        .accessibilityElement(children: .combine)
     }
 
-    private func complianceRow(title: String, state: ATSFindingSeverity, detail: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon(for: state))
-                .foregroundColor(color(for: state))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                Text(detail)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+    private struct Finding: Hashable {
+        let level: ApplicationFindingRow.Level
+        let title: String
+        let detail: String
+    }
+
+    /// Critical, then warnings, then passes; a line already listed is not repeated.
+    private func findings(for assessment: ATSCompatibilityAssessment) -> [Finding] {
+        var list: [Finding] = []
+        var seen = Set<String>()
+        func add(_ level: ApplicationFindingRow.Level, _ title: String, _ detail: String) {
+            let key = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.isEmpty, seen.insert(key.lowercased()).inserted else { return }
+            list.append(Finding(level: level, title: key, detail: detail))
+        }
+        let compliance: [(String, ATSFindingSeverity, String)] = [
+            ("contact", contactState(for: assessment), contactDetail(for: assessment)),
+            ("sections", sectionState(for: assessment), sectionDetail(for: assessment)),
+            ("format", formatState(for: assessment), formatDetail(for: assessment))
+        ]
+        assessment.criticalFindings.forEach { add(.critical, $0, "Critical") }
+        compliance.filter { $0.1 == .critical }.forEach { add(.critical, $0.2, "Critical · \($0.0)") }
+        assessment.warningFindings.forEach { add(.warning, $0, "Warning") }
+        compliance.filter { $0.1 == .warning }.forEach { add(.warning, $0.2, "Warning · \($0.0)") }
+        assessment.keywordEvidenceSummary.forEach { add(.warning, $0, "Warning · keyword evidence") }
+        compliance.filter { $0.1 == .success }.forEach { add(.pass, $0.2, "Pass · \($0.0)") }
+        successFindings(for: assessment).forEach { add(.pass, $0, "Pass") }
+        return list
+    }
+
+    @ViewBuilder
+    private func findingsList(_ assessment: ATSCompatibilityAssessment) -> some View {
+        let list = findings(for: assessment)
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                ApplicationSubheading("Findings")
+                ForEach(Array(list.enumerated()), id: \.element) { index, finding in
+                    ApplicationFindingRow(level: finding.level, title: finding.title, detail: finding.detail)
+                        .overlay(alignment: .bottom) { if index < list.count - 1 { Hairline() } }
+                }
             }
-            Spacer()
         }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.cardSmall, style: .continuous)
-                .fill(color(for: state).opacity(0.08))
-        )
     }
 
     private func actionRow(_ assessment: ATSCompatibilityAssessment) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                if !assessment.skillsPromotionKeywords.isEmpty {
-                    Button("Add Evidence-Backed Keywords to Skills") {
-                        onGenerateQuickFixes(assessment)
-                    }
-                    .buttonStyle(.bordered)
-                    .interactiveHandCursor()
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            Button {
+                onGenerateFixes(assessment)
+            } label: {
+                HStack(spacing: 8) {
+                    Icon(.ai, size: 16)
+                    Text("Generate fixes")
                 }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.ink)
+            .interactiveHandCursor()
 
-                Button("Generate ATS Fixes") {
-                    onGenerateFixes(assessment)
+            if !assessment.skillsPromotionKeywords.isEmpty {
+                Button {
+                    onGenerateQuickFixes(assessment)
+                } label: {
+                    Text("Add keywords to skills").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
+                .buttonStyle(.quiet)
                 .interactiveHandCursor()
             }
 
             if isStale {
-                Label(
-                    "This ATS scan is stale because the job description, preferred resume source, or scoring version changed.",
-                    systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90"
-                )
-                .font(.caption)
-                .foregroundColor(.secondary)
+                ApplicationStateLine(text: "This scan is out of date because the job description, resume source or scorer changed.")
             }
         }
+        .padding(.top, 2)
     }
 
     @ViewBuilder
     private var historySection: some View {
         if !latestScanRuns.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Recent Scans")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.secondary)
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    showsHistory.toggle()
+                } label: {
+                    HStack(spacing: DS.Spacing.ms) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Recent scans").typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                            Text(historySubtitle).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Icon(.forward, size: 16)
+                            .foregroundStyle(DS.Colors.ink3)
+                            .rotationEffect(.degrees(showsHistory ? 90 : 0))
+                    }
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showsHistory ? "Expanded" : "Collapsed")
+                .interactiveHandCursor()
 
-                ForEach(Array(latestScanRuns.enumerated()), id: \.element.id) { index, run in
-                    historyRow(run, previous: latestScanRuns[safe: index + 1])
+                if showsHistory {
+                    ForEach(Array(latestScanRuns.enumerated()), id: \.element.id) { index, run in
+                        historyRow(run, previous: latestScanRuns[safe: index + 1])
+                            .overlay(alignment: .top) { Hairline() }
+                    }
                 }
             }
+            .overlay(alignment: .top) { Hairline() }
+            .overlay(alignment: .bottom) { Hairline() }
         }
+    }
+
+    private var historySubtitle: String {
+        let count = application.sortedATSScanRuns.count
+        var text = "\(count) scan\(count == 1 ? "" : "s")"
+        if let latest = latestScanRuns.first {
+            text += " · latest " + (latest.scoredAt ?? latest.createdAt).formatted(.dateTime.day().month(.abbreviated))
+        }
+        return text
     }
 
     private func historyRow(_ run: ATSCompatibilityScanRun, previous: ATSCompatibilityScanRun?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(run.scanTrigger.title)
-                    .font(.caption.weight(.semibold))
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(run.scanTrigger.title).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
                 Spacer()
                 Text(scoreDeltaText(for: run, previous: previous))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .typography(.footnote)
+                    .monospacedDigit()
+                    .foregroundStyle(DS.Colors.ink)
             }
-
-            Text(historyTimestamp(for: run))
-                .font(.caption)
-                .foregroundColor(.secondary)
-
-            if let changeSummary = changeSummary(for: run, previous: previous) {
-                Text(changeSummary)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
+            Text([historyTimestamp(for: run), changeSummary(for: run, previous: previous)].compactMap { $0 }.joined(separator: " · "))
+                .typography(.footnote)
+                .foregroundStyle(DS.Colors.ink2)
         }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.cardSmall, style: .continuous)
-                .fill(Color.secondary.opacity(0.06))
-        )
-    }
-
-    @ViewBuilder
-    private func findingGroup(
-        title: String,
-        severity: ATSFindingSeverity,
-        values: [String]
-    ) -> some View {
-        if !values.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.secondary)
-
-                ForEach(values, id: \.self) { value in
-                    Label(value, systemImage: icon(for: severity))
-                        .font(.caption)
-                        .foregroundColor(color(for: severity))
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func keywordList(title: String, values: [String], tint: Color) -> some View {
-        if !values.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.secondary)
-
-                ATSFlowLayout(values: values) { value in
-                    Text(value)
-                        .font(.caption.weight(.medium))
-                        .foregroundColor(tint)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(
-                            Capsule()
-                                .fill(tint.opacity(0.12))
-                        )
-                }
-            }
-        }
+        .padding(.vertical, 10)
     }
 
     private func successFindings(for assessment: ATSCompatibilityAssessment) -> [String] {
@@ -424,19 +322,6 @@ struct ATSCompatibilitySection: View {
         return findings
     }
 
-    private func provenanceTags(for assessment: ATSCompatibilityAssessment) -> [String] {
-        var tags: [String] = []
-        tags.append("Scorer \(assessment.scoringVersion)")
-        if let latestRun = latestScanRuns.first {
-            tags.append(latestRun.scanTrigger.title)
-        }
-        if assessment.resumeSourceSnapshotID != nil {
-            tags.append("Tailored Snapshot")
-        } else if assessment.resumeSourceRevisionID != nil {
-            tags.append("Master Resume")
-        }
-        return tags
-    }
 
     private func contactState(for assessment: ATSCompatibilityAssessment) -> ATSFindingSeverity {
         if !assessment.contactCriticalFindings.isEmpty {
@@ -535,38 +420,24 @@ struct ATSCompatibilitySection: View {
         return reasons.joined(separator: " • ")
     }
 
-    private func icon(for severity: ATSFindingSeverity) -> String {
-        switch severity {
-        case .success:
-            return "checkmark.circle.fill"
-        case .warning:
-            return "exclamationmark.circle.fill"
-        case .critical:
-            return "xmark.octagon.fill"
-        }
-    }
-
-    private func color(for severity: ATSFindingSeverity) -> Color {
-        switch severity {
-        case .success:
-            return .green
-        case .warning:
-            return .orange
-        case .critical:
-            return .red
-        }
-    }
-
     private func normalized(_ value: String?) -> String? {
         let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private func timestampText(for date: Date) -> String {
-        if isStale {
-            return "Stale • scanned \(date.formatted(date: .abbreviated, time: .shortened))"
+    /// "Scanned 24 Nov. Using your master resume. Scorer 3."
+    private func provenanceText(for assessment: ATSCompatibilityAssessment) -> String {
+        var parts: [String] = []
+        if let scoredAt = assessment.scoredAt {
+            parts.append((isStale ? "Out of date, scanned " : "Scanned ") + scoredAt.formatted(.dateTime.day().month(.abbreviated)))
         }
-        return "Scanned \(date.formatted(date: .abbreviated, time: .shortened))"
+        if let sourceKind = assessment.resumeSourceKind {
+            parts.append("Using your \(sourceKind.title.lowercased())")
+        } else if let source = preferredResumeSource {
+            parts.append("Using your \(source.label.lowercased())")
+        }
+        parts.append("Scorer \(assessment.scoringVersion)")
+        return parts.joined(separator: ". ") + "."
     }
 
     @MainActor
@@ -583,29 +454,7 @@ struct ATSCompatibilitySection: View {
     }
 }
 
-private struct ATSFlowLayout<Content: View>: View {
-    let values: [String]
-    let content: (String) -> Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(values.chunked(into: 3), id: \.self) { row in
-                HStack {
-                    ForEach(row, id: \.self, content: content)
-                    Spacer(minLength: 0)
-                }
-            }
-        }
-    }
-}
-
 private extension Array {
-    func chunked(into size: Int) -> [[Element]] {
-        stride(from: 0, to: count, by: Swift.max(1, size)).map {
-            Array(self[$0..<Swift.min($0 + size, count)])
-        }
-    }
-
     subscript(safe index: Int) -> Element? {
         indices.contains(index) ? self[index] : nil
     }

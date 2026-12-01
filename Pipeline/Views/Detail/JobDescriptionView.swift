@@ -12,6 +12,7 @@ struct JobDescriptionView: View {
     var isDenoising: Bool = false
     var onDenoise: (() -> Void)? = nil
     @State private var isExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let previewBlockLimit = 4
     private let previewBulletLimit = 4
@@ -56,68 +57,55 @@ struct JobDescriptionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Job Description", systemImage: "doc.text")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.secondary)
+            ApplicationSectionHeader(title: "Job description")
 
-                Spacer()
-
-                HStack(spacing: 8) {
-                    if let onDenoise {
-                        Button(action: onDenoise) {
-                            HStack(spacing: 6) {
-                                if isDenoising {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                        .tint(DesignSystem.Colors.accent)
-                                } else {
-                                    Image(systemName: "sparkles")
-                                }
-
-                                Text(isDenoising ? "Denoising..." : "Denoise")
-                            }
-                            .font(.footnote.weight(.semibold))
-                            .foregroundColor(DesignSystem.Colors.accent)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(DesignSystem.Colors.accent.opacity(0.12))
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(isDenoising)
-                        .interactiveHandCursor()
-                    }
-
-                    if hasCollapsibleContent {
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                isExpanded.toggle()
-                            }
-                        } label: {
-                            Text(isExpanded ? "Show Less" : "Show More")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundColor(DesignSystem.Colors.accent)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(DesignSystem.Colors.accent.opacity(0.12))
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .interactiveHandCursor()
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(displayedBlocks.enumerated()), id: \.offset) { _, block in
                     descriptionBlockView(block)
                 }
+                if hasCollapsibleContent {
+                    Button {
+                        withAnimation(DesignSystem.Motion.standard(0.3, reduceMotion: reduceMotion)) {
+                            isExpanded.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(isExpanded ? "Show less" : "Show more")
+                            Icon(.expand, size: 14).rotationEffect(.degrees(isExpanded ? 180 : 0))
+                        }
+                        .typography(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .interactiveHandCursor()
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let onDenoise {
+                HStack(spacing: 14) {
+                    Text("Strips boilerplate and keeps the requirements. You review the result before it replaces anything.")
+                        .typography(.caption)
+                        .foregroundStyle(DesignSystem.Colors.ink3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(action: onDenoise) {
+                        HStack(spacing: 6) {
+                            if isDenoising { ProgressView().controlSize(.mini) } else { Icon(.ai, size: 14) }
+                            Text(isDenoising ? "Denoising…" : "Denoise")
+                        }
+                    }
+                    .buttonStyle(.quiet)
+                    .controlSize(.small)
+                    .disabled(isDenoising)
+                    .interactiveHandCursor()
+                }
+                .padding(.vertical, 12)
+                .overlay(alignment: .top) { Hairline() }
+            }
         }
-        .padding(16)
-        .appCard(elevated: true)
     }
 
     @ViewBuilder
@@ -125,31 +113,29 @@ struct JobDescriptionView: View {
         switch block {
         case .heading(let text):
             Text(text)
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.primary)
+                .typography(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(DesignSystem.Colors.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
         case .paragraph(let text):
             Text(text)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .lineSpacing(3)
+                .typography(.body)
+                .foregroundStyle(DesignSystem.Colors.ink2)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
         case .bulletList(let items):
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .top, spacing: 8) {
+                    HStack(alignment: .top, spacing: 10) {
                         Circle()
-                            .fill(DesignSystem.Colors.accent.opacity(0.9))
-                            .frame(width: 5, height: 5)
+                            .fill(DesignSystem.Colors.ink3)
+                            .frame(width: 4, height: 4)
                             .padding(.top, 8)
-
                         Text(item)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                            .lineSpacing(3)
+                            .typography(.body)
+                            .foregroundStyle(DesignSystem.Colors.ink2)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }

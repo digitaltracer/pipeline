@@ -40,19 +40,19 @@ struct AddInterviewLogView: View {
             VStack(spacing: 0) {
                 macHeader
 
-                Divider().overlay(DesignSystem.Colors.divider(colorScheme))
+                Divider().overlay(DesignSystem.Colors.line)
 
                 ScrollView {
                     macFormContent
                         .padding(24)
                 }
 
-                Divider().overlay(DesignSystem.Colors.divider(colorScheme))
+                Divider().overlay(DesignSystem.Colors.line)
 
                 macFooter
             }
             .frame(width: 760, height: 650)
-            .background(DesignSystem.Colors.contentBackground(colorScheme))
+            .background(DesignSystem.Colors.ground)
             #else
             NavigationStack {
                 Form {
@@ -77,7 +77,7 @@ struct AddInterviewLogView: View {
 
                             HStack {
                                 Spacer()
-                                StarRating(rating: $rating, size: 32)
+                                ScoreSegments(rating: $rating, size: 32)
                                 Spacer()
                             }
 
@@ -109,7 +109,6 @@ struct AddInterviewLogView: View {
                         }
                     }
                 }
-                .frame(minWidth: 400, minHeight: 450)
             }
             #endif
         }
@@ -250,7 +249,7 @@ struct AddInterviewLogView: View {
                     .font(.title3)
                     .fontWeight(.medium)
 
-                StarRating(rating: $rating, size: 30, spacing: 12)
+                ScoreSegments(rating: $rating, size: 30, spacing: 12)
             }
 
             VStack(alignment: .leading, spacing: 10) {
@@ -262,7 +261,7 @@ struct AddInterviewLogView: View {
                     if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isNotesEditorActive {
                         Text("How did the interview go? What questions were asked? Any feedback received?")
                             .font(.body)
-                            .foregroundColor(DesignSystem.Colors.placeholder(colorScheme))
+                            .foregroundColor(DesignSystem.Colors.ink3)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 12)
                             .allowsHitTesting(false)
@@ -285,12 +284,12 @@ struct AddInterviewLogView: View {
                 }
                 .frame(minHeight: 180)
                 .background(
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                        .fill(DesignSystem.Colors.inputBackground(colorScheme))
+                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                        .fill(DesignSystem.Colors.inset)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                        .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                        .stroke(DesignSystem.Colors.line, lineWidth: 1)
                 )
             }
         }
@@ -307,13 +306,12 @@ struct AddInterviewLogView: View {
             Button(isEditing ? "Update Log" : "Add Log") {
                 saveLog()
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DesignSystem.Colors.accent)
+            .buttonStyle(.ink)
             .controlSize(.large)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
-        .background(DesignSystem.Colors.surfaceElevated(colorScheme))
+        .background(DesignSystem.Colors.inset)
     }
     #endif
 

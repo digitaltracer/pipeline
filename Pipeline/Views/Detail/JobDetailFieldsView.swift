@@ -18,12 +18,24 @@ private struct JobDetailSection: Identifiable {
 
 struct JobDetailFieldsView: View {
     let application: JobApplication
+    /// False on the application screen, whose facts grid already shows the snapshot.
+    var showsSnapshot = true
     @State private var showsMoreDetails = false
 
     var body: some View {
+        if showsSnapshot {
+            fullTable
+        } else {
+            JobDetailTableContent(sections: primarySections.filter { $0.title != "Overview" } + secondarySections)
+                .padding(18)
+                .appCard(elevated: true)
+        }
+    }
+
+    private var fullTable: some View {
         VStack(alignment: .leading, spacing: 14) {
             JobDetailTableCard(
-                title: "Application Snapshot",
+                title: "Application snapshot",
                 sections: primarySections
             )
 
@@ -33,14 +45,14 @@ struct JobDetailFieldsView: View {
                         .padding(.top, 14)
                 } label: {
                     HStack {
-                        Text("More Details")
+                        Text("More details")
                             .font(.system(size: 13, weight: .semibold))
 
                         Spacer()
 
                         Text("\(secondaryRowCount) field\(secondaryRowCount == 1 ? "" : "s")")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                            .typography(.caption)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                     }
                 }
                 .disclosureGroupStyle(FullWidthDisclosureStyle())
@@ -65,14 +77,14 @@ struct JobDetailFieldsView: View {
                 title: "Timeline",
                 rows: [
                     JobDetailField(
-                        label: "Next Follow Up",
+                        label: "Next follow-up",
                         value: formattedDate(application.nextFollowUpDate),
-                        valueColor: application.nextFollowUpDate.map { $0 < Date() ? .red : .orange }
+                        valueColor: application.nextFollowUpDate.map { $0 < Date() ? DesignSystem.Colors.destructive : DesignSystem.Colors.warning }
                     ),
                     JobDetailField(
-                        label: "Apply By",
+                        label: "Apply by",
                         value: formattedDate(application.applicationDeadline),
-                        valueColor: application.applicationDeadline.map { $0 < Date() ? .red : .orange }
+                        valueColor: application.applicationDeadline.map { $0 < Date() ? DesignSystem.Colors.destructive : DesignSystem.Colors.warning }
                     )
                 ]
             )
@@ -81,21 +93,21 @@ struct JobDetailFieldsView: View {
 
     private var secondarySections: [JobDetailSection] {
         let compensationRows: [JobDetailField] = [
-            JobDetailField(label: "Posted Base", value: application.salaryRange ?? "—", valueColor: nil),
-            JobDetailField(label: "Posted Total Comp", value: application.postedTotalCompRange ?? "—", valueColor: nil),
-            JobDetailField(label: "Expected Total Comp", value: application.expectedTotalCompRange ?? "—", valueColor: nil),
-            JobDetailField(label: "Offer Total Comp", value: application.offerYearOneTotalCompText ?? "—", valueColor: nil)
+            JobDetailField(label: "Posted base", value: application.salaryRange ?? "—", valueColor: nil),
+            JobDetailField(label: "Posted total comp", value: application.postedTotalCompRange ?? "—", valueColor: nil),
+            JobDetailField(label: "Expected total comp", value: application.expectedTotalCompRange ?? "—", valueColor: nil),
+            JobDetailField(label: "Offer total comp", value: application.offerYearOneTotalCompText ?? "—", valueColor: nil)
         ]
 
         let workflowRows: [JobDetailField] = [
-            JobDetailField(label: "Search Cycle", value: displayText(application.cycle?.name), valueColor: nil),
+            JobDetailField(label: "Search cycle", value: displayText(application.cycle?.name), valueColor: nil),
             JobDetailField(
-                label: "Apply Queue",
+                label: "Apply queue",
                 value: application.isQueuedForApplyLater ? "Queued" : "Not queued",
-                valueColor: application.isQueuedForApplyLater ? DesignSystem.Colors.accent : nil
+                valueColor: application.isQueuedForApplyLater ? DesignSystem.Colors.ink : nil
             ),
-            optionalDateRow(label: "Applied On", value: application.appliedDate),
-            optionalDateRow(label: "Posted On", value: application.postedAt)
+            optionalDateRow(label: "Applied on", value: application.appliedDate),
+            optionalDateRow(label: "Posted on", value: application.postedAt)
         ].compactMap { $0 }
 
         let offerRows: [JobDetailField] = [
@@ -104,15 +116,15 @@ struct JobDetailFieldsView: View {
                 value: application.offerEquityCompensation.map(application.currency.format)
             ),
             optionalTextRow(label: "PTO", value: application.offerPTOText),
-            optionalTextRow(label: "Remote Policy", value: application.offerRemotePolicyText),
-            optionalTextRow(label: "Growth Score", value: starText(for: application.offerGrowthScore)),
+            optionalTextRow(label: "Remote policy", value: application.offerRemotePolicyText),
+            optionalTextRow(label: "Growth score", value: starText(for: application.offerGrowthScore)),
             optionalTextRow(label: "Team/Culture Fit", value: starText(for: application.offerTeamCultureFitScore))
         ].compactMap { $0 }
 
         return [
             JobDetailSection(title: "Compensation", rows: compensationRows),
             JobDetailSection(title: "Workflow", rows: workflowRows),
-            JobDetailSection(title: "Offer Details", rows: offerRows)
+            JobDetailSection(title: "Offer details", rows: offerRows)
         ].filter { !$0.rows.isEmpty }
     }
 
@@ -160,7 +172,7 @@ private struct JobDetailTableCard: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
+                .foregroundColor(DesignSystem.Colors.ink2)
 
             JobDetailTableContent(sections: sections)
         }
@@ -176,10 +188,9 @@ private struct JobDetailTableContent: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(section.title.uppercased())
-                        .font(.system(size: 11, weight: .semibold))
-                        .kerning(0.8)
-                        .foregroundColor(.secondary)
+                    Text(section.title)
+                        .typography(.section)
+                        .foregroundStyle(DesignSystem.Colors.ink3)
 
                     VStack(spacing: 0) {
                         ForEach(Array(section.rows.enumerated()), id: \.element.id) { rowIndex, row in
@@ -209,14 +220,14 @@ private struct JobDetailTableRow: View {
         HStack(alignment: .top, spacing: 16) {
             Text(field.label)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.secondary)
+                .foregroundColor(DesignSystem.Colors.ink2)
                 .lineLimit(1)
                 .minimumScaleFactor(0.9)
                 .frame(width: labelColumnWidth, alignment: .leading)
 
             Text(field.value)
                 .font(.system(size: 14, weight: .medium))
-                .foregroundColor(field.value == "—" ? .secondary : (field.valueColor ?? .primary))
+                .foregroundColor(field.value == "—" ? DesignSystem.Colors.ink2 : (field.valueColor ?? .primary))
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -239,15 +250,15 @@ struct DetailInfoCard: View {
                     .frame(width: 18)
 
                 Text(label)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .typography(.caption)
+                    .foregroundColor(DesignSystem.Colors.ink2)
 
                 Spacer()
             }
 
             Text(value)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(value == "—" ? .secondary : .primary)
+                .foregroundColor(value == "—" ? DesignSystem.Colors.ink2 : .primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(14)

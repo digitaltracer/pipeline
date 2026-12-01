@@ -2,9 +2,10 @@ import SwiftUI
 import SwiftData
 import PipelineKit
 
+private typealias DS = DesignSystem
+
 struct DiscoverView: View {
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
     @Query(filter: #Predicate<CompanyProfile> { $0.isWatched == true }) private var watchedCompanies: [CompanyProfile]
     @Query(filter: #Predicate<JobApplication> { $0.discoverySourceKey != nil }) private var discoveredApplications: [JobApplication]
@@ -14,6 +15,7 @@ struct DiscoverView: View {
     let onOpenSettings: () -> Void
 
     @State private var jobs: [DiscoveredJob] = []
+    @State private var selectedKey: String?
     @State private var showingWatchlist = false
     @State private var savedApplication: JobApplication?
     @State private var pendingDuplicate: PendingDuplicate?
@@ -48,125 +50,338 @@ struct DiscoverView: View {
         Dictionary(watchedCompanies.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            header
-
-            Divider()
-                .overlay(DesignSystem.Colors.divider(colorScheme))
-
-            content
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(DesignSystem.Colors.contentBackground(colorScheme))
-        .task(id: reloadToken) {
-            jobs = coordinator.reloadInbox(sharedContext: modelContext)
-        }
-        .sheet(isPresented: $showingWatchlist) {
-            DiscoveryWatchlistView(settingsViewModel: settingsViewModel)
-        }
-        .alert(
-            "Saved to Applications",
-            isPresented: Binding(get: { savedApplication != nil }, set: { if !$0 { savedApplication = nil } }),
-            presenting: savedApplication
-        ) { application in
-            Button("Open Application") {
-                onOpenApplication(application)
-            }
-            Button("OK", role: .cancel) {}
-        } message: { application in
-            Text("\(application.role) at \(application.companyName) is now a Saved application.")
-        }
-        .alert(
-            "Possible Duplicate",
-            isPresented: Binding(get: { pendingDuplicate != nil }, set: { if !$0 { pendingDuplicate = nil } }),
-            presenting: pendingDuplicate
-        ) { pending in
-            Button("Open Existing") {
-                onOpenApplication(pending.match)
-            }
-            Button("Save Anyway") {
-                save(pending.job, allowPossibleDuplicate: true)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { pending in
-            Text("\(pending.reason): \(pending.match.role) at \(pending.match.companyName) is already in your tracker.")
-        }
-        .alert(
-            "Couldn't Save Posting",
-            isPresented: Binding(get: { saveErrorMessage != nil }, set: { if !$0 { saveErrorMessage = nil } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(saveErrorMessage ?? "")
-        }
+    private func companyName(_ job: DiscoveredJob) -> String {
+        job.watchedCompanyID.flatMap { companyNamesByID[$0] } ?? job.companyName ?? "Unknown Company"
     }
 
-    // MARK: - Header
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                Text("Discover")
-                    .font(.title2)
-                    .fontWeight(.semibold)
-
-                Text("\(liveJobs.count) new posting\(liveJobs.count == 1 ? "" : "s")")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-
-                Spacer()
-
-                if coordinator.isRunning {
-                    ProgressView()
-                        .controlSize(.small)
+    var body: some View {
+        layout
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .task(id: reloadToken) {
+                jobs = coordinator.reloadInbox(sharedContext: modelContext)
+            }
+            .sheet(isPresented: $showingWatchlist) {
+                DiscoveryWatchlistView(settingsViewModel: settingsViewModel)
+            }
+            .alert(
+                "Saved to Applications",
+                isPresented: Binding(get: { savedApplication != nil }, set: { if !$0 { savedApplication = nil } }),
+                presenting: savedApplication
+            ) { application in
+                Button("Open Application") {
+                    onOpenApplication(application)
                 }
-
-                Button {
-                    showingWatchlist = true
-                } label: {
-                    Label("Watchlist", systemImage: "list.bullet.rectangle")
+                Button("OK", role: .cancel) {}
+            } message: { application in
+                Text("\(application.role) at \(application.companyName) is now a Saved application.")
+            }
+            .alert(
+                "Possible Duplicate",
+                isPresented: Binding(get: { pendingDuplicate != nil }, set: { if !$0 { pendingDuplicate = nil } }),
+                presenting: pendingDuplicate
+            ) { pending in
+                Button("Open Existing") {
+                    onOpenApplication(pending.match)
                 }
-                .buttonStyle(.bordered)
+                Button("Save Anyway") {
+                    save(pending.job, allowPossibleDuplicate: true)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { pending in
+                Text("\(pending.reason): \(pending.match.role) at \(pending.match.companyName) is already in your tracker.")
+            }
+            .alert(
+                "Couldn't Save Posting",
+                isPresented: Binding(get: { saveErrorMessage != nil }, set: { if !$0 { saveErrorMessage = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(saveErrorMessage ?? "")
+            }
+    }
 
-                Button {
-                    Task {
-                        await coordinator.runIfDue(
-                            sharedContext: modelContext,
-                            settingsViewModel: settingsViewModel,
-                            force: true
+    @ViewBuilder
+    private var layout: some View {
+        #if os(macOS)
+        macLayout
+        #else
+        phoneLayout
+        #endif
+    }
+
+    // MARK: - iPhone
+
+    #if os(iOS)
+    private var phoneLayout: some View {
+        let shown = liveJobs
+        return ScrollView {
+            VStack(alignment: .leading, spacing: DS.Spacing.md) {
+                phoneHeader
+                HStack(spacing: DS.Spacing.ms) {
+                    Text(countLine(shown.count))
+                        .typography(.footnote)
+                        .foregroundStyle(DS.Colors.ink2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if shown.contains(where: { $0.boardKey == AdzunaSearchSource.pseudoBoardKey }) {
+                        AdzunaBadge()
+                    }
+                }
+                warnings
+                if settingsViewModel.discoverySearchProfile.isEmpty, hasSources || !shown.isEmpty {
+                    profileHint
+                }
+                if !hasSources && shown.isEmpty {
+                    noSourcesState
+                } else if shown.isEmpty {
+                    noPostingsState
+                } else {
+                    ForEach(shown, id: \.sourceKey) { job in
+                        DiscoverPostingCard(
+                            job: job,
+                            companyName: companyName(job),
+                            onSave: { save(job) },
+                            onDismiss: { coordinator.dismiss(job) }
                         )
                     }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
                 }
-                .buttonStyle(.bordered)
-                .disabled(coordinator.isRunning || !hasSources)
             }
-
-            ForEach(statusLines, id: \.text) { line in
-                Text(line.text)
-                    .font(.caption)
-                    .foregroundColor(line.isWarning ? .orange : .secondary)
-            }
-
-            if liveJobs.contains(where: { $0.boardKey == AdzunaSearchSource.pseudoBoardKey }) {
-                AdzunaAttributionLabel()
-            }
+            .padding(.horizontal, DS.Spacing.margin)
+            .padding(.top, DS.Spacing.sm)
+            .padding(.bottom, DS.Spacing.lg)
         }
-        .padding(.horizontal)
-        .padding(.top, 20)
-        .padding(.bottom, 12)
+        .background(DS.Colors.ground.ignoresSafeArea())
     }
 
+    private var phoneHeader: some View {
+        HStack(alignment: .bottom, spacing: DS.Spacing.sm) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(checkedCaption)
+                    .typography(.caption)
+                    .foregroundStyle(DS.Colors.ink3)
+                    .lineLimit(1)
+                Text("Discover")
+                    .typography(.largeTitle)
+                    .foregroundStyle(DS.Colors.ink)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityAddTraits(.isHeader)
+            }
+            .layoutPriority(1)
+            Spacer(minLength: DS.Spacing.sm)
+            IconButton(icon: .list, label: "Watchlist") { showingWatchlist = true }
+                .accessibilityIdentifier("Watchlist")
+            refreshButton
+        }
+    }
+
+    @ViewBuilder
+    private var refreshButton: some View {
+        if coordinator.isRunning {
+            ProgressView()
+                .frame(width: 44, height: 44)
+                .accessibilityLabel("Checking for new postings")
+        } else {
+            IconButton(icon: .refresh, label: "Check for new postings") { refresh() }
+                .disabled(!hasSources)
+                .opacity(hasSources ? 1 : 0.4)
+        }
+    }
+
+    private var profileHint: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+            Text("Scores come from your search profile. Without target titles or skills, every posting shows and ranking is by recency only.")
+                .typography(.footnote)
+                .foregroundStyle(DS.Colors.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            profileLink
+        }
+    }
+    #endif
+
+    // MARK: - Mac
+
+    #if os(macOS)
+    private var macLayout: some View {
+        let shown = liveJobs
+        let selected = shown.first { $0.sourceKey == selectedKey } ?? shown.first
+        return HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: DS.Spacing.md) {
+                macHeader(count: shown.count)
+                HStack(spacing: DS.Spacing.ms) {
+                    Text(macCheckedLine(hasPostings: !shown.isEmpty))
+                        .typography(.footnote)
+                        .foregroundStyle(DS.Colors.ink2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if shown.contains(where: { $0.boardKey == AdzunaSearchSource.pseudoBoardKey }) {
+                        AdzunaBadge()
+                    }
+                }
+                warnings
+                if !hasSources && shown.isEmpty {
+                    noSourcesState
+                    Spacer(minLength: 0)
+                } else if shown.isEmpty {
+                    noPostingsState
+                    Spacer(minLength: 0)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(shown, id: \.sourceKey) { job in
+                                DiscoverPostingRow(
+                                    job: job,
+                                    companyName: companyName(job),
+                                    isSelected: job.sourceKey == selected?.sourceKey,
+                                    onSelect: { selectedKey = job.sourceKey }
+                                )
+                                .contextMenu {
+                                    Button("Save") { save(job) }
+                                    Button("Dismiss") { coordinator.dismiss(job) }
+                                    Button("Open Posting") { open(job) }
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                    .padding(.horizontal, -16)
+                }
+                macFooter
+            }
+            .padding(EdgeInsets(top: 26, leading: 28, bottom: 20, trailing: 16))
+            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            if let selected {
+                Rectangle().fill(DS.Colors.line).frame(width: 1)
+                DiscoverPostingPanel(
+                    job: selected,
+                    companyName: companyName(selected),
+                    onSave: { save(selected) },
+                    onDismiss: { coordinator.dismiss(selected) },
+                    onOpen: { open(selected) }
+                )
+                .frame(minWidth: 360, idealWidth: 440, maxWidth: 500)
+            }
+        }
+        .background(DS.Colors.surface)
+    }
+
+    private func macHeader(count: Int) -> some View {
+        HStack(spacing: DS.Spacing.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("Discover")
+                    .typography(.title)
+                    .foregroundStyle(DS.Colors.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("\(count) new posting\(count == 1 ? "" : "s")")
+                    .typography(.footnote)
+                    .foregroundStyle(DS.Colors.ink2)
+            }
+            .fixedSize()
+            Spacer(minLength: DS.Spacing.sm)
+            if coordinator.isRunning {
+                ProgressView().controlSize(.small)
+            }
+            Button { showingWatchlist = true } label: {
+                HStack(spacing: 6) {
+                    Icon(.list, size: 14)
+                    Text("Watchlist")
+                }
+            }
+            .buttonStyle(.quiet)
+            .accessibilityIdentifier("Watchlist")
+            Button { refresh() } label: {
+                HStack(spacing: 6) {
+                    Icon(.refresh, size: 14)
+                    Text("Refresh")
+                }
+            }
+            .buttonStyle(.quiet)
+            .disabled(coordinator.isRunning || !hasSources)
+            .help("Check the boards for new postings")
+        }
+    }
+
+    private var macFooter: some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.sm) {
+            Text(settingsViewModel.discoverySearchProfile.isEmpty
+                 ? "Scores come from your search profile. Without target titles or skills, ranking is by recency only."
+                 : "Scores come from your search profile.")
+                .typography(.footnote)
+                .foregroundStyle(DS.Colors.ink2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            profileLink
+        }
+        .padding(.top, 14)
+        .overlay(alignment: .top) { Hairline() }
+    }
+
+    private func macCheckedLine(hasPostings: Bool) -> String {
+        let boards = watchedCompanies.count
+        let across = boards > 0 ? " across \(boards) board\(boards == 1 ? "" : "s")" : ""
+        let checked: String
+        if let lastRunAt = coordinator.lastRunAt {
+            checked = "Checked \(lastRunAt.formatted(.relative(presentation: .named)))\(across)."
+        } else {
+            checked = hasSources ? "Not checked yet." : "Nothing watched yet."
+        }
+        return hasPostings ? "\(checked) Best match first." : checked
+    }
+    #endif
+
+    // MARK: - Shared
+
+    private var profileLink: some View {
+        Button("Open search profile", action: onOpenSettings)
+            .buttonStyle(.plain)
+            .typography(.footnote)
+            .fontWeight(.semibold)
+            .underline()
+            .foregroundStyle(DS.Colors.ink)
+            .interactiveHandCursor()
+    }
+
+    private var warnings: some View {
+        ForEach(statusLines, id: \.text) { line in
+            ApplicationStateLine(text: line.text, tone: line.isWarning ? .warning : .neutral)
+        }
+    }
+
+    private var noSourcesState: some View {
+        // Alert postings can arrive with nothing watched and no feed turned on.
+        DiscoverEmptyState(
+            title: "No watched companies",
+            message: "Add companies that hire through Greenhouse, Lever, Ashby, Workable or SmartRecruiters, and Discover will check their job boards for you. You can also turn on job feeds such as Remotive or Hacker News in Settings.",
+            actionTitle: "Add companies",
+            action: { showingWatchlist = true }
+        )
+    }
+
+    private var noPostingsState: some View {
+        DiscoverEmptyState(
+            title: "No new postings",
+            message: "New postings from your watched companies and job feeds that match your search profile show up here."
+        )
+    }
+
+    private func countLine(_ count: Int) -> String {
+        switch count {
+        case 0: "No new postings."
+        case 1: "1 new posting."
+        default: "\(count) new postings, best match first."
+        }
+    }
+
+    private var checkedCaption: String {
+        let boards = watchedCompanies.count
+        let boardText = boards > 0 ? " · \(boards) board\(boards == 1 ? "" : "s")" : ""
+        if let lastRunAt = coordinator.lastRunAt {
+            return "Checked \(lastRunAt.formatted(.relative(presentation: .named)))\(boardText)"
+        }
+        return hasSources ? "Not checked yet\(boardText)" : "Nothing watched yet"
+    }
+
+    /// Warnings and notices from the last check; the time of the check is in the header.
     private var statusLines: [(text: String, isWarning: Bool)] {
         var lines: [(String, Bool)] = []
-
-        if let lastRunAt = coordinator.lastRunAt {
-            lines.append(("Last checked \(lastRunAt.formatted(.relative(presentation: .named))).", false))
-        } else if hasSources {
-            lines.append(("Not checked yet.", false))
-        }
 
         if let summary = coordinator.lastSummary {
             let failed = summary.boardErrors.count
@@ -195,83 +410,17 @@ struct DiscoverView: View {
         return lines
     }
 
-    // MARK: - Content
-
-    @ViewBuilder
-    private var content: some View {
-        // Alert postings can arrive with nothing watched and no feed turned on.
-        if !hasSources && liveJobs.isEmpty {
-            ContentUnavailableView {
-                Label("No Watched Companies", systemImage: "binoculars")
-            } description: {
-                Text("Add companies that hire through Greenhouse, Lever, Ashby, Workable or SmartRecruiters, and Discover will check their job boards for you. You can also turn on job feeds such as Remotive or Hacker News in Settings.")
-            } actions: {
-                Button("Add Companies") {
-                    showingWatchlist = true
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
-            }
-        } else {
-            VStack(spacing: 0) {
-                if settingsViewModel.discoverySearchProfile.isEmpty {
-                    profileBanner
-                }
-
-                if liveJobs.isEmpty {
-                    ContentUnavailableView {
-                        Label("No New Postings", systemImage: "tray")
-                    } description: {
-                        Text("New postings from your watched companies and job feeds that match your search profile show up here.")
-                    }
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 12) {
-                            ForEach(liveJobs, id: \.sourceKey) { job in
-                                DiscoverPostingRow(
-                                    job: job,
-                                    companyName: job.watchedCompanyID.flatMap { companyNamesByID[$0] }
-                                        ?? job.companyName
-                                        ?? "Unknown Company",
-                                    onSave: { save(job) },
-                                    onDismiss: { coordinator.dismiss(job) },
-                                    onOpen: { open(job) }
-                                )
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 16)
-                    }
-                }
-            }
-        }
-    }
-
-    private var profileBanner: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "slider.horizontal.3")
-                .foregroundColor(DesignSystem.Colors.accent)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Set up your search profile")
-                    .font(.subheadline.weight(.semibold))
-                Text("Without target titles or skills, every posting is shown and ranked only by recency.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            Spacer()
-            Button("Open Settings", action: onOpenSettings)
-                .buttonStyle(.bordered)
-        }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
-        )
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
-    }
-
     // MARK: - Actions
+
+    private func refresh() {
+        Task {
+            await coordinator.runIfDue(
+                sharedContext: modelContext,
+                settingsViewModel: settingsViewModel,
+                force: true
+            )
+        }
+    }
 
     private func save(_ job: DiscoveredJob, allowPossibleDuplicate: Bool = false) {
         do {
@@ -296,128 +445,5 @@ struct DiscoverView: View {
     private func open(_ job: DiscoveredJob) {
         guard let url = URL(string: job.url) else { return }
         openURL(url)
-    }
-}
-
-/// Adzuna's terms: "Jobs by Adzuna" at least 116×23 pt, with "Jobs" linking to adzuna.co.uk. Their logo isn't bundled, so "Adzuna" is linked text.
-private struct AdzunaAttributionLabel: View {
-    var body: some View {
-        HStack(spacing: 4) {
-            Link("Jobs", destination: AdzunaSearchSource.homeURL)
-            Text("by")
-                .foregroundColor(.secondary)
-            Link("Adzuna", destination: AdzunaSearchSource.homeURL)
-                .fontWeight(.bold)
-        }
-        .font(.subheadline.weight(.semibold))
-        .foregroundColor(DesignSystem.Colors.accent)
-        .frame(minWidth: 116, minHeight: 23, alignment: .leading)
-    }
-}
-
-private struct DiscoverPostingRow: View {
-    let job: DiscoveredJob
-    let companyName: String
-    let onSave: () -> Void
-    let onDismiss: () -> Void
-    let onOpen: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var metadata: String {
-        [companyName, job.locationText, (job.postedAt ?? job.firstSeenAt).formatted(.relative(presentation: .named))]
-            .compactMap { $0 }
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
-    }
-
-    private var excerpt: String {
-        String(job.descriptionText.prefix(400))
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(job.title.isEmpty ? "Untitled posting" : job.title)
-                    .font(.headline)
-                    .lineLimit(2)
-
-                Spacer(minLength: 8)
-
-                Text("Score \(job.localScore)")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(DesignSystem.Colors.accent.opacity(0.15)))
-                    .foregroundColor(DesignSystem.Colors.accent)
-            }
-
-            Text(metadata)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-
-            HStack(spacing: 12) {
-                eligibilityBadge
-                sourceBadge
-            }
-
-            if !excerpt.isEmpty {
-                Text(excerpt)
-                    .font(.callout)
-                    .foregroundColor(.secondary)
-                    .lineLimit(2)
-            }
-
-            HStack(spacing: 8) {
-                Button("Save", action: onSave)
-                    .buttonStyle(.borderedProminent)
-                    .tint(DesignSystem.Colors.accent)
-                Button("Dismiss", action: onDismiss)
-                    .buttonStyle(.bordered)
-                Button(action: onOpen) {
-                    Label("Open Posting", systemImage: "arrow.up.right.square")
-                }
-                .buttonStyle(.bordered)
-                Spacer()
-            }
-            .controlSize(.small)
-        }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
-        )
-    }
-
-    private var eligibilityBadge: some View {
-        let (icon, color): (String, Color) = switch job.eligibility {
-        case .pass: ("checkmark.seal", .green)
-        case .unknown: ("questionmark.circle", .orange)
-        case .fail: ("xmark.octagon", .red)
-        }
-        return Label(job.eligibility.displayName, systemImage: icon)
-            .font(.caption.weight(.medium))
-            .foregroundColor(color)
-    }
-
-    /// Feeds such as Remotive and Remote OK require naming them and linking back to their posting page.
-    @ViewBuilder
-    private var sourceBadge: some View {
-        if job.boardKey == AdzunaSearchSource.pseudoBoardKey {
-            AdzunaAttributionLabel()
-        } else if job.origin != .board, let sourceName = job.sourceName {
-            if let url = URL(string: job.attributionURL ?? job.url) {
-                Link(destination: url) {
-                    Label("via \(sourceName)", systemImage: "link")
-                }
-                .font(.caption.weight(.medium))
-                .foregroundColor(DesignSystem.Colors.accent)
-            } else {
-                Label(sourceName, systemImage: "globe")
-                    .font(.caption.weight(.medium))
-                    .foregroundColor(.secondary)
-            }
-        }
     }
 }

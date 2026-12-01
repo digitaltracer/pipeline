@@ -9,36 +9,40 @@ struct ContentView: View {
     @Query(sort: \Contact.updatedAt, order: .reverse) private var contacts: [Contact]
     @Query(sort: \ResumeMasterRevision.createdAt, order: .reverse) private var resumeRevisions: [ResumeMasterRevision]
     @Query(sort: \WeeklyDigestSnapshot.weekStart, order: .reverse) private var weeklyDigests: [WeeklyDigestSnapshot]
-    @State private var selectedDestination: MainDestination = .applications(.all)
+    @State private var selectedDestination: MainDestination = .today
+    @State private var pipelineFilter: PipelineFilter = .all
+    @State private var pipelineList = ApplicationListViewModel()
+    @State private var showingSortFilter = false
+    @State private var insightsTab: InsightsTab = .search
+    /// Bumped when a section is tapped again, which resets that section's navigation stack.
+    @State private var sectionResets: [AppSection: Int] = [:]
+    @State private var isToolkitHubVisible = true
     @State private var selectedApplication: JobApplication?
+    /// The iPhone tab whose stack shows `selectedApplication`; nil means the current tab.
+    @State private var applicationSection: AppSection?
     @State private var selectedContact: Contact?
     @State private var showingAddApplication = false
     @State private var addApplicationInitialTab: AddApplicationView.AddTab = .manual
     @State private var showingAddContact = false
     @State private var showingSettings = false
     @State private var settingsEntryPoint: SettingsEntryPoint = .root
+    @State private var settingsSheetPane: SettingsPane?
     @State private var searchText = ""
     @State private var pendingNotificationOpenRequest: NotificationOpenRequest?
     @Bindable var settingsViewModel: SettingsViewModel
     @Bindable var onboardingStore: OnboardingStore
+    @Environment(AppLockCoordinator.self) private var appLockCoordinator
 
     private let weeklyDigestService = WeeklyDigestService()
     private let interviewLearningBuilder = InterviewLearningContextBuilder()
 
     private var filteredApplications: [JobApplication] {
-        let visibleApplications: [JobApplication]
-        if let filter = selectedDestination.applicationFilter, filter != .all, let status = filter.status {
-            visibleApplications = applications.filter { $0.status == status }
-        } else {
-            visibleApplications = applications.filter(settingsViewModel.shouldIncludeInAllApplications)
-        }
-
-        guard !searchText.isEmpty else { return visibleApplications }
-        return visibleApplications.filter { app in
-            app.companyName.localizedCaseInsensitiveContains(searchText) ||
-            app.role.localizedCaseInsensitiveContains(searchText) ||
-            app.location.localizedCaseInsensitiveContains(searchText)
-        }
+        pipelineList.filterApplications(
+            applications,
+            currentResumeRevisionID: currentResumeRevision?.id,
+            matchPreferences: settingsViewModel.jobMatchPreferences,
+            includeInAllApplications: settingsViewModel.shouldIncludeInAllApplications
+        )
     }
 
     private var filteredContactRows: [ContactRow] {
@@ -108,6 +112,14 @@ struct ContentView: View {
                 settingsEntryPoint = .root
             }
         }
+        .onChange(of: searchText) { _, text in pipelineList.searchText = text }
+        .onChange(of: selectedDestination) { _, destination in
+            if let filter = destination.applicationFilter {
+                pipelineFilter = filter
+                pipelineList.selectedFilter = filter
+            }
+            if case .insights(let tab) = destination { insightsTab = tab }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .pipelinePendingJobImportDidChange)) { _ in
             PendingJobImportService.claimUnpresented()
             selectedDestination = .applications(.all)
@@ -140,7 +152,8 @@ struct ContentView: View {
         )
         .preferredColorScheme(settingsViewModel.getColorScheme())
         .appWindowBackground()
-        .id(settingsViewModel.darkThemeStyle)
+        .focusedSceneValue(\.newApplicationAction, newApplicationAction)
+        .id("\(settingsViewModel.darkThemeStyle.rawValue)-\(settingsViewModel.lightThemeStyle.rawValue)")
         .task {
             prewarmJSONEditorIfNeeded()
             await configureNotificationRouting()
@@ -156,139 +169,52 @@ struct ContentView: View {
             }
         }
         #else
-        NavigationStack {
-            Group {
-                switch selectedDestination {
-                case .dashboard:
-                    DashboardView(
-                        settingsViewModel: settingsViewModel,
-                        onboardingProgress: onboardingProgress,
-                        onOnboardingAction: handleOnboardingAction,
-                        onHideOnboardingGuidance: {
-                            onboardingStore.muteGuidance()
-                        }
-                    )
-                case .weeklyDigest:
-                    WeeklyDigestView(
-                        settingsViewModel: settingsViewModel,
-                        onOpenApplication: { application in
-                            selectedDestination = .applications(.all)
-                            selectedApplication = application
-                        },
-                        highlightedDigestID: pendingNotificationOpenRequest?.weeklyDigestSnapshotID,
-                        onHandledNotificationOpenRequest: {
-                            pendingNotificationOpenRequest = nil
-                        }
-                    )
-                case .upcoming:
-                    UpcomingView(
-                        applications: applications,
-                        selectedApplication: $selectedApplication,
-                        searchText: $searchText,
-                        settingsViewModel: settingsViewModel,
-                        currentResumeRevisionID: currentResumeRevision?.id,
-                        matchPreferences: settingsViewModel.jobMatchPreferences,
-                        highlightApplyQueue: pendingNotificationOpenRequest?.kind == .applyQueue
-                    )
-                case .discover:
-                    DiscoverView(
-                        settingsViewModel: settingsViewModel,
-                        onOpenApplication: { application in
-                            selectedDestination = .applications(.all)
-                            selectedApplication = application
-                        },
-                        onOpenSettings: {
-                            openSettings()
-                        }
-                    )
-                case .integrations:
-                    IntegrationsWorkspaceView()
-                case .offerComparison:
-                    OfferComparisonWorkspaceView(settingsViewModel: settingsViewModel)
-                case .contacts:
-                    ContactsListView(
-                        rows: filteredContactRows,
-                        selectedContact: $selectedContact,
-                        searchText: $searchText,
-                        onAddContact: {
-                            showingAddContact = true
-                        }
-                    )
-                case .resume:
-                    ResumeWorkspaceView(
-                        onboardingProgress: onboardingProgress,
-                        onOnboardingAction: handleOnboardingAction,
-                        onHideOnboardingGuidance: {
-                            onboardingStore.muteGuidance()
-                        }
-                    )
-                case .costCenter:
-                    CostCenterView()
-                case .applications:
-                    ApplicationListView(
-                        applications: filteredApplications,
-                        selectedApplication: $selectedApplication,
-                        searchText: $searchText,
-                        currentResumeRevisionID: nil,
-                        matchPreferences: settingsViewModel.jobMatchPreferences,
-                        onboardingProgress: onboardingProgress,
-                        onOnboardingAction: handleOnboardingAction,
-                        onHideOnboardingGuidance: {
-                            onboardingStore.muteGuidance()
-                        }
-                    )
+        GeometryReader { proxy in
+            let bottomInset = proxy.safeAreaInsets.bottom
+            TabView(selection: sectionBinding) {
+                ForEach(AppSection.allCases) { section in
+                    sectionRoot(section)
+                        .modifier(ZoomScope())
+                        .id(sectionResets[section, default: 0])
+                        .toolbar(.hidden, for: .tabBar)
+                        .tag(section)
                 }
             }
-            .navigationTitle(selectedDestination.title)
-            .searchable(text: $searchText)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Button("Dashboard") { selectedDestination = .dashboard }
-                        Button("Weekly Digest") { selectedDestination = .weeklyDigest }
-                        Button("Upcoming") { selectedDestination = .upcoming }
-                        Button(discoverMenuTitle) { selectedDestination = .discover }
-                        Button("Integrations") { selectedDestination = .integrations }
-                        if applications.lazy.filter({ $0.status == .offered }).prefix(2).count >= 2 {
-                            Button("Compare Offers") { selectedDestination = .offerComparison }
-                        }
-                        Divider()
-                        ForEach(SidebarFilter.allCases) { filter in
-                            Button(filter.displayName) {
-                                selectedDestination = .applications(filter)
-                            }
-                        }
-                        Divider()
-                        Button("Contacts") { selectedDestination = .contacts }
-                        Button("Resume") { selectedDestination = .resume }
-                        Button("Cost Center") { selectedDestination = .costCenter }
-                    } label: {
-                        Image(systemName: "line.3.horizontal.decrease.circle")
-                    }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    HStack(spacing: 12) {
-                        Button {
-                            if selectedDestination == .contacts {
-                                showingAddContact = true
-                            } else if selectedDestination.applicationFilter != nil {
-                                addApplicationInitialTab = .manual
-                                showingAddApplication = true
-                            } else {
-                                selectedDestination = .applications(.all)
-                            }
-                        } label: {
-                            Image(systemName: selectedDestination == .contacts ? "person.badge.plus" : "plus")
-                        }
-
-                        Button {
-                            showingSettings = true
-                        } label: {
-                            Image(systemName: "gearshape")
-                        }
-                    }
+            .environment(\.dockClearance, 62 + 22 + 12 - bottomInset)
+            .overlay(alignment: .top) {
+                // Screens without a navigation bar keep scrolled content out from under the status bar.
+                if selectedDestination == .today || selectedDestination.applicationFilter != nil
+                    || selectedDestination == .discover || selectedDestination.section == .insights
+                    || selectedDestination.section == .toolkit {
+                    DesignSystem.Colors.ground
+                        .frame(height: proxy.safeAreaInsets.top)
+                        .offset(y: -proxy.safeAreaInsets.top)
+                        .allowsHitTesting(false)
                 }
             }
+            .overlay(alignment: .bottom) {
+                if !isShowingApplication {
+                PhoneDock(
+                    selection: sectionBinding,
+                    badges: [.discover: DiscoveryCoordinator.shared.newPostingCount],
+                    onReselect: { section in
+                        if section == .toolkit { selectedDestination = .toolkit }
+                        if applicationSection == section { selectedApplication = nil }
+                        sectionResets[section, default: 0] += 1
+                    }
+                ) {
+                    addApplicationInitialTab = .manual
+                    showingAddApplication = true
+                }
+                .padding(.horizontal, DesignSystem.Spacing.margin)
+                .padding(.bottom, max(0, 22 - bottomInset))
+                .offset(y: max(0, bottomInset - 22))
+                .transition(.opacity)
+                }
+            }
+        }
+        .onChange(of: selectedApplication) { _, application in
+            applicationSection = application == nil ? nil : selectedDestination.section
         }
         .sheet(isPresented: $showingAddApplication) {
             AddApplicationView(
@@ -309,30 +235,21 @@ struct ContentView: View {
         .sheet(isPresented: $showingAddContact) {
             ContactEditorView()
         }
-        .sheet(item: $selectedApplication) { application in
-            NavigationStack {
-                JobDetailView(
-                    application: application,
-                    onSelectContact: { contact in
-                        selectedDestination = .contacts
-                        selectedContact = contact
-                    },
-                    pendingNotificationOpenRequest: pendingNotificationOpenRequest,
-                    onHandledNotificationOpenRequest: {
-                        pendingNotificationOpenRequest = nil
-                    }
+        #if os(iOS)
+        .sheet(item: $settingsSheetPane) { pane in
+            SettingsPaneSheet(
+                pane: pane,
+                viewModel: settingsViewModel,
+                onReplayOnboarding: { onboardingStore.presentIntro(force: true) },
+                onboardingGuidanceMuted: Binding(
+                    get: { onboardingStore.guidanceMuted },
+                    set: { onboardingStore.guidanceMuted = $0 }
                 )
-            }
+            )
         }
-        .sheet(item: $selectedContact) { contact in
-            NavigationStack {
-                ContactDetailView(contact: contact)
-            }
-        }
-        .sheet(isPresented: $showingSettings) {
-            settingsSheet
-        }
-        .id(settingsViewModel.darkThemeStyle)
+        #endif
+        .preferredColorScheme(settingsViewModel.getColorScheme())
+        .id("\(settingsViewModel.darkThemeStyle.rawValue)-\(settingsViewModel.lightThemeStyle.rawValue)")
         .task {
             prewarmJSONEditorIfNeeded()
             await configureNotificationRouting()
@@ -350,10 +267,288 @@ struct ContentView: View {
         #endif
     }
 
-    private var discoverMenuTitle: String {
-        let count = DiscoveryCoordinator.shared.newPostingCount
-        return count > 0 ? "Discover (\(count))" : "Discover"
+    /// ⌘N on Mac: unavailable while locked, during the tour, or with a sheet already up.
+    private var newApplicationAction: NewApplicationAction? {
+        guard !appLockCoordinator.shouldObscureContent,
+              !onboardingStore.isPresentingIntro,
+              !showingAddApplication, !showingAddContact, !showingSettings, settingsSheetPane == nil else { return nil }
+        return NewApplicationAction {
+            addApplicationInitialTab = .manual
+            showingAddApplication = true
+        }
     }
+
+    #if os(iOS)
+    private var sectionBinding: Binding<AppSection> {
+        Binding(
+            get: { selectedDestination.section },
+            set: { section in
+                switch section {
+                case .today: selectedDestination = .today
+                case .pipeline: selectedDestination = .applications(pipelineFilter)
+                case .discover: selectedDestination = .discover
+                case .insights: selectedDestination = .insights(insightsTab)
+                case .toolkit: selectedDestination = .toolkit
+                }
+            }
+        )
+    }
+
+    private var toolkitPath: Binding<[MainDestination]> {
+        Binding(
+            get: { selectedDestination.isTool ? [selectedDestination] : [] },
+            set: { path in selectedDestination = path.last ?? .toolkit }
+        )
+    }
+
+    private var isShowingApplication: Bool {
+        selectedApplication != nil && (applicationSection ?? selectedDestination.section) == selectedDestination.section
+    }
+
+    /// Pushes the selected application in the tab that opened it, so other tabs keep their own place.
+    private func applicationBinding(for section: AppSection) -> Binding<JobApplication?> {
+        Binding(
+            get: { (applicationSection ?? selectedDestination.section) == section ? selectedApplication : nil },
+            set: { application in
+                if let application {
+                    selectedApplication = application
+                } else if (applicationSection ?? selectedDestination.section) == section {
+                    selectedApplication = nil
+                }
+            }
+        )
+    }
+
+    private func applicationScreen(_ application: JobApplication) -> some View {
+        ApplicationScreenHost { pushContact in
+            JobDetailView(
+            application: application,
+            onSelectContact: pushContact,
+            pendingNotificationOpenRequest: pendingNotificationOpenRequest,
+            onHandledNotificationOpenRequest: {
+                pendingNotificationOpenRequest = nil
+            }
+        )
+        }
+        .zoomDestination(id: application.id)
+    }
+
+    @ViewBuilder
+    private func sectionRoot(_ section: AppSection) -> some View {
+        switch section {
+        case .today:
+            NavigationStack {
+                TodayView(
+                    applications: applications,
+                    selectedApplication: $selectedApplication,
+                    searchText: $searchText,
+                    settingsViewModel: settingsViewModel,
+                    currentResumeRevisionID: currentResumeRevision?.id,
+                    highlightApplyQueue: pendingNotificationOpenRequest?.kind == .applyQueue
+                )
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(item: applicationBinding(for: .today)) { applicationScreen($0) }
+                .phoneDockClearance()
+            }
+        case .pipeline:
+            NavigationStack {
+                pipelineContent
+                    .toolbar(.hidden, for: .navigationBar)
+                    .navigationDestination(item: applicationBinding(for: .pipeline)) { applicationScreen($0) }
+                    .phoneDockClearance()
+                    .sheet(isPresented: $showingSortFilter) {
+                        PipelineSortFilterSheet(
+                            listViewModel: pipelineList,
+                            settingsViewModel: settingsViewModel,
+                            resultCount: filteredApplications.count,
+                            staleCount: pipelineList.staleScoreCount(
+                                in: applications,
+                                currentResumeRevisionID: currentResumeRevision?.id,
+                                preferences: settingsViewModel.jobMatchPreferences
+                            ),
+                            onRefreshStale: refreshStaleScores
+                        )
+                    }
+            }
+        case .discover:
+            NavigationStack {
+                DiscoverView(
+                    settingsViewModel: settingsViewModel,
+                    onOpenApplication: { application in
+                        selectedApplication = application
+                    },
+                    onOpenSettings: {
+                        openSettings(.searchProfile)
+                    }
+                )
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(item: applicationBinding(for: .discover)) { applicationScreen($0) }
+                .phoneDockClearance()
+            }
+        case .insights:
+            NavigationStack {
+                InsightsView(tab: Binding(get: { insightsTab }, set: { selectedDestination = .insights($0) })) { tab, page in
+                    insightsContent(tab, page: page)
+                }
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(item: applicationBinding(for: .insights)) { applicationScreen($0) }
+                .phoneDockClearance()
+            }
+        case .toolkit:
+            NavigationStack(path: toolkitPath) {
+                ToolkitHubView(
+                    settingsViewModel: settingsViewModel,
+                    onReplayOnboarding: { onboardingStore.presentIntro(force: true) },
+                    onboardingGuidanceMuted: Binding(
+                        get: { onboardingStore.guidanceMuted },
+                        set: { onboardingStore.guidanceMuted = $0 }
+                    ),
+                    onVisibilityChange: { isToolkitHubVisible = $0 }
+                )
+                .phoneDockClearance()
+                .navigationDestination(item: applicationBinding(for: .toolkit)) { applicationScreen($0) }
+                .navigationDestination(for: MainDestination.self) { destination in
+                    toolContent(destination)
+                        .navigationTitle(destination.title)
+                        .navigationBarTitleDisplayMode(destination == .contacts ? .large : .inline)
+                        .phoneDockClearance()
+                }
+            }
+        }
+    }
+
+    private var pipelineContent: some View {
+        let shown = filteredApplications
+        return ApplicationListView(
+            applications: shown,
+            selectedApplication: $selectedApplication,
+            searchText: $searchText,
+            currentResumeRevisionID: currentResumeRevision?.id,
+            matchPreferences: settingsViewModel.jobMatchPreferences,
+            onboardingProgress: onboardingProgress,
+            onOnboardingAction: handleOnboardingAction,
+            onHideOnboardingGuidance: {
+                onboardingStore.muteGuidance()
+            },
+            header: AnyView(pipelineHeader(count: shown.count)),
+            onScore: scoreApplication
+        )
+        .background(DesignSystem.Colors.ground.ignoresSafeArea())
+    }
+
+    private func pipelineHeader(count: Int) -> some View {
+        let counts = pipelineList.statusCounts(
+            from: applications,
+            includeInAllApplications: settingsViewModel.shouldIncludeInAllApplications
+        )
+        return VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(pipelineFilter.status.map { "\(count) \($0.displayName.lowercased())" } ?? "\(count) application\(count == 1 ? "" : "s")")
+                        .typography(.caption)
+                        .foregroundStyle(DesignSystem.Colors.ink3)
+                    Text("Pipeline")
+                        .typography(.largeTitle)
+                        .foregroundStyle(DesignSystem.Colors.ink)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Spacer()
+                IconButton(icon: .sortFilter, label: "Sort and filter") { showingSortFilter = true }
+                    .accessibilityIdentifier("sort-filter")
+            }
+            .padding(.horizontal, DesignSystem.Spacing.margin)
+            PipelineFilters(
+                selection: pipelineFilter,
+                counts: counts,
+                extraStatuses: pipelineList.extraStatuses(in: applications),
+                onSelect: { selectedDestination = .applications($0) }
+            )
+            InsetField(icon: .search, prompt: "Search company, role or place", text: $searchText)
+                .padding(.horizontal, DesignSystem.Spacing.margin)
+        }
+        .padding(.top, DesignSystem.Spacing.sm)
+    }
+
+    private func scoreApplication(_ application: JobApplication) {
+        Task {
+            await JobMatchScoringCoordinator.shared.refresh(
+                application: application,
+                modelContext: modelContext,
+                settingsViewModel: settingsViewModel,
+                force: true
+            )
+        }
+    }
+
+    private func refreshStaleScores() {
+        Task {
+            await JobMatchScoringCoordinator.shared.refreshAllStaleApplications(
+                applications,
+                modelContext: modelContext,
+                settingsViewModel: settingsViewModel
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func insightsContent(_ tab: InsightsTab, page: InsightsPageContext) -> some View {
+        switch tab {
+        case .search:
+            InsightsSearchView(
+                settingsViewModel: settingsViewModel,
+                context: page,
+                onboardingProgress: onboardingProgress,
+                onOnboardingAction: handleOnboardingAction,
+                onHideOnboardingGuidance: {
+                    onboardingStore.muteGuidance()
+                }
+            )
+        case .thisWeek:
+            WeeklyDigestView(
+                settingsViewModel: settingsViewModel,
+                onOpenApplication: { application in
+                    selectedApplication = application
+                },
+                onOpenNotificationSettings: {
+                    openSettings(.notifications)
+                },
+                highlightedDigestID: pendingNotificationOpenRequest?.weeklyDigestSnapshotID,
+                onHandledNotificationOpenRequest: {
+                    pendingNotificationOpenRequest = nil
+                }
+            )
+        case .aiSpend:
+            CostCenterView()
+        }
+    }
+
+    @ViewBuilder
+    private func toolContent(_ destination: MainDestination) -> some View {
+        switch destination {
+        case .resume:
+            ResumeWorkspaceView(
+                onboardingProgress: onboardingProgress,
+                onOnboardingAction: handleOnboardingAction,
+                onHideOnboardingGuidance: {
+                    onboardingStore.muteGuidance()
+                }
+            )
+        case .prep:
+            PrepWorkspaceView(settingsViewModel: settingsViewModel)
+        case .offerComparison:
+            OfferComparisonWorkspaceView(settingsViewModel: settingsViewModel)
+        default:
+            ContactsListView(
+                rows: filteredContactRows,
+                selectedContact: $selectedContact,
+                searchText: $searchText,
+                onAddContact: {
+                    showingAddContact = true
+                }
+            )
+        }
+    }
+    #endif
 
     private var onboardingProgress: OnboardingProgress {
         OnboardingProgress(
@@ -368,24 +563,18 @@ struct ContentView: View {
         )
     }
 
-    private var settingsSheet: some View {
-        SettingsView(
-            viewModel: settingsViewModel,
-            isPresentedInSheet: true,
-            entryPoint: settingsEntryPoint,
-            onReplayOnboarding: {
-                onboardingStore.presentIntro(force: true)
-            },
-            onboardingGuidanceMuted: Binding(
-                get: { onboardingStore.guidanceMuted },
-                set: { onboardingStore.guidanceMuted = $0 }
-            )
-        )
-    }
-
+    /// iPhone opens a pane in a sheet, or the Toolkit for the whole list; Mac opens the Settings window.
     private func openSettings(_ entryPoint: SettingsEntryPoint = .root) {
+        #if os(iOS)
+        if let pane = entryPoint.pane {
+            settingsSheetPane = pane
+        } else {
+            selectedDestination = .toolkit
+        }
+        #else
         settingsEntryPoint = entryPoint
         showingSettings = true
+        #endif
     }
 
     @MainActor
@@ -400,10 +589,9 @@ struct ContentView: View {
         case .openResumeWorkspace:
             selectedDestination = .resume
         case .openIntegrations:
-            selectedDestination = .integrations
             openSettings(.integrations)
         case .openDashboard:
-            selectedDestination = .dashboard
+            selectedDestination = .insights(.search)
         case .replayTour:
             onboardingStore.presentIntro(force: true)
         }
@@ -444,10 +632,10 @@ struct ContentView: View {
                 selectedApplication = applications.first(where: { $0.id == applicationID })
             }
         case .weeklyDigest:
-            selectedDestination = .weeklyDigest
+            selectedDestination = .insights(.thisWeek)
             selectedApplication = nil
         case .applyQueue:
-            selectedDestination = .upcoming
+            selectedDestination = .today
             selectedApplication = nil
         }
 
@@ -737,3 +925,30 @@ struct ContentView: View {
             inMemory: true
         )
 }
+
+#if os(iOS)
+/// Screens that draw their own top bar hide the system one, which also turns off the edge swipe back; keep it on.
+extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
+    override open func viewDidLoad() {
+        super.viewDidLoad()
+        interactivePopGestureRecognizer?.delegate = self
+    }
+
+    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        gestureRecognizer === interactivePopGestureRecognizer ? viewControllers.count > 1 : true
+    }
+}
+#endif
+
+#if os(iOS)
+/// Hosts the application screen so a person tapped on it is pushed on top, in the same stack.
+private struct ApplicationScreenHost<Content: View>: View {
+    @ViewBuilder let content: (@escaping (Contact) -> Void) -> Content
+    @State private var contact: Contact?
+
+    var body: some View {
+        content { contact = $0 }
+            .navigationDestination(item: $contact) { ContactDetailView(contact: $0) }
+    }
+}
+#endif

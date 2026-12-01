@@ -1,810 +1,598 @@
 import SwiftUI
 import PipelineKit
 
+private typealias DS = DesignSystem
+
+/// AI provider pane: provider, model, a new key tested before it is added, and the saved keys in fallback order.
 struct AIProviderSettingsView: View {
     @Bindable var viewModel: SettingsViewModel
+    @State private var keys = APIKeyDraft()
+    @State private var savedKeys: [String] = []
+    @State private var keyCounts: [AIProvider: Int] = [:]
 
-    @State private var apiKey: String = ""
-    @State private var isAPIKeyVisible: Bool = false
-    @State private var showingConnectionSuccess: Bool = false
-    @State private var showingSaveConfirmation: Bool = false
-    @State private var statusError: String?
-    @State private var isTestingConnection: Bool = false
-    @State private var isSavingAPIKey: Bool = false
-    @State private var validatedModels: [String] = []
-    @State private var validatedProviderID: String?
-    @State private var validatedKeyFingerprint: String?
-    @State private var confirmationResetTask: Task<Void, Never>?
-
-    private var trimmedAPIKey: String {
-        apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var currentValidationFingerprint: String {
-        "\(viewModel.selectedAIProvider.providerID)|\(trimmedAPIKey)"
-    }
-
-    private var hasValidatedCurrentInput: Bool {
-        !trimmedAPIKey.isEmpty &&
-        validatedProviderID == viewModel.selectedAIProvider.providerID &&
-        validatedKeyFingerprint == currentValidationFingerprint &&
-        !validatedModels.isEmpty
-    }
+    private var provider: AIProvider { viewModel.selectedAIProvider }
 
     var body: some View {
-        Form {
-            Section("Provider") {
-                AIProviderSettingsContent(viewModel: viewModel)
-            }
-
-            Section("Model") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Selected Model")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    HStack(spacing: 8) {
-                        Image(systemName: "cpu")
-                            .foregroundColor(DesignSystem.Colors.accent)
-
-                        Picker("Model", selection: $viewModel.selectedAIModel) {
-                            ForEach(viewModel.availableModels(for: viewModel.selectedAIProvider), id: \.self) { model in
-                                Text(model).tag(model)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .appInput()
-
-                modelRefreshControls
-            }
-
-            Section {
-                HStack {
-                    if isAPIKeyVisible {
-                        TextField("API Key", text: $apiKey)
-                            .textFieldStyle(.roundedBorder)
-                    } else {
-                        SecureField("API Key", text: $apiKey)
-                            .textFieldStyle(.roundedBorder)
-                    }
-
-                    Button {
-                        isAPIKeyVisible.toggle()
-                    } label: {
-                        Image(systemName: isAPIKeyVisible ? "eye.slash" : "eye")
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                HStack(spacing: 10) {
-                    Button {
-                        testConnection()
-                    } label: {
-                        if isTestingConnection {
-                            Label("Testing...", systemImage: "hourglass")
-                        } else {
-                            Text("Test Connection")
-                        }
-                    }
-                    .disabled(trimmedAPIKey.isEmpty || isTestingConnection || isSavingAPIKey)
-
-                    Button {
-                        saveAPIKey()
-                    } label: {
-                        if isSavingAPIKey {
-                            Label("Saving...", systemImage: "hourglass")
-                        } else {
-                            Text("Save API Key")
-                        }
-                    }
-                    .disabled(!hasValidatedCurrentInput || isTestingConnection || isSavingAPIKey)
-                }
-
-                if showingConnectionSuccess {
-                    Label("Connection successful. You can now save this key.", systemImage: "checkmark.circle.fill")
-                        .foregroundColor(.green)
-                }
-
-                if showingSaveConfirmation {
-                    Label("API key saved", systemImage: "checkmark.circle.fill")
-                        .foregroundColor(.green)
-                }
-
-                if let error = statusError {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundColor(.red)
-                }
-            } header: {
-                Text("API Key")
-            } footer: {
-                Text("Test the key first. Save is enabled only after a successful connection test for the current key and provider.")
-            }
-
-            Section {
-                providerInfo
-            } header: {
-                Text("About \(viewModel.selectedAIProvider.rawValue)")
-            }
+        SettingsPage(title: "AI provider", subtitle: DS.dense(String?.none, mac: "Provider, model and API key")) {
+            AIProviderChoice(viewModel: viewModel, keyCounts: keyCounts)
+            AIModelSection(viewModel: viewModel)
+            AIKeyEntrySection(viewModel: viewModel, draft: $keys, onAdded: reloadKeys)
+            AISavedKeysSection(provider: provider, keys: savedKeys, move: moveKey, remove: removeKey)
+            AIProviderAbout(provider: provider)
         }
-        .formStyle(.grouped)
-        .navigationTitle("AI Provider")
         .onAppear {
-            loadAPIKey(for: viewModel.selectedAIProvider)
-            Task {
-                await viewModel.refreshModelsIfNeeded(for: viewModel.selectedAIProvider)
-            }
-        }
-        .onDisappear {
-            confirmationResetTask?.cancel()
-            confirmationResetTask = nil
+            reloadKeys()
+            Task { await viewModel.refreshModelsIfNeeded(for: provider) }
         }
         .onChange(of: viewModel.selectedAIProvider) { _, newProvider in
-            loadAPIKey(for: newProvider)
+            keys = APIKeyDraft()
+            reloadKeys()
             if let firstModel = viewModel.availableModels(for: newProvider).first {
                 viewModel.selectedAIModel = firstModel
             }
-            Task {
-                await viewModel.refreshModelsIfNeeded(for: newProvider)
-            }
+            Task { await viewModel.refreshModelsIfNeeded(for: newProvider) }
         }
-        .onChange(of: apiKey) { _, _ in
-            invalidateValidatedState()
-            showingSaveConfirmation = false
-            showingConnectionSuccess = false
-            statusError = nil
-        }
+        .onChange(of: viewModel.customAIDomain) { _, _ in keys.invalidate() }
     }
 
-    @ViewBuilder
-    private var providerInfo: some View {
-        let descriptor = viewModel.selectedAIProvider.descriptor
-
-        VStack(alignment: .leading, spacing: 8) {
-            Text(descriptor.aboutText)
-                .font(.caption)
-                .foregroundColor(.secondary)
-
-            Link("Get API Key", destination: URL(string: descriptor.apiKeyURL)!)
-                .font(.caption)
+    private func reloadKeys() {
+        savedKeys = (try? viewModel.apiKeys(for: provider)) ?? []
+        var counts: [AIProvider: Int] = [:]
+        for item in AIProvider.allCases {
+            counts[item] = (try? viewModel.apiKeys(for: item).count) ?? 0
         }
-    }
-
-    private func loadAPIKey(for provider: AIProvider) {
-        do {
-            apiKey = try KeychainService.shared.getAPIKey(for: provider)
-        } catch {
-            apiKey = ""
-        }
-        invalidateValidatedState()
-        showingSaveConfirmation = false
-        showingConnectionSuccess = false
-        statusError = nil
-    }
-
-    private func testConnection() {
-        guard !isTestingConnection else { return }
-
-        let provider = viewModel.selectedAIProvider
-        let candidateKey = apiKey
-
-        Task { @MainActor in
-            isTestingConnection = true
-            invalidateValidatedState()
-            showingConnectionSuccess = false
-            showingSaveConfirmation = false
-            statusError = nil
-
-            do {
-                let models = try await viewModel.validateAPIKeyConnection(candidateKey, for: provider)
-                validatedModels = models
-                validatedProviderID = provider.providerID
-                validatedKeyFingerprint = "\(provider.providerID)|\(candidateKey.trimmingCharacters(in: .whitespacesAndNewlines))"
-                showingConnectionSuccess = true
-            } catch {
-                statusError = "Connection failed: \(error.localizedDescription)"
-                showingSaveConfirmation = false
-                showingConnectionSuccess = false
-            }
-
-            isTestingConnection = false
-        }
-    }
-
-    private func saveAPIKey() {
-        guard !isSavingAPIKey else { return }
-        guard hasValidatedCurrentInput else { return }
-
-        let provider = viewModel.selectedAIProvider
-        let candidateKey = apiKey
-        let validatedModels = validatedModels
-
-        Task { @MainActor in
-            isSavingAPIKey = true
-            statusError = nil
-            showingSaveConfirmation = false
-
-            do {
-                try viewModel.saveValidatedAPIKey(candidateKey, models: validatedModels, for: provider)
-
-                showingSaveConfirmation = true
-                confirmationResetTask?.cancel()
-                confirmationResetTask = Task {
-                    try? await Task.sleep(for: .seconds(3))
-                    guard !Task.isCancelled else { return }
-                    showingSaveConfirmation = false
-                }
-            } catch {
-                statusError = "Could not save API key: \(error.localizedDescription)"
-                showingSaveConfirmation = false
-            }
-
-            isSavingAPIKey = false
-        }
-    }
-
-    private func invalidateValidatedState() {
-        validatedModels = []
-        validatedProviderID = nil
-        validatedKeyFingerprint = nil
-    }
-
-    @ViewBuilder
-    private var modelRefreshControls: some View {
-        HStack(spacing: 10) {
-            Button {
-                Task { await viewModel.refreshModels(for: viewModel.selectedAIProvider, force: true) }
-            } label: {
-                if viewModel.isRefreshingModels(for: viewModel.selectedAIProvider) {
-                    ProgressView()
-                        .controlSize(.small)
-                } else {
-                    Label("Refresh Models", systemImage: "arrow.clockwise")
-                }
-            }
-            .disabled(!viewModel.hasAPIKey(for: viewModel.selectedAIProvider))
-
-            if let refreshedAt = viewModel.lastModelRefreshDate(for: viewModel.selectedAIProvider) {
-                Text("Updated \(refreshedAt.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            } else {
-                Text("Using bundled defaults")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-
-        if let refreshError = viewModel.modelRefreshError(for: viewModel.selectedAIProvider) {
-            Text(refreshError)
-                .font(.caption)
-                .foregroundColor(.red)
-        }
-    }
-}
-
-struct AIProviderSettingsContent: View {
-    @Bindable var viewModel: SettingsViewModel
-
-    @State private var hasAPIKey: Bool = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SettingsFormSectionCard(
-                title: "Provider",
-                subtitle: "Select the model provider Pipeline uses for AI features.",
-                icon: "brain.head.profile"
-            ) {
-                HStack(spacing: 12) {
-                    ForEach(AIProvider.allCases) { provider in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                viewModel.selectedAIProvider = provider
-                                checkAPIKey(for: provider)
-                            }
-                        } label: {
-                            ProviderCard(
-                                provider: provider,
-                                selectedModel: viewModel.preferredModel(for: provider),
-                                isSelected: viewModel.selectedAIProvider == provider
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-
-            if !hasAPIKey {
-                SettingsFormSectionCard(
-                    title: "API Key Needed",
-                    subtitle: "Add a key to validate requests with \(viewModel.selectedAIProvider.rawValue).",
-                    icon: "exclamationmark.triangle.fill"
-                ) {
-                    Label("No API key configured for \(viewModel.selectedAIProvider.rawValue)", systemImage: "lock.slash")
-                        .font(.subheadline)
-                        .foregroundColor(.orange)
-                }
-            }
-
-            SettingsFormSectionCard(
-                title: "Model",
-                subtitle: "Choose a default model and refresh when providers add new options.",
-                icon: "cpu.fill"
-            ) {
-                HStack(spacing: 8) {
-                    Image(systemName: "cpu")
-                        .foregroundColor(DesignSystem.Colors.accent)
-
-                    Picker("Model", selection: $viewModel.selectedAIModel) {
-                        ForEach(viewModel.availableModels(for: viewModel.selectedAIProvider), id: \.self) { model in
-                            Text(model).tag(model)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .appInput()
-
-                HStack(spacing: 10) {
-                    Button {
-                        Task { await viewModel.refreshModels(for: viewModel.selectedAIProvider, force: true) }
-                    } label: {
-                        if viewModel.isRefreshingModels(for: viewModel.selectedAIProvider) {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else {
-                            Label("Refresh Models", systemImage: "arrow.clockwise")
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(!viewModel.hasAPIKey(for: viewModel.selectedAIProvider))
-
-                    if let refreshedAt = viewModel.lastModelRefreshDate(for: viewModel.selectedAIProvider) {
-                        Text("Updated \(refreshedAt.formatted(date: .abbreviated, time: .shortened))")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    } else {
-                        Text("Using bundled defaults")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-
-                    Spacer()
-                }
-
-                if let refreshError = viewModel.modelRefreshError(for: viewModel.selectedAIProvider) {
-                    Text(refreshError)
-                        .font(.caption)
-                        .foregroundColor(.red)
-                }
-            }
-
-            SettingsFormSectionCard(
-                title: "API Key",
-                subtitle: "Stored securely in your system Keychain.",
-                icon: "key.fill"
-            ) {
-                APIKeyInputField(
-                    viewModel: viewModel,
-                    provider: viewModel.selectedAIProvider,
-                    onSave: {
-                        checkAPIKey(for: viewModel.selectedAIProvider)
-                    }
-                )
-            }
-        }
-        .onAppear {
-            checkAPIKey(for: viewModel.selectedAIProvider)
-            Task {
-                await viewModel.refreshModelsIfNeeded(for: viewModel.selectedAIProvider)
-            }
-        }
-        .onChange(of: viewModel.selectedAIProvider) { _, newProvider in
-            checkAPIKey(for: newProvider)
-            if let firstModel = viewModel.availableModels(for: newProvider).first {
-                viewModel.selectedAIModel = firstModel
-            }
-            Task {
-                await viewModel.refreshModelsIfNeeded(for: newProvider)
-            }
-        }
-    }
-
-    private func checkAPIKey(for provider: AIProvider) {
-        hasAPIKey = viewModel.hasAPIKey(for: provider)
-    }
-}
-
-struct ProviderCard: View {
-    let provider: AIProvider
-    let selectedModel: String
-    let isSelected: Bool
-
-    var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: provider.icon)
-                .font(.system(size: 24))
-                .foregroundColor(isSelected ? DesignSystem.Colors.accent : .secondary)
-
-            Text(provider.rawValue)
-                .font(.subheadline)
-                .fontWeight(isSelected ? .semibold : .regular)
-
-            Text(selectedModel)
-                .font(.caption2)
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(isSelected ? DesignSystem.Colors.accent : Color.clear, lineWidth: 2)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-}
-
-struct APIKeyInputField: View {
-    @Bindable var viewModel: SettingsViewModel
-    let provider: AIProvider
-    let onSave: () -> Void
-
-    @State private var apiKey: String = ""
-    @State private var isVisible: Bool = false
-    @State private var showConnectionSuccess: Bool = false
-    @State private var showSaveSuccess: Bool = false
-    @State private var isTestingConnection: Bool = false
-    @State private var isSaving: Bool = false
-    @State private var errorMessage: String?
-    @State private var validatedModels: [String] = []
-    @State private var validatedProviderID: String?
-    @State private var validatedKeyFingerprint: String?
-    @State private var savedAPIKeys: [String] = []
-    @State private var successResetTask: Task<Void, Never>?
-
-    private var trimmedAPIKey: String {
-        apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var currentValidationFingerprint: String {
-        "\(provider.providerID)|\(trimmedAPIKey)"
-    }
-
-    private var hasValidatedCurrentInput: Bool {
-        !trimmedAPIKey.isEmpty &&
-        validatedProviderID == provider.providerID &&
-        validatedKeyFingerprint == currentValidationFingerprint &&
-        !validatedModels.isEmpty
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Group {
-                    if isVisible {
-                        TextField("Enter API key...", text: $apiKey)
-                    } else {
-                        SecureField("Enter API key...", text: $apiKey)
-                    }
-                }
-                .textFieldStyle(.plain)
-                .font(.system(.body, design: .monospaced))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(.secondary.opacity(0.08))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(.secondary.opacity(0.18), lineWidth: 1)
-                )
-
-                Button {
-                    isVisible.toggle()
-                } label: {
-                    Image(systemName: isVisible ? "eye.slash" : "eye")
-                }
-                .buttonStyle(.bordered)
-                .foregroundStyle(.secondary)
-
-                Button {
-                    testConnection()
-                } label: {
-                    if isTestingConnection {
-                        Label("Testing...", systemImage: "hourglass")
-                    } else {
-                        Text("Test Connection")
-                    }
-                }
-                .buttonStyle(.bordered)
-                .disabled(trimmedAPIKey.isEmpty || isTestingConnection || isSaving)
-
-                Button {
-                    saveKey()
-                } label: {
-                    if isSaving {
-                        Label("Adding...", systemImage: "hourglass")
-                    } else {
-                        Text("Add Key")
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
-                .disabled(!hasValidatedCurrentInput || isTestingConnection || isSaving)
-            }
-
-            if showConnectionSuccess {
-                Label("Connection successful. Save is now enabled.", systemImage: "checkmark.circle.fill")
-                    .font(.caption)
-                    .foregroundColor(.green)
-            }
-
-            if showSaveSuccess {
-                Label("API key added", systemImage: "checkmark.circle.fill")
-                    .font(.caption)
-                    .foregroundColor(.green)
-            }
-
-            if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundColor(.red)
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Saved Keys (Waterfall Priority)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-
-                Text("Top key is primary. Reorder to control fallback behavior.")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-
-                if savedAPIKeys.isEmpty {
-                    Text("No keys saved yet for \(provider.rawValue).")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                } else {
-                    ForEach(Array(savedAPIKeys.enumerated()), id: \.offset) { index, key in
-                        HStack(spacing: 12) {
-                            Text("\(index + 1)")
-                                .font(.caption.monospacedDigit())
-                                .fontWeight(.semibold)
-                                .foregroundColor(index == 0 ? DesignSystem.Colors.accent : .secondary)
-                                .frame(width: 22, height: 22)
-                                .background(
-                                    Circle()
-                                        .fill(index == 0 ? DesignSystem.Colors.accent.opacity(0.18) : Color.secondary.opacity(0.12))
-                                )
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(index == 0 ? "Primary Key" : "Fallback Key")
-                                    .font(.caption)
-                                    .fontWeight(.semibold)
-                                Text(maskedKey(key))
-                                    .font(.caption.monospaced())
-                                    .foregroundColor(.secondary)
-                            }
-
-                            Spacer()
-
-                            if index != 0 {
-                                Button("Make Primary") {
-                                    makePrimary(at: index)
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            }
-
-                            Button {
-                                moveKey(from: index, to: index - 1)
-                            } label: {
-                                Image(systemName: "arrow.up")
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .disabled(index == 0)
-
-                            Button {
-                                moveKey(from: index, to: index + 1)
-                            } label: {
-                                Image(systemName: "arrow.down")
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .disabled(index == savedAPIKeys.count - 1)
-
-                            Button(role: .destructive) {
-                                removeKey(at: index)
-                            } label: {
-                                Image(systemName: "trash")
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.secondary.opacity(0.08))
-                        )
-                    }
-                }
-            }
-        }
-        .onAppear {
-            loadKeys()
-        }
-        .onDisappear {
-            successResetTask?.cancel()
-            successResetTask = nil
-        }
-        .onChange(of: provider) { _, _ in
-            loadKeys()
-        }
-        .onChange(of: apiKey) { _, _ in
-            invalidateValidatedState()
-            showConnectionSuccess = false
-            showSaveSuccess = false
-            errorMessage = nil
-        }
-    }
-
-    private func loadKeys() {
-        do {
-            savedAPIKeys = try viewModel.apiKeys(for: provider)
-            apiKey = ""
-            errorMessage = nil
-        } catch {
-            apiKey = ""
-            savedAPIKeys = []
-            errorMessage = nil
-        }
-        invalidateValidatedState()
-        showConnectionSuccess = false
-        showSaveSuccess = false
-    }
-
-    private func testConnection() {
-        guard !isTestingConnection else { return }
-
-        let candidateKey = apiKey
-        let currentProvider = provider
-
-        Task { @MainActor in
-            isTestingConnection = true
-            invalidateValidatedState()
-            showConnectionSuccess = false
-            showSaveSuccess = false
-            errorMessage = nil
-
-            do {
-                let models = try await viewModel.validateAPIKeyConnection(candidateKey, for: currentProvider)
-                validatedModels = models
-                validatedProviderID = currentProvider.providerID
-                validatedKeyFingerprint = "\(currentProvider.providerID)|\(candidateKey.trimmingCharacters(in: .whitespacesAndNewlines))"
-                showConnectionSuccess = true
-            } catch {
-                errorMessage = "Connection failed: \(error.localizedDescription)"
-                showConnectionSuccess = false
-            }
-
-            isTestingConnection = false
-        }
-    }
-
-    private func saveKey() {
-        guard !isSaving else { return }
-        guard hasValidatedCurrentInput else { return }
-
-        let candidateKey = apiKey
-        let currentProvider = provider
-        let validatedModels = validatedModels
-
-        Task { @MainActor in
-            isSaving = true
-            errorMessage = nil
-            showSaveSuccess = false
-
-            do {
-                try viewModel.saveValidatedAPIKey(candidateKey, models: validatedModels, for: currentProvider)
-                showSaveSuccess = true
-                apiKey = ""
-                savedAPIKeys = try viewModel.apiKeys(for: currentProvider)
-                onSave()
-
-                successResetTask?.cancel()
-                successResetTask = Task {
-                    try? await Task.sleep(for: .seconds(2))
-                    guard !Task.isCancelled else { return }
-                    showSaveSuccess = false
-                }
-            } catch {
-                errorMessage = "Could not save API key: \(error.localizedDescription)"
-                showSaveSuccess = false
-            }
-
-            isSaving = false
-        }
-    }
-
-    private func invalidateValidatedState() {
-        validatedModels = []
-        validatedProviderID = nil
-        validatedKeyFingerprint = nil
-    }
-
-    private func removeKey(at index: Int) {
-        guard savedAPIKeys.indices.contains(index) else { return }
-
-        do {
-            var reordered = savedAPIKeys
-            reordered.remove(at: index)
-            try persistKeyOrder(reordered)
-            showConnectionSuccess = false
-            showSaveSuccess = false
-            errorMessage = nil
-        } catch {
-            errorMessage = "Could not remove API key: \(error.localizedDescription)"
-        }
+        keyCounts = counts
     }
 
     private func moveKey(from source: Int, to destination: Int) {
-        guard savedAPIKeys.indices.contains(source),
-              savedAPIKeys.indices.contains(destination),
-              source != destination else {
-            return
-        }
+        guard savedKeys.indices.contains(source), savedKeys.indices.contains(destination), source != destination else { return }
+        var reordered = savedKeys
+        reordered.insert(reordered.remove(at: source), at: destination)
+        persist(reordered, failure: "Could not reorder API keys")
+    }
 
+    private func removeKey(at index: Int) {
+        guard savedKeys.indices.contains(index) else { return }
+        var remaining = savedKeys
+        remaining.remove(at: index)
+        persist(remaining, failure: "Could not remove API key")
+    }
+
+    private func persist(_ ordered: [String], failure: String) {
         do {
-            var reordered = savedAPIKeys
-            let moving = reordered.remove(at: source)
-            reordered.insert(moving, at: destination)
-            try persistKeyOrder(reordered)
-            errorMessage = nil
+            try viewModel.setAPIKeys(ordered, for: provider)
+            keys.error = nil
         } catch {
-            errorMessage = "Could not reorder API keys: \(error.localizedDescription)"
+            keys.error = "\(failure): \(error.localizedDescription)"
         }
-    }
-
-    private func makePrimary(at index: Int) {
-        guard savedAPIKeys.indices.contains(index), index != 0 else { return }
-        moveKey(from: index, to: 0)
-    }
-
-    private func persistKeyOrder(_ keys: [String]) throws {
-        try viewModel.setAPIKeys(keys, for: provider)
-        savedAPIKeys = try viewModel.apiKeys(for: provider)
-        onSave()
-    }
-
-    private func maskedKey(_ key: String) -> String {
-        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "****" }
-
-        let prefixLength = min(4, trimmed.count)
-        let suffixLength = min(4, max(0, trimmed.count - prefixLength))
-        let prefix = String(trimmed.prefix(prefixLength))
-        let suffix = String(trimmed.suffix(suffixLength))
-        return "\(prefix)******\(suffix)"
+        reloadKeys()
     }
 }
 
-#Preview {
-    VStack {
-        AIProviderSettingsContent(viewModel: SettingsViewModel())
-            .padding()
+/// The key being typed and what its test found.
+struct APIKeyDraft {
+    var text = ""
+    var isVisible = false
+    var isTesting = false
+    var isSaving = false
+    var testPassed = false
+    var justAdded = false
+    var error: String?
+    var validatedModels: [String] = []
+    var validatedFingerprint: String?
 
-        Divider()
+    var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-        AIProviderSettingsView(viewModel: SettingsViewModel())
+    func isValidated(for provider: AIProvider) -> Bool {
+        !trimmed.isEmpty && validatedFingerprint == "\(provider.providerID)|\(trimmed)" && !validatedModels.isEmpty
+    }
+
+    mutating func invalidate() {
+        validatedModels = []
+        validatedFingerprint = nil
+        testPassed = false
+        error = nil
+    }
+}
+
+// MARK: - Provider
+
+private struct AIProviderChoice: View {
+    @Bindable var viewModel: SettingsViewModel
+    let keyCounts: [AIProvider: Int]
+
+    var body: some View {
+        #if os(macOS)
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            Text("Provider").typography(.section).foregroundStyle(DS.Colors.ink3)
+            HStack(spacing: 10) {
+                ForEach(AIProvider.allCases) { provider in
+                    Button { viewModel.selectedAIProvider = provider } label: {
+                        MacProviderCard(provider: provider, status: status(for: provider), isOn: viewModel.selectedAIProvider == provider)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(viewModel.selectedAIProvider == provider ? .isSelected : [])
+                }
+            }
+            // Cards share the tallest card's height when a name wraps.
+            .fixedSize(horizontal: false, vertical: true)
+            if viewModel.selectedAIProvider == .custom {
+                AICustomDomainField(viewModel: viewModel).padding(.top, 4)
+            }
+        }
+        #else
+        SettingsSection("Provider", footer: viewModel.selectedAIProvider == .custom ? nil : "A domain is only asked for when you choose Custom. Requests go there over https.") {
+            ForEach(AIProvider.allCases) { provider in
+                Button { viewModel.selectedAIProvider = provider } label: {
+                    SettingsRow {
+                        CheckCircle(isOn: viewModel.selectedAIProvider == provider)
+                        Text(provider.rawValue)
+                            .typography(.body)
+                            .fontWeight(viewModel.selectedAIProvider == provider ? .semibold : .regular)
+                            .foregroundStyle(DS.Colors.ink)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(status(for: provider)).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(viewModel.selectedAIProvider == provider ? [.isButton, .isSelected] : .isButton)
+                Hairline()
+            }
+            if viewModel.selectedAIProvider == .custom {
+                SettingsFieldBlock(label: "Custom domain") { AICustomDomainField(viewModel: viewModel) }
+            } else {
+                SettingsRow {
+                    SettingsLabel(title: "Custom domain", dimmed: true)
+                    Text("Not used").typography(.footnote).foregroundStyle(DS.Colors.ink3)
+                }
+            }
+        }
+        #endif
+    }
+
+    private func status(for provider: AIProvider) -> String {
+        let count = keyCounts[provider] ?? 0
+        if count == 0 { return provider == .custom && DS.dense(false, mac: true) ? "Your own https domain" : "No key" }
+        return count == 1 ? "1 key saved" : "\(count) keys saved"
+    }
+}
+
+#if os(macOS)
+private struct MacProviderCard: View {
+    let provider: AIProvider
+    let status: String
+    let isOn: Bool
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(provider.rawValue).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                Text(status).typography(.caption).foregroundStyle(DS.Colors.ink2).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            CheckCircle(isOn: isOn).scaleEffect(0.8).frame(width: 20, height: 20)
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 58, maxHeight: .infinity, alignment: .topLeading)
+        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(isOn ? DS.Colors.ink : DS.Colors.line2, lineWidth: isOn ? 2 : 1)
+        )
+        .contentShape(Rectangle())
+    }
+}
+#endif
+
+/// Domain for the Custom provider, with where requests will go.
+private struct AICustomDomainField: View {
+    @Bindable var viewModel: SettingsViewModel
+
+    private var trimmed: String { viewModel.customAIDomain.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            TextField("", text: $viewModel.customAIDomain, prompt: Text(verbatim: "example.com/llm").foregroundColor(DS.Colors.ink3))
+                .textFieldStyle(.plain)
+                .typography(.body)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+                #endif
+                .padding(.horizontal, DS.Spacing.ms)
+                .frame(minHeight: DS.dense(44, mac: 30))
+                .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous))
+            if trimmed.isEmpty {
+                Text("Type the host or path of a service that speaks the OpenAI chat API.")
+                    .typography(.caption).foregroundStyle(DS.Colors.ink3)
+            } else if let base = AICustomEndpoint.normalizedBase(trimmed) {
+                Text(verbatim: "Requests go to \(base)").typography(.caption).foregroundStyle(DS.Colors.ink3)
+            } else {
+                Text("Enter an https address. Plain http is not supported.")
+                    .typography(.caption).foregroundStyle(DS.Colors.destructive)
+            }
+        }
+    }
+}
+
+// MARK: - Model
+
+private struct AIModelSection: View {
+    @Bindable var viewModel: SettingsViewModel
+
+    private var provider: AIProvider { viewModel.selectedAIProvider }
+
+    var body: some View {
+        #if os(macOS)
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            Text("Model").typography(.section).foregroundStyle(DS.Colors.ink3)
+            HStack(spacing: DS.Spacing.sm) {
+                Picker("Model", selection: $viewModel.selectedAIModel) { modelOptions }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 280)
+                refreshButton
+                updatedLine
+            }
+            refreshError
+        }
+        #else
+        SettingsSection("Model") {
+            SettingsRow {
+                Text("Model").typography(.body).foregroundStyle(DS.Colors.ink).frame(maxWidth: .infinity, alignment: .leading)
+                ChipMenu(title: viewModel.selectedAIModel.isEmpty ? "Choose a model" : viewModel.selectedAIModel, accessibilityLabel: "Model: \(viewModel.selectedAIModel)") {
+                    Picker("Model", selection: $viewModel.selectedAIModel) { modelOptions }
+                }
+            }
+            Hairline()
+            SettingsRow {
+                updatedLine.frame(maxWidth: .infinity, alignment: .leading)
+                refreshButton
+            }
+            if viewModel.modelRefreshError(for: provider) != nil {
+                refreshError.padding(.horizontal, DS.Spacing.md).padding(.bottom, DS.Spacing.ms)
+            }
+        }
+        #endif
+    }
+
+    private var modelOptions: some View {
+        ForEach(viewModel.availableModels(for: provider), id: \.self) { model in
+            Text(model).tag(model)
+        }
+    }
+
+    private var refreshButton: some View {
+        Button {
+            Task { await viewModel.refreshModels(for: provider, force: true) }
+        } label: {
+            HStack(spacing: 6) {
+                if viewModel.isRefreshingModels(for: provider) {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Icon(.refresh, size: 14)
+                }
+                Text("Refresh models")
+            }
+        }
+        .buttonStyle(.quiet)
+        .controlSize(.small)
+        .disabled(!viewModel.hasAPIKey(for: provider) || viewModel.isRefreshingModels(for: provider))
+    }
+
+    private var updatedLine: some View {
+        Group {
+            if let refreshedAt = viewModel.lastModelRefreshDate(for: provider) {
+                Text("List updated \(refreshedAt.formatted(.relative(presentation: .named)))")
+            } else {
+                Text("Using the built-in list")
+            }
+        }
+        .typography(.footnote)
+        .foregroundStyle(DS.Colors.ink2)
+    }
+
+    @ViewBuilder
+    private var refreshError: some View {
+        if let message = viewModel.modelRefreshError(for: provider) {
+            SettingsStatusLine(text: message, failed: true)
+        }
+    }
+}
+
+// MARK: - New key
+
+private struct AIKeyEntrySection: View {
+    @Bindable var viewModel: SettingsViewModel
+    @Binding var draft: APIKeyDraft
+    let onAdded: () -> Void
+    @State private var resetTask: Task<Void, Never>?
+
+    private var provider: AIProvider { viewModel.selectedAIProvider }
+
+    var body: some View {
+        content
+            .onChange(of: draft.text) { _, _ in
+                draft.invalidate()
+                draft.justAdded = false
+            }
+            .onDisappear { resetTask?.cancel() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        #if os(macOS)
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.sm) {
+                Text("API key").typography(.section).foregroundStyle(DS.Colors.ink3)
+                Text("Stored in your system Keychain.").typography(.caption).foregroundStyle(DS.Colors.ink3)
+            }
+            HStack(spacing: DS.Spacing.sm) {
+                keyField
+                testButton
+                addButton
+            }
+            statusLines
+        }
+        #else
+        SettingsSection("API key", footer: "Keys are stored in your system Keychain.") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("New key for \(provider.rawValue)").typography(.caption).foregroundStyle(DS.Colors.ink3)
+                keyField
+                HStack(spacing: 10) {
+                    testButton.frame(maxWidth: .infinity)
+                    addButton.frame(maxWidth: .infinity)
+                }
+                statusLines
+            }
+            .padding(.top, 14)
+            .padding(.horizontal, DS.Spacing.md)
+            .padding(.bottom, DS.Spacing.md)
+        }
+        #endif
+    }
+
+    private var keyField: some View {
+        HStack(spacing: DS.Spacing.sm) {
+            Icon(.apiKey, size: 16).foregroundStyle(DS.Colors.ink3)
+            Group {
+                let prompt = Text(DS.dense("Paste a key", mac: "Paste another \(provider.rawValue) key")).foregroundColor(DS.Colors.ink3)
+                if draft.isVisible {
+                    TextField("", text: $draft.text, prompt: prompt)
+                } else {
+                    SecureField("", text: $draft.text, prompt: prompt)
+                }
+            }
+            .textFieldStyle(.plain)
+            .font(.system(.body, design: .monospaced))
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+            .accessibilityLabel("New key for \(provider.rawValue)")
+            Button { draft.isVisible.toggle() } label: {
+                Icon(.view, size: DS.dense(20, mac: 15)).foregroundStyle(DS.Colors.ink2)
+                    .frame(width: DS.dense(44, mac: 24), height: DS.dense(44, mac: 24))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(draft.isVisible ? "Hide key" : "Show key")
+        }
+        .padding(.leading, DS.Spacing.ms)
+        .frame(minHeight: DS.dense(44, mac: 30))
+        .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous))
+    }
+
+    private var testButton: some View {
+        Button(action: test) {
+            Text(draft.isTesting ? "Testing…" : "Test connection").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: DS.dense(CGFloat?.some(.infinity), mac: nil))
+        }
+        .buttonStyle(.quiet)
+        .controlSize(DS.dense(ControlSize.large, mac: .regular))
+        .disabled(draft.trimmed.isEmpty || draft.isTesting || draft.isSaving)
+    }
+
+    private var addButton: some View {
+        Button(action: add) {
+            Text(draft.isSaving ? "Adding…" : "Add key").frame(maxWidth: DS.dense(CGFloat?.some(.infinity), mac: nil))
+        }
+        .buttonStyle(DS.dense(PipelineButtonStyle.ink, mac: PipelineButtonStyle.quiet))
+        .controlSize(DS.dense(ControlSize.large, mac: .regular))
+        .disabled(!draft.isValidated(for: provider) || draft.isTesting || draft.isSaving)
+    }
+
+    @ViewBuilder
+    private var statusLines: some View {
+        if draft.testPassed {
+            SettingsStatusLine(text: "Connection works. You can add this key now.")
+        }
+        if draft.justAdded {
+            SettingsStatusLine(text: "Key added.")
+        }
+        if let error = draft.error {
+            SettingsStatusLine(text: error, failed: true)
+        }
+        if !draft.testPassed && !draft.justAdded && draft.error == nil && !viewModel.hasAPIKey(for: provider) {
+            ApplicationStateLine(text: "No API key for \(provider.rawValue) yet. AI features stay off until one is added.", tone: .warning)
+        }
+    }
+
+    private func test() {
+        guard !draft.isTesting else { return }
+        let candidate = draft.text
+        let current = provider
+        Task { @MainActor in
+            draft.isTesting = true
+            draft.invalidate()
+            draft.justAdded = false
+            do {
+                let models = try await viewModel.validateAPIKeyConnection(candidate, for: current)
+                draft.validatedModels = models
+                draft.validatedFingerprint = "\(current.providerID)|\(candidate.trimmingCharacters(in: .whitespacesAndNewlines))"
+                draft.testPassed = true
+            } catch {
+                draft.error = "Connection failed: \(error.localizedDescription)"
+            }
+            draft.isTesting = false
+        }
+    }
+
+    private func add() {
+        guard !draft.isSaving, draft.isValidated(for: provider) else { return }
+        let candidate = draft.text
+        let models = draft.validatedModels
+        let current = provider
+        draft.isSaving = true
+        do {
+            try viewModel.saveValidatedAPIKey(candidate, models: models, for: current)
+            draft = APIKeyDraft()
+            draft.justAdded = true
+            onAdded()
+            resetTask?.cancel()
+            resetTask = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { return }
+                draft.justAdded = false
+            }
+        } catch {
+            draft.error = "Could not save API key: \(error.localizedDescription)"
+            draft.isSaving = false
+        }
+    }
+}
+
+// MARK: - Saved keys
+
+private struct AISavedKeysSection: View {
+    let provider: AIProvider
+    let keys: [String]
+    let move: (Int, Int) -> Void
+    let remove: (Int) -> Void
+
+    var body: some View {
+        #if os(macOS)
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.sm) {
+                Text("Saved keys").typography(.section).foregroundStyle(DS.Colors.ink3)
+                Text("Used from the top. If the first key fails, the next one is tried.").typography(.caption).foregroundStyle(DS.Colors.ink3)
+            }
+            VStack(spacing: 0) {
+                Hairline()
+                if keys.isEmpty {
+                    emptyLine.padding(.vertical, 10)
+                    Hairline()
+                }
+                ForEach(Array(keys.enumerated()), id: \.offset) { index, key in
+                    row(index: index, key: key)
+                    Hairline()
+                }
+            }
+        }
+        #else
+        SettingsSection("Saved keys", footer: keys.isEmpty ? nil : "Keys are tried from the top. The first is primary, and the next is used if it fails.") {
+            if keys.isEmpty {
+                SettingsRow { emptyLine }
+            }
+            ForEach(Array(keys.enumerated()), id: \.offset) { index, key in
+                if index > 0 { Hairline() }
+                row(index: index, key: key)
+            }
+        }
+        #endif
+    }
+
+    private var emptyLine: some View {
+        Text("No keys saved yet for \(provider.rawValue).")
+            .typography(.footnote)
+            .foregroundStyle(DS.Colors.ink2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func row(index: Int, key: String) -> some View {
+        SettingsRow {
+            Text("\(index + 1)").typography(.body).monospacedDigit().foregroundStyle(DS.Colors.ink2).frame(minWidth: 16)
+            #if os(macOS)
+            Text("Key ending \(ending(of: key))").font(.system(size: 12.5, design: .monospaced)).foregroundStyle(DS.Colors.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if index == 0 {
+                Text("Primary").typography(.caption).fontWeight(.semibold).foregroundStyle(DS.Colors.onInk)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(DS.Colors.ink, in: Capsule())
+            } else {
+                Button("Make primary") { move(index, 0) }.buttonStyle(.quiet).controlSize(.small)
+            }
+            #else
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Key ending \(ending(of: key))").typography(.headline).foregroundStyle(DS.Colors.ink)
+                Text(index == 0 ? "Primary" : "Fallback").typography(.footnote).foregroundStyle(DS.Colors.ink2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            #endif
+            orderControl(index: index)
+            Button { remove(index) } label: {
+                Icon(.delete, size: DS.dense(20, mac: 14))
+                    .foregroundStyle(DS.dense(DS.Colors.ink, mac: DS.Colors.destructive))
+                    .frame(width: DS.dense(44, mac: 24), height: DS.dense(44, mac: 24))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove key ending \(ending(of: key))")
+        }
+    }
+
+    private func orderControl(index: Int) -> some View {
+        HStack(spacing: 0) {
+            orderButton(up: true, index: index).disabled(index == 0)
+            orderButton(up: false, index: index).disabled(index == keys.count - 1)
+        }
+        .background(DS.dense(DS.Colors.inset, mac: Color.clear), in: Capsule())
+    }
+
+    private func orderButton(up: Bool, index: Int) -> some View {
+        Button { move(index, up ? index - 1 : index + 1) } label: {
+            Icon(.expand, size: DS.dense(18, mac: 13))
+                .rotationEffect(.degrees(up ? 180 : 0))
+                .foregroundStyle(DS.Colors.ink)
+                .frame(width: DS.dense(36, mac: 22), height: DS.dense(36, mac: 22))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(DimWhenDisabled())
+        .accessibilityLabel(up ? "Move up" : "Move down")
+    }
+
+    private func ending(of key: String) -> String {
+        String(key.trimmingCharacters(in: .whitespacesAndNewlines).suffix(4))
+    }
+}
+
+private struct DimWhenDisabled: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.3)
+    }
+}
+
+// MARK: - About
+
+private struct AIProviderAbout: View {
+    let provider: AIProvider
+
+    var body: some View {
+        let descriptor = provider.descriptor
+        if !descriptor.aboutText.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("About \(provider.rawValue)").typography(.section).foregroundStyle(DS.Colors.ink3)
+                Text(descriptor.aboutText).typography(.caption).foregroundStyle(DS.Colors.ink3).fixedSize(horizontal: false, vertical: true)
+                if let url = URL(string: descriptor.apiKeyURL), !descriptor.apiKeyURL.isEmpty {
+                    Link("Get an API key", destination: url).typography(.caption).foregroundStyle(DS.Colors.ink).underline()
+                }
+            }
+            .padding(.horizontal, DS.dense(4, mac: 0))
+        }
     }
 }

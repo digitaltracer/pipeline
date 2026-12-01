@@ -7,6 +7,31 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D66000000000000000005005 /* OfferComparisonParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66000000000000000000005 /* OfferComparisonParts.swift */; };
+		D66000000000000000005002 /* SettingsParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66000000000000000000002 /* SettingsParts.swift */; };
+		D66000000000000000005003 /* SearchProfileSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66000000000000000000003 /* SearchProfileSettingsView.swift */; };
+		D66000000000000000005004 /* NotificationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66000000000000000000004 /* NotificationSettingsView.swift */; };
+		D66000000000000000005001 /* IntegrationsHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66000000000000000000001 /* IntegrationsHubView.swift */; };
+		D65000000000000000005003 /* DiscoverParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65000000000000000000003 /* DiscoverParts.swift */; };
+		D65000000000000000005001 /* InsightsParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65000000000000000000001 /* InsightsParts.swift */; };
+		D65000000000000000005002 /* InsightsSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65000000000000000000002 /* InsightsSearchView.swift */; };
+		D64000000000000000005001 /* ApplicationTabParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D64000000000000000000001 /* ApplicationTabParts.swift */; };
+		D63000000000000000005001 /* NewApplicationParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D63000000000000000000001 /* NewApplicationParts.swift */; };
+		D62000000000000000005001 /* ApplicationScreenParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D62000000000000000000001 /* ApplicationScreenParts.swift */; };
+		D61000000000000000005001 /* PipelineRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D61000000000000000000001 /* PipelineRow.swift */; };
+		D61000000000000000005002 /* PipelineSortFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D61000000000000000000002 /* PipelineSortFilter.swift */; };
+		D60000000000000000000031 /* TodayAgenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000011 /* TodayAgenda.swift */; };
+		D60000000000000000000032 /* TodayActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000012 /* TodayActions.swift */; };
+		D60000000000000000000033 /* TodayRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000013 /* TodayRows.swift */; };
+		D60000000000000000000034 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000014 /* TodayView.swift */; };
+		D60000000000000000000035 /* PhoneDock.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000015 /* PhoneDock.swift */; };
+		D60000000000000000000036 /* InsightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000016 /* InsightsView.swift */; };
+		D60000000000000000000037 /* PipelineFilterBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000017 /* PipelineFilterBar.swift */; };
+		D60000000000000000000038 /* ToolkitHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000018 /* ToolkitHubView.swift */; };
+		D50000000000000000000021 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000011 /* DesignSystem.swift */; };
+		D50000000000000000000022 /* DesignComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000012 /* DesignComponents.swift */; };
+		D50000000000000000000023 /* StageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000013 /* StageViews.swift */; };
+		D50000000000000000000024 /* AppIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000014 /* AppIcon.swift */; };
 		000000000000000000000001 /* PipelineApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000001 /* PipelineApp.swift */; };
 		000000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000002 /* ContentView.swift */; };
 		000000000000000000000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000003 /* Assets.xcassets */; };
@@ -21,12 +46,8 @@
 		000000000000000000000018 /* MainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000018 /* MainView.swift */; };
 		000000000000000000000019 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000019 /* SidebarView.swift */; };
 		000000000000000000000020 /* ApplicationListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000020 /* ApplicationListView.swift */; };
-		000000000000000000000021 /* StatsBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000021 /* StatsBarView.swift */; };
-		000000000000000000000022 /* JobCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000022 /* JobCardView.swift */; };
 		000000000000000000000023 /* JobDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000023 /* JobDetailView.swift */; };
-		000000000000000000000024 /* JobDetailHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000024 /* JobDetailHeaderView.swift */; };
 		000000000000000000000025 /* JobDetailFieldsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000025 /* JobDetailFieldsView.swift */; };
-		000000000000000000000026 /* InterviewStageIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000026 /* InterviewStageIndicator.swift */; };
 		000000000000000000000027 /* JobDescriptionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000027 /* JobDescriptionView.swift */; };
 		000000000000000000000028 /* InterviewHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000028 /* InterviewHistoryView.swift */; };
 		000000000000000000000029 /* AddApplicationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000029 /* AddApplicationView.swift */; };
@@ -42,7 +63,7 @@
 		000000000000000000000039 /* PlatformIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000039 /* PlatformIcon.swift */; };
 		000000000000000000000040 /* CompanyAvatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000040 /* CompanyAvatar.swift */; };
 		000000000000000000000041 /* SearchBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000041 /* SearchBar.swift */; };
-		000000000000000000000042 /* StarRating.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000042 /* StarRating.swift */; };
+		000000000000000000000042 /* ScoreSegments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000042 /* ScoreSegments.swift */; };
 		000000000000000000000043 /* SalaryRangeDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000043 /* SalaryRangeDisplay.swift */; };
 		000000000000000000000044 /* AIServiceProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000044 /* AIServiceProtocol.swift */; };
 		000000000000000000000045 /* OpenAIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000045 /* OpenAIService.swift */; };
@@ -63,7 +84,7 @@
 		000000000000000000000062 /* FollowUpDrafterViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000062 /* FollowUpDrafterViewModel.swift */; };
 		000000000000000000000063 /* FollowUpDrafterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000063 /* FollowUpDrafterView.swift */; };
 		000000000000000000000064 /* DashboardViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000064 /* DashboardViewModel.swift */; };
-		000000000000000000000065 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000065 /* DashboardView.swift */; };
+		000000000000000000000065 /* CyclesAndGoalsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000065 /* CyclesAndGoalsSheet.swift */; };
 		000000000000000000000066 /* ResumeWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000066 /* ResumeWorkspaceView.swift */; };
 		000000000000000000000067 /* ResumeServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000067 /* ResumeServices.swift */; };
 		000000000000000000000068 /* ResumeTemplate.json in Resources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000068 /* ResumeTemplate.json */; };
@@ -72,7 +93,7 @@
 		000000000000000000000071 /* AIUsageLedgerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000071 /* AIUsageLedgerService.swift */; };
 		000000000000000000000072 /* AIPricingDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000072 /* AIPricingDefaults.swift */; };
 		000000000000000000000073 /* CostCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000073 /* CostCenterView.swift */; };
-		000000000000000000000074 /* tectonic in Resources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000074 /* tectonic */; };
+		000000000000000000000074 /* tectonic in Resources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000074 /* tectonic */; platformFilters = (macos, ); };
 		000000000000000000000075 /* ResumeTemplate.tex in Resources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000075 /* ResumeTemplate.tex */; };
 		000000000000000000000076 /* MainDestination.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000076 /* MainDestination.swift */; };
 		000000000000000000000077 /* ContactsListViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000077 /* ContactsListViewModel.swift */; };
@@ -87,13 +108,12 @@
 		000000000000000000000086 /* AppLockService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000086 /* AppLockService.swift */; };
 		000000000000000000000087 /* AppLockCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000087 /* AppLockCoordinator.swift */; };
 		000000000000000000000088 /* AppLockRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000088 /* AppLockRootView.swift */; };
-		000000000000000000000089 /* SecuritySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000089 /* SecuritySettingsView.swift */; };
+		000000000000000000000089 /* PrivacySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000089 /* PrivacySettingsView.swift */; };
 		000000000000000000000090 /* PrivacyPolicy.md in Resources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000090 /* PrivacyPolicy.md */; };
 		000000000000000000000091 /* JobDescriptionDenoiseViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000091 /* JobDescriptionDenoiseViewModel.swift */; };
 		000000000000000000000092 /* CoverLetterTemplate.tex in Resources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000092 /* CoverLetterTemplate.tex */; };
 		000000000000000000000093 /* ChecklistSuggestionsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000093 /* ChecklistSuggestionsViewModel.swift */; };
 		000000000000000000000094 /* JobMatchScoringCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000094 /* JobMatchScoringCoordinator.swift */; };
-		000000000000000000000095 /* JobMatchBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000095 /* JobMatchBadge.swift */; };
 		000000000000000000000096 /* JobMatchSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000096 /* JobMatchSection.swift */; };
 		000000000000000000000097 /* ATSCompatibilitySection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000097 /* ATSCompatibilitySection.swift */; };
 		000000000000000000000098 /* ATSCompatibilityCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000098 /* ATSCompatibilityCoordinator.swift */; };
@@ -102,7 +122,6 @@
 		000000000000000000000101 /* OfferComparisonWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000101 /* OfferComparisonWorkspaceView.swift */; };
 		000000000000000000000102 /* OfferComparisonExportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000102 /* OfferComparisonExportService.swift */; };
 		000000000000000000000103 /* OnboardingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000103 /* OnboardingStore.swift */; };
-		000000000000000000000104 /* OnboardingDemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000104 /* OnboardingDemoData.swift */; };
 		000000000000000000000105 /* OnboardingGuidanceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000105 /* OnboardingGuidanceViews.swift */; };
 		000000000000000000000106 /* OnboardingFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000106 /* OnboardingFlowView.swift */; };
 		000000000000000000000107 /* SkillAdditionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000107 /* SkillAdditionViewModel.swift */; };
@@ -112,6 +131,11 @@
 		000000000000000000000111 /* DiscoveryWatchlistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000111 /* DiscoveryWatchlistView.swift */; };
 		000000000000000000000112 /* DiscoveryProfileDraftControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000112 /* DiscoveryProfileDraftControl.swift */; };
 		000000000000000000000113 /* DiscoverySuggestionsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000113 /* DiscoverySuggestionsSection.swift */; };
+		0000000000000000000009E1 /* PrepPlanViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1000000000000000000009E1 /* PrepPlanViewModel.swift */; };
+		0000000000000000000009E2 /* NewPrepPlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1000000000000000000009E2 /* NewPrepPlanView.swift */; };
+		0000000000000000000009E3 /* PrepPlanDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1000000000000000000009E3 /* PrepPlanDetailView.swift */; };
+		0000000000000000000009E4 /* PrepWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1000000000000000000009E4 /* PrepWorkspaceView.swift */; };
+		0000000000000000000009E5 /* UITestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1000000000000000000009E5 /* UITestSupport.swift */; };
 		800000000000000000000001 /* PipelineKit in Frameworks */ = {isa = PBXBuildFile; productRef = 900000000000000000000001 /* PipelineKit */; };
 		A00000000000000000000010 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A01000000000000000000010 /* SafariWebExtensionHandler.swift */; };
 		A00000000000000000000020 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = A01000000000000000000020 /* manifest.json */; };
@@ -131,6 +155,7 @@
 		B00000000000000000000030 /* PipelineKit in Frameworks */ = {isa = PBXBuildFile; productRef = B09000000000000000000010 /* PipelineKit */; };
 		B00000000000000000000100 /* PipelineNativeHost in Embed Executables */ = {isa = PBXBuildFile; fileRef = B01000000000000000000200 /* PipelineNativeHost */; platformFilters = (macos, ); settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		B00000000000000000000200 /* io.github.digitaltracer.pipeline.discovery.plist in Embed LaunchAgents */ = {isa = PBXBuildFile; fileRef = B01000000000000000000030 /* io.github.digitaltracer.pipeline.discovery.plist */; platformFilters = (macos, ); };
+		C10000000000000000000001 /* PipelineTourUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* PipelineTourUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -147,6 +172,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = B04000000000000000010010;
 			remoteInfo = PipelineNativeHost;
+		};
+		C1000000000000000000000B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 600000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 400000000000000000000001;
+			remoteInfo = Pipeline;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -187,6 +219,31 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D66000000000000000000005 /* OfferComparisonParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfferComparisonParts.swift; sourceTree = "<group>"; };
+		D66000000000000000000002 /* SettingsParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsParts.swift; sourceTree = "<group>"; };
+		D66000000000000000000003 /* SearchProfileSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchProfileSettingsView.swift; sourceTree = "<group>"; };
+		D66000000000000000000004 /* NotificationSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationSettingsView.swift; sourceTree = "<group>"; };
+		D66000000000000000000001 /* IntegrationsHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntegrationsHubView.swift; sourceTree = "<group>"; };
+		D65000000000000000000003 /* DiscoverParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverParts.swift; sourceTree = "<group>"; };
+		D65000000000000000000001 /* InsightsParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsParts.swift; sourceTree = "<group>"; };
+		D65000000000000000000002 /* InsightsSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsSearchView.swift; sourceTree = "<group>"; };
+		D64000000000000000000001 /* ApplicationTabParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationTabParts.swift; sourceTree = "<group>"; };
+		D63000000000000000000001 /* NewApplicationParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewApplicationParts.swift; sourceTree = "<group>"; };
+		D62000000000000000000001 /* ApplicationScreenParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationScreenParts.swift; sourceTree = "<group>"; };
+		D61000000000000000000001 /* PipelineRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineRow.swift; sourceTree = "<group>"; };
+		D61000000000000000000002 /* PipelineSortFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineSortFilter.swift; sourceTree = "<group>"; };
+		D60000000000000000000011 /* TodayAgenda.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayAgenda.swift; sourceTree = "<group>"; };
+		D60000000000000000000012 /* TodayActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayActions.swift; sourceTree = "<group>"; };
+		D60000000000000000000013 /* TodayRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayRows.swift; sourceTree = "<group>"; };
+		D60000000000000000000014 /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
+		D60000000000000000000015 /* PhoneDock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneDock.swift; sourceTree = "<group>"; };
+		D60000000000000000000016 /* InsightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsView.swift; sourceTree = "<group>"; };
+		D60000000000000000000017 /* PipelineFilterBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineFilterBar.swift; sourceTree = "<group>"; };
+		D60000000000000000000018 /* ToolkitHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolkitHubView.swift; sourceTree = "<group>"; };
+		D50000000000000000000011 /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
+		D50000000000000000000012 /* DesignComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignComponents.swift; sourceTree = "<group>"; };
+		D50000000000000000000013 /* StageViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageViews.swift; sourceTree = "<group>"; };
+		D50000000000000000000014 /* AppIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIcon.swift; sourceTree = "<group>"; };
 		100000000000000000000000 /* Pipeline.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pipeline.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		100000000000000000000001 /* PipelineApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineApp.swift; sourceTree = "<group>"; };
 		100000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -202,12 +259,8 @@
 		100000000000000000000018 /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
 		100000000000000000000019 /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
 		100000000000000000000020 /* ApplicationListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationListView.swift; sourceTree = "<group>"; };
-		100000000000000000000021 /* StatsBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsBarView.swift; sourceTree = "<group>"; };
-		100000000000000000000022 /* JobCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobCardView.swift; sourceTree = "<group>"; };
 		100000000000000000000023 /* JobDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobDetailView.swift; sourceTree = "<group>"; };
-		100000000000000000000024 /* JobDetailHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobDetailHeaderView.swift; sourceTree = "<group>"; };
 		100000000000000000000025 /* JobDetailFieldsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobDetailFieldsView.swift; sourceTree = "<group>"; };
-		100000000000000000000026 /* InterviewStageIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterviewStageIndicator.swift; sourceTree = "<group>"; };
 		100000000000000000000027 /* JobDescriptionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobDescriptionView.swift; sourceTree = "<group>"; };
 		100000000000000000000028 /* InterviewHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterviewHistoryView.swift; sourceTree = "<group>"; };
 		100000000000000000000029 /* AddApplicationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddApplicationView.swift; sourceTree = "<group>"; };
@@ -223,7 +276,7 @@
 		100000000000000000000039 /* PlatformIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformIcon.swift; sourceTree = "<group>"; };
 		100000000000000000000040 /* CompanyAvatar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanyAvatar.swift; sourceTree = "<group>"; };
 		100000000000000000000041 /* SearchBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchBar.swift; sourceTree = "<group>"; };
-		100000000000000000000042 /* StarRating.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarRating.swift; sourceTree = "<group>"; };
+		100000000000000000000042 /* ScoreSegments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreSegments.swift; sourceTree = "<group>"; };
 		100000000000000000000043 /* SalaryRangeDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SalaryRangeDisplay.swift; sourceTree = "<group>"; };
 		100000000000000000000044 /* AIServiceProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIServiceProtocol.swift; sourceTree = "<group>"; };
 		100000000000000000000045 /* OpenAIService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenAIService.swift; sourceTree = "<group>"; };
@@ -245,7 +298,7 @@
 		100000000000000000000062 /* FollowUpDrafterViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowUpDrafterViewModel.swift; sourceTree = "<group>"; };
 		100000000000000000000063 /* FollowUpDrafterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowUpDrafterView.swift; sourceTree = "<group>"; };
 		100000000000000000000064 /* DashboardViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardViewModel.swift; sourceTree = "<group>"; };
-		100000000000000000000065 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
+		100000000000000000000065 /* CyclesAndGoalsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CyclesAndGoalsSheet.swift; sourceTree = "<group>"; };
 		100000000000000000000066 /* ResumeWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResumeWorkspaceView.swift; sourceTree = "<group>"; };
 		100000000000000000000067 /* ResumeServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResumeServices.swift; sourceTree = "<group>"; };
 		100000000000000000000068 /* ResumeTemplate.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ResumeTemplate.json; sourceTree = "<group>"; };
@@ -269,13 +322,12 @@
 		100000000000000000000086 /* AppLockService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockService.swift; sourceTree = "<group>"; };
 		100000000000000000000087 /* AppLockCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockCoordinator.swift; sourceTree = "<group>"; };
 		100000000000000000000088 /* AppLockRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockRootView.swift; sourceTree = "<group>"; };
-		100000000000000000000089 /* SecuritySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecuritySettingsView.swift; sourceTree = "<group>"; };
+		100000000000000000000089 /* PrivacySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacySettingsView.swift; sourceTree = "<group>"; };
 		100000000000000000000090 /* PrivacyPolicy.md */ = {isa = PBXFileReference; lastKnownFileType = text; path = PrivacyPolicy.md; sourceTree = "<group>"; };
 		100000000000000000000091 /* JobDescriptionDenoiseViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobDescriptionDenoiseViewModel.swift; sourceTree = "<group>"; };
 		100000000000000000000092 /* CoverLetterTemplate.tex */ = {isa = PBXFileReference; lastKnownFileType = text; path = CoverLetterTemplate.tex; sourceTree = "<group>"; };
 		100000000000000000000093 /* ChecklistSuggestionsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChecklistSuggestionsViewModel.swift; sourceTree = "<group>"; };
 		100000000000000000000094 /* JobMatchScoringCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobMatchScoringCoordinator.swift; sourceTree = "<group>"; };
-		100000000000000000000095 /* JobMatchBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobMatchBadge.swift; sourceTree = "<group>"; };
 		100000000000000000000096 /* JobMatchSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobMatchSection.swift; sourceTree = "<group>"; };
 		100000000000000000000097 /* ATSCompatibilitySection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATSCompatibilitySection.swift; sourceTree = "<group>"; };
 		100000000000000000000098 /* ATSCompatibilityCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATSCompatibilityCoordinator.swift; sourceTree = "<group>"; };
@@ -284,7 +336,6 @@
 		100000000000000000000101 /* OfferComparisonWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfferComparisonWorkspaceView.swift; sourceTree = "<group>"; };
 		100000000000000000000102 /* OfferComparisonExportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfferComparisonExportService.swift; sourceTree = "<group>"; };
 		100000000000000000000103 /* OnboardingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingStore.swift; sourceTree = "<group>"; };
-		100000000000000000000104 /* OnboardingDemoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingDemoData.swift; sourceTree = "<group>"; };
 		100000000000000000000105 /* OnboardingGuidanceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingGuidanceViews.swift; sourceTree = "<group>"; };
 		100000000000000000000106 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowView.swift; sourceTree = "<group>"; };
 		100000000000000000000107 /* SkillAdditionViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillAdditionViewModel.swift; sourceTree = "<group>"; };
@@ -294,6 +345,11 @@
 		100000000000000000000111 /* DiscoveryWatchlistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoveryWatchlistView.swift; sourceTree = "<group>"; };
 		100000000000000000000112 /* DiscoveryProfileDraftControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoveryProfileDraftControl.swift; sourceTree = "<group>"; };
 		100000000000000000000113 /* DiscoverySuggestionsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverySuggestionsSection.swift; sourceTree = "<group>"; };
+		1000000000000000000009E1 /* PrepPlanViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrepPlanViewModel.swift; sourceTree = "<group>"; };
+		1000000000000000000009E2 /* NewPrepPlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewPrepPlanView.swift; sourceTree = "<group>"; };
+		1000000000000000000009E3 /* PrepPlanDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrepPlanDetailView.swift; sourceTree = "<group>"; };
+		1000000000000000000009E4 /* PrepWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrepWorkspaceView.swift; sourceTree = "<group>"; };
+		1000000000000000000009E5 /* UITestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestSupport.swift; sourceTree = "<group>"; };
 		A01000000000000000000010 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
 		A01000000000000000000020 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		A01000000000000000000030 /* content.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = content.js; sourceTree = "<group>"; };
@@ -312,6 +368,8 @@
 		B01000000000000000000020 /* NativeMessageHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMessageHandler.swift; sourceTree = "<group>"; };
 		B01000000000000000000030 /* io.github.digitaltracer.pipeline.discovery.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = io.github.digitaltracer.pipeline.discovery.plist; sourceTree = "<group>"; };
 		B01000000000000000000200 /* PipelineNativeHost */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = PipelineNativeHost; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10000000000000000000002 /* PipelineTourUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineTourUITests.swift; sourceTree = "<group>"; };
+		C10000000000000000000003 /* PipelineUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PipelineUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -340,15 +398,54 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000000000000000000007 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		D60000000000000000000001 /* Shell */ = {
+			isa = PBXGroup;
+			children = (
+				D65000000000000000000003 /* DiscoverParts.swift */,
+				D65000000000000000000001 /* InsightsParts.swift */,
+				D65000000000000000000002 /* InsightsSearchView.swift */,
+				D61000000000000000000001 /* PipelineRow.swift */,
+				D61000000000000000000002 /* PipelineSortFilter.swift */,
+				D60000000000000000000011 /* TodayAgenda.swift */,
+				D60000000000000000000012 /* TodayActions.swift */,
+				D60000000000000000000013 /* TodayRows.swift */,
+				D60000000000000000000014 /* TodayView.swift */,
+				D60000000000000000000015 /* PhoneDock.swift */,
+				D60000000000000000000016 /* InsightsView.swift */,
+				D60000000000000000000017 /* PipelineFilterBar.swift */,
+				D60000000000000000000018 /* ToolkitHubView.swift */,
+			);
+			path = Shell;
+			sourceTree = "<group>";
+		};
+		D50000000000000000000001 /* DesignSystem */ = {
+			isa = PBXGroup;
+			children = (
+				D50000000000000000000011 /* DesignSystem.swift */,
+				D50000000000000000000012 /* DesignComponents.swift */,
+				D50000000000000000000013 /* StageViews.swift */,
+				D50000000000000000000014 /* AppIcon.swift */,
+			);
+			path = DesignSystem;
+			sourceTree = "<group>";
+		};
 		300000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
 				300000000000000000000002 /* Pipeline */,
 				A03000000000000000000010 /* PipelineSafariExtension */,
 				B03000000000000000000010 /* PipelineNativeHost */,
+				C10000000000000000000004 /* PipelineUITests */,
 				300000000000000000000003 /* Products */,
 				A03000000000000000000030 /* Frameworks */,
 			);
@@ -363,6 +460,7 @@
 				300000000000000000000005 /* ViewModels */,
 				300000000000000000000006 /* Views */,
 				300000000000000000000007 /* Services */,
+				D50000000000000000000001 /* DesignSystem */,
 				300000000000000000000008 /* Utilities */,
 				300000000000000000000009 /* Resources */,
 				100000000000000000000055 /* Pipeline.entitlements */,
@@ -376,6 +474,7 @@
 				100000000000000000000000 /* Pipeline.app */,
 				A01000000000000000000200 /* PipelineSafariExtension.appex */,
 				B01000000000000000000200 /* PipelineNativeHost */,
+				C10000000000000000000003 /* PipelineUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -402,6 +501,7 @@
 				100000000000000000000017 /* AIParsingViewModel.swift */,
 				100000000000000000000056 /* KanbanViewModel.swift */,
 				100000000000000000000060 /* InterviewPrepViewModel.swift */,
+				1000000000000000000009E1 /* PrepPlanViewModel.swift */,
 				100000000000000000000062 /* FollowUpDrafterViewModel.swift */,
 				100000000000000000000064 /* DashboardViewModel.swift */,
 				100000000000000000000077 /* ContactsListViewModel.swift */,
@@ -417,8 +517,8 @@
 		300000000000000000000006 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				D60000000000000000000001 /* Shell */,
 				300000000000000000000011 /* Main */,
-				300000000000000000000012 /* JobCard */,
 				300000000000000000000013 /* Detail */,
 				300000000000000000000014 /* Forms */,
 				300000000000000000000015 /* Settings */,
@@ -454,6 +554,7 @@
 				100000000000000000000052 /* DateFormatters.swift */,
 				100000000000000000000053 /* URLHelpers.swift */,
 				100000000000000000000054 /* Constants.swift */,
+				1000000000000000000009E5 /* UITestSupport.swift */,
 				100000000000000000000072 /* AIPricingDefaults.swift */,
 			);
 			path = Utilities;
@@ -476,13 +577,16 @@
 		300000000000000000000011 /* Main */ = {
 			isa = PBXGroup;
 			children = (
+				D66000000000000000000005 /* OfferComparisonParts.swift */,
 				100000000000000000000018 /* MainView.swift */,
 				100000000000000000000019 /* SidebarView.swift */,
 				100000000000000000000020 /* ApplicationListView.swift */,
-				100000000000000000000021 /* StatsBarView.swift */,
-				100000000000000000000065 /* DashboardView.swift */,
+				100000000000000000000065 /* CyclesAndGoalsSheet.swift */,
 				100000000000000000000100 /* WeeklyDigestView.swift */,
 				100000000000000000000073 /* CostCenterView.swift */,
+				1000000000000000000009E4 /* PrepWorkspaceView.swift */,
+				1000000000000000000009E3 /* PrepPlanDetailView.swift */,
+				1000000000000000000009E2 /* NewPrepPlanView.swift */,
 				100000000000000000000066 /* ResumeWorkspaceView.swift */,
 				100000000000000000000101 /* OfferComparisonWorkspaceView.swift */,
 				100000000000000000000110 /* DiscoverView.swift */,
@@ -492,21 +596,13 @@
 			path = Main;
 			sourceTree = "<group>";
 		};
-		300000000000000000000012 /* JobCard */ = {
-			isa = PBXGroup;
-			children = (
-				100000000000000000000022 /* JobCardView.swift */,
-			);
-			path = JobCard;
-			sourceTree = "<group>";
-		};
 		300000000000000000000013 /* Detail */ = {
 			isa = PBXGroup;
 			children = (
+				D64000000000000000000001 /* ApplicationTabParts.swift */,
+				D62000000000000000000001 /* ApplicationScreenParts.swift */,
 				100000000000000000000023 /* JobDetailView.swift */,
-				100000000000000000000024 /* JobDetailHeaderView.swift */,
 				100000000000000000000025 /* JobDetailFieldsView.swift */,
-				100000000000000000000026 /* InterviewStageIndicator.swift */,
 				100000000000000000000027 /* JobDescriptionView.swift */,
 				100000000000000000000028 /* InterviewHistoryView.swift */,
 				100000000000000000000061 /* InterviewPrepView.swift */,
@@ -522,6 +618,7 @@
 		300000000000000000000014 /* Forms */ = {
 			isa = PBXGroup;
 			children = (
+				D63000000000000000000001 /* NewApplicationParts.swift */,
 				100000000000000000000029 /* AddApplicationView.swift */,
 				100000000000000000000030 /* ManualEntryFormView.swift */,
 				100000000000000000000031 /* AIParseFormView.swift */,
@@ -538,10 +635,14 @@
 		300000000000000000000015 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				D66000000000000000000002 /* SettingsParts.swift */,
+				D66000000000000000000003 /* SearchProfileSettingsView.swift */,
+				D66000000000000000000004 /* NotificationSettingsView.swift */,
+				D66000000000000000000001 /* IntegrationsHubView.swift */,
 				100000000000000000000034 /* SettingsView.swift */,
 				100000000000000000000035 /* AppearanceSettingsView.swift */,
 				100000000000000000000036 /* AIProviderSettingsView.swift */,
-				100000000000000000000089 /* SecuritySettingsView.swift */,
+				100000000000000000000089 /* PrivacySettingsView.swift */,
 				100000000000000000000112 /* DiscoveryProfileDraftControl.swift */,
 			);
 			path = Settings;
@@ -555,11 +656,10 @@
 				100000000000000000000039 /* PlatformIcon.swift */,
 				100000000000000000000040 /* CompanyAvatar.swift */,
 				100000000000000000000041 /* SearchBar.swift */,
-				100000000000000000000042 /* StarRating.swift */,
+				100000000000000000000042 /* ScoreSegments.swift */,
 				100000000000000000000043 /* SalaryRangeDisplay.swift */,
 				100000000000000000000070 /* ChainedVerticalScrollContainer.swift */,
 				100000000000000000000088 /* AppLockRootView.swift */,
-				100000000000000000000095 /* JobMatchBadge.swift */,
 				100000000000000000000108 /* SkillAdditionSheet.swift */,
 			);
 			path = Components;
@@ -598,7 +698,6 @@
 		300000000000000000000020 /* Onboarding */ = {
 			isa = PBXGroup;
 			children = (
-				100000000000000000000104 /* OnboardingDemoData.swift */,
 				100000000000000000000105 /* OnboardingGuidanceViews.swift */,
 				100000000000000000000106 /* OnboardingFlowView.swift */,
 			);
@@ -648,6 +747,14 @@
 				B01000000000000000000030 /* io.github.digitaltracer.pipeline.discovery.plist */,
 			);
 			path = PipelineNativeHost;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000004 /* PipelineUITests */ = {
+			isa = PBXGroup;
+			children = (
+				C10000000000000000000002 /* PipelineTourUITests.swift */,
+			);
+			path = PipelineUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -719,6 +826,23 @@
 			productReference = B01000000000000000000200 /* PipelineNativeHost */;
 			productType = "com.apple.product-type.tool";
 		};
+		C10000000000000000000005 /* PipelineUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000000000000000000008 /* Build configuration list for PBXNativeTarget "PipelineUITests" */;
+			buildPhases = (
+				C10000000000000000000006 /* Sources */,
+				C10000000000000000000007 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C1000000000000000000000C /* PBXTargetDependency */,
+			);
+			name = PipelineUITests;
+			productName = PipelineUITests;
+			productReference = C10000000000000000000003 /* PipelineUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -759,6 +883,7 @@
 				400000000000000000000001 /* Pipeline */,
 				A04000000000000000010010 /* PipelineSafariExtension */,
 				B04000000000000000010010 /* PipelineNativeHost */,
+				C10000000000000000000005 /* PipelineUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -855,6 +980,7 @@
 				000000000000000000000017 /* AIParsingViewModel.swift in Sources */,
 				000000000000000000000056 /* KanbanViewModel.swift in Sources */,
 				000000000000000000000060 /* InterviewPrepViewModel.swift in Sources */,
+				0000000000000000000009E1 /* PrepPlanViewModel.swift in Sources */,
 				000000000000000000000062 /* FollowUpDrafterViewModel.swift in Sources */,
 				000000000000000000000064 /* DashboardViewModel.swift in Sources */,
 				000000000000000000000077 /* ContactsListViewModel.swift in Sources */,
@@ -863,28 +989,26 @@
 				000000000000000000000018 /* MainView.swift in Sources */,
 				000000000000000000000019 /* SidebarView.swift in Sources */,
 				000000000000000000000020 /* ApplicationListView.swift in Sources */,
-				000000000000000000000021 /* StatsBarView.swift in Sources */,
-				000000000000000000000065 /* DashboardView.swift in Sources */,
+				000000000000000000000065 /* CyclesAndGoalsSheet.swift in Sources */,
 				000000000000000000000100 /* WeeklyDigestView.swift in Sources */,
 				000000000000000000000101 /* OfferComparisonWorkspaceView.swift in Sources */,
 				000000000000000000000110 /* DiscoverView.swift in Sources */,
 				000000000000000000000111 /* DiscoveryWatchlistView.swift in Sources */,
 				000000000000000000000113 /* DiscoverySuggestionsSection.swift in Sources */,
 				000000000000000000000073 /* CostCenterView.swift in Sources */,
+				0000000000000000000009E4 /* PrepWorkspaceView.swift in Sources */,
+				0000000000000000000009E3 /* PrepPlanDetailView.swift in Sources */,
+				0000000000000000000009E2 /* NewPrepPlanView.swift in Sources */,
 				000000000000000000000066 /* ResumeWorkspaceView.swift in Sources */,
-				000000000000000000000104 /* OnboardingDemoData.swift in Sources */,
 				000000000000000000000105 /* OnboardingGuidanceViews.swift in Sources */,
 				000000000000000000000106 /* OnboardingFlowView.swift in Sources */,
 				000000000000000000000078 /* ContactsListView.swift in Sources */,
 				000000000000000000000079 /* ContactDetailView.swift in Sources */,
-				000000000000000000000022 /* JobCardView.swift in Sources */,
 				000000000000000000000057 /* KanbanCardView.swift in Sources */,
 				000000000000000000000058 /* KanbanColumnView.swift in Sources */,
 				000000000000000000000059 /* KanbanBoardView.swift in Sources */,
 				000000000000000000000023 /* JobDetailView.swift in Sources */,
-				000000000000000000000024 /* JobDetailHeaderView.swift in Sources */,
 				000000000000000000000025 /* JobDetailFieldsView.swift in Sources */,
-				000000000000000000000026 /* InterviewStageIndicator.swift in Sources */,
 				000000000000000000000027 /* JobDescriptionView.swift in Sources */,
 				000000000000000000000028 /* InterviewHistoryView.swift in Sources */,
 				000000000000000000000061 /* InterviewPrepView.swift in Sources */,
@@ -905,18 +1029,17 @@
 				000000000000000000000034 /* SettingsView.swift in Sources */,
 				000000000000000000000035 /* AppearanceSettingsView.swift in Sources */,
 				000000000000000000000036 /* AIProviderSettingsView.swift in Sources */,
-				000000000000000000000089 /* SecuritySettingsView.swift in Sources */,
+				000000000000000000000089 /* PrivacySettingsView.swift in Sources */,
 				000000000000000000000112 /* DiscoveryProfileDraftControl.swift in Sources */,
 				000000000000000000000037 /* StatusBadge.swift in Sources */,
 				000000000000000000000038 /* PriorityFlag.swift in Sources */,
 				000000000000000000000039 /* PlatformIcon.swift in Sources */,
 				000000000000000000000040 /* CompanyAvatar.swift in Sources */,
 				000000000000000000000041 /* SearchBar.swift in Sources */,
-				000000000000000000000042 /* StarRating.swift in Sources */,
+				000000000000000000000042 /* ScoreSegments.swift in Sources */,
 				000000000000000000000043 /* SalaryRangeDisplay.swift in Sources */,
 				000000000000000000000070 /* ChainedVerticalScrollContainer.swift in Sources */,
 				000000000000000000000088 /* AppLockRootView.swift in Sources */,
-				000000000000000000000095 /* JobMatchBadge.swift in Sources */,
 				000000000000000000000044 /* AIServiceProtocol.swift in Sources */,
 				000000000000000000000045 /* OpenAIService.swift in Sources */,
 				000000000000000000000046 /* AnthropicService.swift in Sources */,
@@ -934,6 +1057,32 @@
 				000000000000000000000052 /* DateFormatters.swift in Sources */,
 				000000000000000000000053 /* URLHelpers.swift in Sources */,
 				000000000000000000000054 /* Constants.swift in Sources */,
+				D66000000000000000005005 /* OfferComparisonParts.swift in Sources */,
+				D66000000000000000005002 /* SettingsParts.swift in Sources */,
+				D66000000000000000005003 /* SearchProfileSettingsView.swift in Sources */,
+				D66000000000000000005004 /* NotificationSettingsView.swift in Sources */,
+				D66000000000000000005001 /* IntegrationsHubView.swift in Sources */,
+				D65000000000000000005003 /* DiscoverParts.swift in Sources */,
+				D65000000000000000005001 /* InsightsParts.swift in Sources */,
+				D65000000000000000005002 /* InsightsSearchView.swift in Sources */,
+				D64000000000000000005001 /* ApplicationTabParts.swift in Sources */,
+				D63000000000000000005001 /* NewApplicationParts.swift in Sources */,
+				D62000000000000000005001 /* ApplicationScreenParts.swift in Sources */,
+				D61000000000000000005001 /* PipelineRow.swift in Sources */,
+				D61000000000000000005002 /* PipelineSortFilter.swift in Sources */,
+				D60000000000000000000031 /* TodayAgenda.swift in Sources */,
+				D60000000000000000000032 /* TodayActions.swift in Sources */,
+				D60000000000000000000033 /* TodayRows.swift in Sources */,
+				D60000000000000000000034 /* TodayView.swift in Sources */,
+				D60000000000000000000035 /* PhoneDock.swift in Sources */,
+				D60000000000000000000036 /* InsightsView.swift in Sources */,
+				D60000000000000000000037 /* PipelineFilterBar.swift in Sources */,
+				D60000000000000000000038 /* ToolkitHubView.swift in Sources */,
+				D50000000000000000000021 /* DesignSystem.swift in Sources */,
+				D50000000000000000000022 /* DesignComponents.swift in Sources */,
+				D50000000000000000000023 /* StageViews.swift in Sources */,
+				D50000000000000000000024 /* AppIcon.swift in Sources */,
+				0000000000000000000009E5 /* UITestSupport.swift in Sources */,
 				000000000000000000000072 /* AIPricingDefaults.swift in Sources */,
 				000000000000000000000087 /* AppLockCoordinator.swift in Sources */,
 				000000000000000000000093 /* ChecklistSuggestionsViewModel.swift in Sources */,
@@ -960,6 +1109,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000000000000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C10000000000000000000001 /* PipelineTourUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -972,6 +1129,11 @@
 			isa = PBXTargetDependency;
 			target = B04000000000000000010010 /* PipelineNativeHost */;
 			targetProxy = B08000000000000000000010 /* PBXContainerItemProxy */;
+		};
+		C1000000000000000000000C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 400000000000000000000001 /* Pipeline */;
+			targetProxy = C1000000000000000000000B /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1284,6 +1446,46 @@
 			};
 			name = Release;
 		};
+		C10000000000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = N3B962X7RX;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.digitaltracer.pipeline.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Pipeline;
+			};
+			name = Debug;
+		};
+		C1000000000000000000000A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = N3B962X7RX;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.digitaltracer.pipeline.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Pipeline;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1319,6 +1521,15 @@
 			buildConfigurations = (
 				B07000000000000000000010 /* Debug */,
 				B07000000000000000000020 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000000000000000000008 /* Build configuration list for PBXNativeTarget "PipelineUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C10000000000000000000009 /* Debug */,
+				C1000000000000000000000A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

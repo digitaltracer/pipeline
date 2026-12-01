@@ -19,7 +19,7 @@ struct InterviewPrepView: View {
                     emptyView
                 }
             }
-            .navigationTitle("Interview Prep")
+            .navigationTitle("Interview prep")
             #if os(macOS)
             .frame(minWidth: 500, idealWidth: 600, minHeight: 450, idealHeight: 600)
             #endif
@@ -32,7 +32,7 @@ struct InterviewPrepView: View {
                         Button {
                             copyAll()
                         } label: {
-                            Label("Copy All", systemImage: "doc.on.doc")
+                            Label("Copy all", systemImage: "doc.on.doc")
                         }
                     }
                 }
@@ -58,51 +58,48 @@ struct InterviewPrepView: View {
             ProgressView()
                 .scaleEffect(1.2)
             Text("Generating interview prep...")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var emptyView: some View {
         VStack(spacing: 16) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 40))
-                .foregroundColor(.secondary)
+            Icon(.ai, size: 40)
+                .foregroundColor(DesignSystem.Colors.ink2)
             Text("Generate AI-powered interview prep materials")
-                .font(.headline)
+                .typography(.headline)
             Text("Get likely questions, talking points, and company research tailored to this role.")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
             Button {
                 Task { await viewModel.generate() }
             } label: {
-                Label("Generate Prep", systemImage: "sparkles")
+                AppLabel("Generate prep", icon: .ai)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DesignSystem.Colors.accent)
+            .buttonStyle(.ink)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func errorView(_ message: String) -> some View {
         VStack(spacing: 16) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 36))
-                .foregroundColor(.orange)
+            Icon(.warning, size: 36)
+                .foregroundColor(DesignSystem.Colors.warning)
             Text(message)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
             Button {
                 Task { await viewModel.generate() }
             } label: {
-                Label("Try Again", systemImage: "arrow.clockwise")
+                AppLabel("Try again", icon: .refresh)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.ink)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -114,23 +111,23 @@ struct InterviewPrepView: View {
             VStack(alignment: .leading, spacing: 24) {
                 if !viewModel.personalQuestionHighlights.isEmpty || !viewModel.personalHistorySignals.isEmpty {
                     sectionView(
-                        title: "From Your History",
+                        title: "From your history",
                         icon: "clock.arrow.trianglehead.counterclockwise.rotate.90",
-                        color: .orange
+                        color: DesignSystem.Colors.warning
                     ) {
                         VStack(alignment: .leading, spacing: 14) {
                             if !viewModel.personalHistorySignals.isEmpty {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text("Strengths & Gaps")
-                                        .font(.subheadline.weight(.semibold))
+                                        .typography(.body).fontWeight(.semibold)
 
                                     ForEach(viewModel.personalHistorySignals, id: \.self) { signal in
                                         HStack(alignment: .top, spacing: 8) {
-                                            Image(systemName: "sparkles")
-                                                .foregroundColor(.orange)
+                                            Icon(.ai, size: 16)
+                                                .foregroundColor(DesignSystem.Colors.warning)
                                                 .padding(.top, 2)
                                             Text(signal)
-                                                .font(.subheadline)
+                                                .typography(.body)
                                         }
                                     }
                                 }
@@ -138,16 +135,16 @@ struct InterviewPrepView: View {
 
                             if !viewModel.personalQuestionHighlights.isEmpty {
                                 VStack(alignment: .leading, spacing: 8) {
-                                    Text("Boosted Personal Questions")
-                                        .font(.subheadline.weight(.semibold))
+                                    Text("Boosted personal questions")
+                                        .typography(.body).fontWeight(.semibold)
 
                                     ForEach(Array(viewModel.personalQuestionHighlights.enumerated()), id: \.offset) { _, question in
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(question.question)
-                                                .font(.subheadline)
+                                                .typography(.body)
                                             Text("\(question.companyName) • \(question.role)")
-                                                .font(.caption)
-                                                .foregroundColor(.secondary)
+                                                .typography(.caption)
+                                                .foregroundColor(DesignSystem.Colors.ink2)
                                         }
                                     }
                                 }
@@ -159,20 +156,20 @@ struct InterviewPrepView: View {
                 // Likely Questions
                 if !result.likelyQuestions.isEmpty {
                     sectionView(
-                        title: "Likely Questions",
+                        title: "Likely questions",
                         icon: "questionmark.circle.fill",
-                        color: .blue
+                        color: DesignSystem.Colors.ink
                     ) {
                         VStack(alignment: .leading, spacing: 10) {
                             ForEach(Array(result.likelyQuestions.enumerated()), id: \.offset) { index, question in
                                 HStack(alignment: .top, spacing: 10) {
                                     Text("\(index + 1).")
-                                        .font(.subheadline)
+                                        .typography(.body)
                                         .fontWeight(.semibold)
-                                        .foregroundColor(.secondary)
+                                        .foregroundColor(DesignSystem.Colors.ink2)
                                         .frame(width: 24, alignment: .trailing)
                                     Text(question)
-                                        .font(.subheadline)
+                                        .typography(.body)
                                         .textSelection(.enabled)
                                 }
                             }
@@ -183,19 +180,18 @@ struct InterviewPrepView: View {
                 // Talking Points
                 if !result.talkingPoints.isEmpty {
                     sectionView(
-                        title: "Talking Points",
+                        title: "Talking points",
                         icon: "text.bubble.fill",
-                        color: .green
+                        color: DesignSystem.Colors.ink
                     ) {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(Array(result.talkingPoints.enumerated()), id: \.offset) { _, point in
                                 HStack(alignment: .top, spacing: 10) {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(.green)
+                                    Icon(.success, size: 12)
+                                        .foregroundColor(DesignSystem.Colors.ink)
                                         .padding(.top, 2)
                                     Text(point)
-                                        .font(.subheadline)
+                                        .typography(.body)
                                         .textSelection(.enabled)
                                 }
                             }
@@ -207,17 +203,16 @@ struct InterviewPrepView: View {
                     sectionView(
                         title: "Questions to Ask",
                         icon: "quote.bubble.fill",
-                        color: .teal
+                        color: DesignSystem.Colors.ink
                     ) {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(Array(result.questionsToAsk.enumerated()), id: \.offset) { _, question in
                                 HStack(alignment: .top, spacing: 10) {
-                                    Image(systemName: "arrow.up.right.circle.fill")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(.teal)
+                                    Icon(.openExternal, size: 12)
+                                        .foregroundColor(DesignSystem.Colors.ink)
                                         .padding(.top, 2)
                                     Text(question)
-                                        .font(.subheadline)
+                                        .typography(.body)
                                         .textSelection(.enabled)
                                 }
                             }
@@ -228,12 +223,12 @@ struct InterviewPrepView: View {
                 // Company Research
                 if !result.companyResearchSummary.isEmpty {
                     sectionView(
-                        title: "Company Research",
+                        title: "Company research",
                         icon: "building.2.fill",
-                        color: .purple
+                        color: DesignSystem.Colors.ink
                     ) {
                         Text(result.companyResearchSummary)
-                            .font(.subheadline)
+                            .typography(.body)
                             .lineSpacing(4)
                             .textSelection(.enabled)
                     }
@@ -254,7 +249,7 @@ struct InterviewPrepView: View {
                 Image(systemName: icon)
                     .foregroundColor(color)
                 Text(title)
-                    .font(.headline)
+                    .typography(.headline)
             }
 
             content()

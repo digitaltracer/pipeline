@@ -8,101 +8,88 @@ struct ApplicationContactsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Contacts", systemImage: "person.2")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.secondary)
-
+            HStack(alignment: .firstTextBaseline) {
+                Text("Contacts")
+                    .typography(.headline)
+                    .foregroundStyle(DesignSystem.Colors.ink)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-
-                Button("Manage") {
-                    onManageContacts()
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(DesignSystem.Colors.accent)
-                .interactiveHandCursor()
+                Button("Manage") { onManageContacts() }
+                    .buttonStyle(.plain)
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+                    .frame(minHeight: 32)
+                    .interactiveHandCursor()
             }
 
-            if application.sortedContactLinks.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "person.crop.circle.badge.plus")
-                        .font(.title2)
-                        .foregroundColor(.secondary.opacity(0.5))
-
-                    Text("No contacts linked")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-
-                    Button {
-                        onManageContacts()
-                    } label: {
-                        Text("Link a Contact")
-                            .font(.caption.weight(.medium))
-                            .foregroundColor(DesignSystem.Colors.accent)
-                    }
-                    .buttonStyle(.plain)
-                    .interactiveHandCursor()
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, DesignSystem.Spacing.lg)
-                .appCard(elevated: true)
-            } else {
+            VStack(spacing: 0) {
                 ForEach(application.sortedContactLinks) { link in
                     if let contact = link.contact {
                         Button {
                             onSelectContact?(contact)
                         } label: {
-                            HStack(spacing: 12) {
-                                Circle()
-                                    .fill(DesignSystem.Colors.accent.opacity(0.14))
-                                    .frame(width: 42, height: 42)
-                                    .overlay {
-                                        Text(contact.initials)
-                                            .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                            .foregroundColor(DesignSystem.Colors.accent)
-                                    }
-
-                                VStack(alignment: .leading, spacing: 4) {
+                            CardRow {
+                                Text(contact.initials)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(DesignSystem.Colors.ink)
+                                    .frame(width: 44, height: 44)
+                                    .background(DesignSystem.Colors.inset, in: Circle())
+                                VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 8) {
                                         Text(contact.fullName)
-                                            .font(.subheadline)
+                                            .typography(.body)
                                             .fontWeight(.semibold)
-                                            .foregroundColor(.primary)
-
+                                            .foregroundStyle(DesignSystem.Colors.ink)
                                         if link.isPrimary {
                                             Text("Primary")
-                                                .font(.caption2)
-                                                .fontWeight(.medium)
-                                                .padding(.horizontal, 6)
+                                                .font(.system(size: 12, weight: .medium))
+                                                .foregroundStyle(DesignSystem.Colors.ink2)
+                                                .padding(.horizontal, 8)
                                                 .padding(.vertical, 2)
-                                                .background(DesignSystem.Colors.accent.opacity(0.12))
-                                                .foregroundColor(DesignSystem.Colors.accent)
-                                                .clipShape(Capsule())
+                                                .background(DesignSystem.Colors.inset, in: Capsule())
                                         }
                                     }
-
                                     Text(link.role.displayName)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-
+                                        .typography(.footnote)
+                                        .foregroundStyle(DesignSystem.Colors.ink2)
                                     if let email = contact.email, !email.isEmpty {
                                         Text(email)
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
+                                            .typography(.footnote)
+                                            .foregroundStyle(DesignSystem.Colors.ink2)
+                                            .lineLimit(1)
                                     }
                                 }
-
-                                Spacer()
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                if onSelectContact != nil {
+                                    Icon(.forward, size: 16).foregroundStyle(DesignSystem.Colors.ink3)
+                                }
                             }
-                            .padding(14)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .interactiveHandCursor()
-                        .appCard(elevated: true)
+                        Hairline()
                     }
                 }
+                Button {
+                    onManageContacts()
+                } label: {
+                    CardRow {
+                        Icon(.addContact)
+                            .foregroundStyle(DesignSystem.Colors.ink)
+                            .frame(width: 44, height: 44)
+                            .background(DesignSystem.Colors.inset, in: Circle())
+                        Text(application.sortedContactLinks.isEmpty ? "Link a contact" : "Link or add a contact")
+                            .typography(.body)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(DesignSystem.Colors.ink)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .interactiveHandCursor()
             }
+            .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
         }
     }
 }

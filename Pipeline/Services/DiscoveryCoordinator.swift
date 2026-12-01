@@ -56,6 +56,16 @@ final class DiscoveryCoordinator {
         }
 
         do {
+            #if DEBUG
+            // The tour gets a throwaway store with sample postings instead of the device's own.
+            if UITestSupport.usesIsolatedStore {
+                let opened = try DiscoveryContainer.makeModelContainer(inMemory: true)
+                UITestSupport.seedDiscovery(in: opened.mainContext)
+                container = opened
+                containerErrorMessage = nil
+                return opened
+            }
+            #endif
             let opened = try DiscoveryContainer.makeModelContainer()
             container = opened
             containerErrorMessage = nil

@@ -4,6 +4,8 @@ import SwiftData
 import UniformTypeIdentifiers
 import WebKit
 import PipelineKit
+
+private typealias DS = DesignSystem
 #if canImport(PDFKit)
 import PDFKit
 #endif
@@ -121,6 +123,7 @@ private extension View {
 
 struct ResumeWorkspaceView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @State private var revisions: [ResumeMasterRevision] = []
 
@@ -130,7 +133,7 @@ struct ResumeWorkspaceView: View {
     @State private var historySheetWidth: CGFloat = 980
     @State private var validationErrorMessage: String?
     @State private var actionError: String?
-    @State private var masterJSONMode: MasterResumeJSONMode = .editor
+    @State private var masterJSONMode: MasterResumeJSONMode = DS.dense(.preview, mac: .editor)
     @State private var hasStartedDraft = false
 
     @State private var isExportingFile = false
@@ -151,120 +154,56 @@ struct ResumeWorkspaceView: View {
         currentRevision == nil && !hasStartedDraft
     }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Resume")
-                        .font(.title2)
-                        .fontWeight(.semibold)
+    private var savedLine: String {
+        guard let currentRevision else { return "No master resume saved yet" }
+        return "Master revision saved " + currentRevision.createdAt.formatted(.dateTime.day().month(DS.dense(.abbreviated, mac: .wide)))
+    }
 
-                    if let currentRevision {
-                        Text("Current revision: \(currentRevision.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    } else {
-                        Text("No master resume saved yet")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
-
-                Spacer()
-
-                Button("Import JSON") {
-                    showingImporter = true
-                }
-                .buttonStyle(.bordered)
-
-                Button("History") {
-#if os(macOS)
-                    historySheetWidth = preferredHistorySheetWidth()
-#endif
-                    showingHistory = true
-                }
-                .buttonStyle(.bordered)
-
-                Button("Export JSON") {
-                    exportCurrentJSON()
-                }
-                .buttonStyle(.bordered)
-                .disabled(currentRevision == nil)
-
-                Button("Export PDF") {
-                    Task { await exportCurrentPDF() }
-                }
-                .buttonStyle(.bordered)
-                .disabled(currentRevision == nil)
-
-                Button {
-                    showingSkillAddition = true
-                } label: {
-                    Label("Add Skill", systemImage: "plus.circle")
-                }
-                .buttonStyle(.bordered)
-                .disabled(currentRevision == nil)
-                .interactiveHandCursor()
+    private var addSkillButton: some View {
+        Button { showingSkillAddition = true } label: {
+            HStack(spacing: 6) {
+                Icon(.add, size: 14)
+                Text("Add skill")
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 12) {
-                if shouldShowResumeSetupCard {
-                    resumeSetupCard
-                } else {
-                    HStack {
-                        Text("Master Resume JSON")
-                            .font(.headline)
-
-                        Spacer()
-
-                        masterJSONModeSwitcher
-                    }
-
-                    Group {
-                        if masterJSONMode == .editor {
-                            JSONCodeEditor(text: $editorJSON)
-                        } else {
-                            masterJSONPreview
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.secondary.opacity(0.08))
-                    )
-
-                    if let validationErrorMessage {
-                        Label(validationErrorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption)
-                            .foregroundColor(.red)
-                            .textSelection(.enabled)
-                    }
-
-                    if let revision = currentRevision,
-                       !revision.unknownFieldPaths.isEmpty {
-                        Label("Preserved in JSON, not rendered in PDF.", systemImage: "info.circle")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-
-                    HStack {
-                        Button("Save as New Master Revision") {
-                            saveCurrentEditorAsRevision()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(DesignSystem.Colors.accent)
-
-                        Spacer()
-                    }
-                }
-            }
-            .padding(20)
         }
+        .buttonStyle(DS.dense(PipelineButtonStyle.ink, mac: PipelineButtonStyle.quiet))
+        .controlSize(DS.dense(ControlSize.regular, mac: .small))
+        .disabled(currentRevision == nil)
+        .accessibilityIdentifier("Add Skill")
+    }
+
+    private func openHistory() {
+#if os(macOS)
+        historySheetWidth = preferredHistorySheetWidth()
+#endif
+        showingHistory = true
+    }
+
+    private var saveButton: some View {
+        Button { saveCurrentEditorAsRevision() } label: {
+            Text("Save as new revision").frame(maxWidth: DS.dense(CGFloat.infinity, mac: nil))
+        }
+        .buttonStyle(DS.dense(PipelineButtonStyle.quiet, mac: PipelineButtonStyle.ink))
+        .controlSize(DS.dense(ControlSize.large, mac: .small))
+        .disabled(shouldShowResumeSetupCard)
+    }
+
+    /// What the source holds that the PDF leaves out, or why it can't be read.
+    @ViewBuilder
+    private var validationLine: some View {
+        if let validationErrorMessage {
+            ApplicationStateLine(text: validationErrorMessage, tone: .failure).textSelection(.enabled)
+        } else if case .invalid(let message) = parseMasterResumePreview() {
+            ApplicationStateLine(text: message, tone: .failure).textSelection(.enabled)
+        } else if let count = currentRevision?.unknownFieldPaths.count, count > 0 {
+            SettingsStatusLine(text: "Valid. \(count == 1 ? "1 field is" : "\(count) fields are") kept in the source but not shown in the PDF.")
+        } else {
+            SettingsStatusLine(text: "Valid.")
+        }
+    }
+
+    var body: some View {
+        workspaceContent
         .onAppear {
             loadMasterRevisions()
             editorJSON = currentRevision?.rawJSON ?? defaultResumePlaceholder
@@ -329,7 +268,7 @@ struct ResumeWorkspaceView: View {
             pdfDocument: pdfDocument,
             defaultFilename: ResumeExportFilename.make(companyName: nil)
         )
-        .alert("Resume Action Failed", isPresented: Binding(
+        .alert("Resume action failed", isPresented: Binding(
             get: { actionError != nil },
             set: { if !$0 { actionError = nil } }
         )) {
@@ -339,24 +278,185 @@ struct ResumeWorkspaceView: View {
         }
     }
 
+    @ViewBuilder
+    private var workspaceContent: some View {
+        #if os(macOS)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("Resume").typography(.title).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
+                Text(savedLine).typography(.caption).foregroundStyle(DS.Colors.ink2)
+                Spacer()
+                addSkillButton
+                Button("History", action: openHistory).buttonStyle(.quiet).controlSize(.small)
+                Button("Import") { showingImporter = true }.buttonStyle(.quiet).controlSize(.small)
+                Menu {
+                    Button("Export JSON") { exportCurrentJSON() }
+                    Button("Export PDF") { Task { await exportCurrentPDF() } }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("Export")
+                        Icon(.expand, size: 11)
+                    }
+                }
+                .menuStyle(.button)
+                .buttonStyle(.quiet)
+                .controlSize(.small)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .disabled(currentRevision == nil)
+                saveButton
+            }
+            if shouldShowResumeSetupCard {
+                ScrollView { resumeSetupCard.frame(maxWidth: 760, alignment: .leading) }
+            } else {
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Source").typography(.section).foregroundStyle(DS.Colors.ink3)
+                            Spacer()
+                            validationLine.fixedSize(horizontal: false, vertical: true)
+                        }
+                        JSONCodeEditor(text: $editorJSON)
+                            .padding(10)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Preview").typography(.section).foregroundStyle(DS.Colors.ink3)
+                            Spacer()
+                            Text("As it exports to PDF").typography(.caption).foregroundStyle(DS.Colors.ink3)
+                        }
+                        ScrollView {
+                            masterJSONPreview
+                                .padding(.horizontal, 44)
+                                .padding(.vertical, 40)
+                                .background(DS.Colors.surface)
+                                .shadow(color: DS.Colors.shadow.opacity(0.4), radius: 10, y: 4)
+                                .padding(24)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 28)
+        .padding(.vertical, 22)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(DS.Colors.surface)
+        #else
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack {
+                        IconButton(icon: .back, label: "Back") { dismiss() }
+                        Spacer()
+                        phoneMoreMenu
+                    }
+                    HStack(alignment: .lastTextBaseline) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(savedLine).typography(.caption).foregroundStyle(DS.Colors.ink3)
+                            Text("Resume").typography(.largeTitle).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
+                        }
+                        Spacer()
+                        addSkillButton
+                    }
+                }
+                if shouldShowResumeSetupCard {
+                    resumeSetupCard
+                } else {
+                    SegmentedControl(selection: $masterJSONMode, options: [(.preview, "Preview"), (.editor, "Source")])
+                    if masterJSONMode == .preview {
+                        masterJSONPreview
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 28)
+                            .appCard(cornerRadius: DS.Radius.card, shadow: true)
+                        SettingsFootnote("Fields the PDF leaves out are still kept in the source.")
+                    } else {
+                        JSONCodeEditor(text: $editorJSON)
+                            .frame(height: 460)
+                            .padding(10)
+                            .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+                        validationLine
+                    }
+                    if masterJSONMode == .preview, validationErrorMessage != nil { validationLine }
+                    saveButton
+                }
+                VStack(spacing: 0) {
+                    resumeActionRow(.history, "History", "Earlier revisions and what changed", action: openHistory)
+                        .accessibilityIdentifier("History")
+                    Hairline()
+                    resumeActionRow(.download, "Import", "Load a resume from a JSON file") { showingImporter = true }
+                    Hairline()
+                    resumeActionRow(.export, "Export", "Share as JSON · PDF export is Mac only") { exportCurrentJSON() }
+                        .disabled(currentRevision == nil)
+                }
+                .appCard(cornerRadius: DS.Radius.card, shadow: true)
+            }
+            .padding(.horizontal, DS.Spacing.margin)
+            .padding(.top, DS.Spacing.sm)
+            .padding(.bottom, DS.Spacing.lg)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(DS.Colors.ground.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        #endif
+    }
+
+    #if os(iOS)
+    private var phoneMoreMenu: some View {
+        Menu {
+            Button("History", action: openHistory)
+            Button("Import JSON") { showingImporter = true }
+            Button("Export JSON") { exportCurrentJSON() }.disabled(currentRevision == nil)
+        } label: {
+            Icon(.more, size: 22)
+                .foregroundStyle(DS.Colors.ink)
+                .frame(width: 44, height: 44)
+                .background(DS.Colors.glass, in: Circle())
+                .overlay(Circle().stroke(DS.Colors.line, lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .accessibilityLabel("More actions")
+    }
+
+    private func resumeActionRow(_ icon: AppIcon, _ title: String, _ subtitle: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            CardRow {
+                Icon(icon).foregroundStyle(DS.Colors.ink)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).typography(.headline).foregroundStyle(DS.Colors.ink)
+                    Text(subtitle).typography(.body).foregroundStyle(DS.Colors.ink2).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Icon(.forward, size: 16).foregroundStyle(DS.Colors.ink3)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+    #endif
+
     private var resumeSetupCard: some View {
         VStack(alignment: .leading, spacing: 18) {
             OnboardingFeatureCalloutCard(
                 title: "Start with one master resume",
                 message: "Pipeline tailors from a saved JSON-based master resume. Import your current source of truth or start from the template, then save the first revision when it looks right.",
-                icon: "doc.badge.plus",
+                icon: .resume,
                 actions: [
                     OnboardingCardAction(
                         id: "resume-template",
-                        title: "Start With Template",
-                        systemImage: "square.and.pencil",
+                        title: "Start with template",
+                        icon: .edit,
                         action: .openResumeWorkspace,
                         isProminent: true
                     ),
                     OnboardingCardAction(
                         id: "resume-ai-settings",
-                        title: "Open AI Settings",
-                        systemImage: "brain.head.profile",
+                        title: "Set up AI",
+                        icon: .ai,
                         action: .openAISettings
                     )
                 ],
@@ -373,7 +473,7 @@ struct ResumeWorkspaceView: View {
 
             if let onboardingProgress, onboardingProgress.shouldShowSetupGuidance, let onOnboardingAction {
                 OnboardingChecklistCard(
-                    title: "Complete Resume Setup",
+                    title: "Complete resume setup",
                     progress: onboardingProgress,
                     onAction: { action in
                         switch action {
@@ -389,19 +489,20 @@ struct ResumeWorkspaceView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("What happens next")
-                    .font(.subheadline.weight(.semibold))
+                    .typography(.headline)
+                    .foregroundStyle(DS.Colors.ink)
 
                 Text("1. Import JSON or start from the built-in template.")
-                Text("2. Save a master revision once the structure is correct.")
-                Text("3. Open any application detail to run tailoring and ATS checks later.")
+                Text("2. Save a master revision once the structure is right.")
+                Text("3. Open any application to tailor it and run ATS checks.")
             }
-            .font(.caption)
-            .foregroundColor(.secondary)
+            .typography(.body)
+            .foregroundStyle(DS.Colors.ink2)
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
+                    .fill(DesignSystem.Colors.inset)
             )
         }
     }
@@ -412,204 +513,94 @@ struct ResumeWorkspaceView: View {
         editorJSON = defaultResumePlaceholder
     }
 
-    private var masterJSONModeSwitcher: some View {
-        HStack(spacing: 4) {
-            ForEach([MasterResumeJSONMode.editor, .preview], id: \.self) { mode in
-                Button {
-                    masterJSONMode = mode
-                } label: {
-                    Label(mode.rawValue, systemImage: mode.icon)
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .foregroundColor(masterJSONMode == mode ? .primary : .secondary)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(masterJSONMode == mode ? DesignSystem.Colors.surfaceElevated(colorScheme) : Color.clear)
-                        )
+    @ViewBuilder
+    private var masterJSONPreview: some View {
+        switch parseMasterResumePreview() {
+        case .valid(let resume):
+            VStack(alignment: .leading, spacing: 0) {
+                masterResumeHeaderCard(resume)
+                if let summary = resume.summary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
+                    masterResumeSectionCard(title: "Summary") {
+                        Text(summary).typography(.body).foregroundStyle(DS.Colors.ink).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .buttonStyle(.plain)
-                .resumeModeHandCursor()
+                if !resume.experience.isEmpty {
+                    masterResumeSectionCard(title: "Experience") {
+                        VStack(alignment: .leading, spacing: 16) {
+                            ForEach(Array(resume.experience.enumerated()), id: \.offset) { _, entry in
+                                resumeEntry(title: entry.title, dates: entry.dates,
+                                            subtitle: [entry.company, entry.location].filter { !$0.isEmpty }.joined(separator: " · "),
+                                            bullets: entry.responsibilities)
+                            }
+                        }
+                    }
+                }
+                if !resume.projects.isEmpty {
+                    masterResumeSectionCard(title: "Projects") {
+                        VStack(alignment: .leading, spacing: 14) {
+                            ForEach(Array(resume.projects.enumerated()), id: \.offset) { _, project in
+                                resumeEntry(title: project.name, dates: project.date,
+                                            subtitle: project.technologies.joined(separator: " · "), bullets: project.description)
+                            }
+                        }
+                    }
+                }
+                if !resume.education.isEmpty {
+                    masterResumeSectionCard(title: "Education") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(Array(resume.education.enumerated()), id: \.offset) { _, item in
+                                resumeEntry(title: item.university, dates: item.date,
+                                            subtitle: [item.degree, item.location].filter { !$0.isEmpty }.joined(separator: " · "), bullets: [])
+                            }
+                        }
+                    }
+                }
+                if !resume.skills.isEmpty {
+                    masterResumeSectionCard(title: "Skills") {
+                        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                            ForEach(resume.skills.keys.sorted(), id: \.self) { category in
+                                let values = resume.skills[category] ?? []
+                                if !values.isEmpty {
+                                    GridRow(alignment: .firstTextBaseline) {
+                                        Text(category).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                                        Text(values.joined(separator: ", ")).typography(.body).foregroundStyle(DS.Colors.ink)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        case .invalid(let message):
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Preview unavailable").typography(.headline).foregroundStyle(DS.Colors.ink)
+                ApplicationStateLine(text: message, tone: .warning).textSelection(.enabled)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(4)
-        .background(
-            Capsule(style: .continuous)
-                .fill(Color.secondary.opacity(0.14))
-        )
     }
 
-    private var masterJSONPreview: some View {
-        ScrollView {
-            switch parseMasterResumePreview() {
-            case .valid(let resume):
-                VStack(alignment: .leading, spacing: 14) {
-                    masterResumeHeaderCard(resume)
-
-                    if let summary = resume.summary?.trimmingCharacters(in: .whitespacesAndNewlines),
-                       !summary.isEmpty {
-                        masterResumeSectionCard(title: "SUMMARY") {
-                            Text(summary)
-                                .font(.title3)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-
-                    if !resume.experience.isEmpty {
-                        masterResumeSectionCard(title: "EXPERIENCE") {
-                            VStack(alignment: .leading, spacing: 16) {
-                                ForEach(Array(resume.experience.enumerated()), id: \.offset) { _, entry in
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        HStack {
-                                            Text(entry.title)
-                                                .font(.title3.weight(.semibold))
-                                            Spacer()
-                                            if !entry.dates.isEmpty {
-                                                Text(entry.dates)
-                                                    .font(.subheadline)
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                        }
-
-                                        HStack {
-                                            Text(entry.company)
-                                                .font(.headline)
-                                                .foregroundStyle(DesignSystem.Colors.accent)
-                                            if !entry.location.isEmpty {
-                                                Text("·")
-                                                    .foregroundStyle(.secondary)
-                                                Text(entry.location)
-                                                    .font(.subheadline)
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                        }
-
-                                        ForEach(entry.responsibilities, id: \.self) { line in
-                                            HStack(alignment: .top, spacing: 8) {
-                                                Text("•")
-                                                    .foregroundStyle(DesignSystem.Colors.accent)
-                                                Text(line)
-                                                    .font(.body)
-                                                    .foregroundStyle(.secondary)
-                                                    .fixedSize(horizontal: false, vertical: true)
-                                            }
-                                        }
-                                    }
-                                    .padding(.leading, 2)
-                                }
-                            }
-                        }
-                    }
-
-                    if !resume.projects.isEmpty {
-                        masterResumeSectionCard(title: "PROJECTS") {
-                            VStack(alignment: .leading, spacing: 14) {
-                                ForEach(Array(resume.projects.enumerated()), id: \.offset) { _, project in
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        HStack {
-                                            Text(project.name)
-                                                .font(.headline)
-                                            Spacer()
-                                            if !project.date.isEmpty {
-                                                Text(project.date)
-                                                    .font(.subheadline)
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                        }
-
-                                        if !project.technologies.isEmpty {
-                                            Text(project.technologies.joined(separator: " · "))
-                                                .font(.subheadline)
-                                                .foregroundStyle(DesignSystem.Colors.accent)
-                                        }
-
-                                        ForEach(project.description, id: \.self) { line in
-                                            HStack(alignment: .top, spacing: 8) {
-                                                Text("•")
-                                                    .foregroundStyle(DesignSystem.Colors.accent)
-                                                Text(line)
-                                                    .font(.body)
-                                                    .foregroundStyle(.secondary)
-                                                    .fixedSize(horizontal: false, vertical: true)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if !resume.education.isEmpty {
-                        masterResumeSectionCard(title: "EDUCATION") {
-                            VStack(alignment: .leading, spacing: 12) {
-                                ForEach(Array(resume.education.enumerated()), id: \.offset) { _, item in
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        HStack {
-                                            Text(item.university)
-                                                .font(.headline)
-                                            Spacer()
-                                            if !item.date.isEmpty {
-                                                Text(item.date)
-                                                    .font(.subheadline)
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                        }
-
-                                        Text(item.degree)
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-
-                                        if !item.location.isEmpty {
-                                            Text(item.location)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if !resume.skills.isEmpty {
-                        masterResumeSectionCard(title: "SKILLS") {
-                            VStack(alignment: .leading, spacing: 8) {
-                                ForEach(resume.skills.keys.sorted(), id: \.self) { category in
-                                    let values = resume.skills[category] ?? []
-                                    if !values.isEmpty {
-                                        HStack(alignment: .top, spacing: 8) {
-                                            Text("\(category):")
-                                                .font(.subheadline.weight(.semibold))
-                                            Text(values.joined(separator: ", "))
-                                                .font(.subheadline)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+    private func resumeEntry(title: String, dates: String, subtitle: String, bullets: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).typography(.headline).foregroundStyle(DS.Colors.ink)
+                Spacer(minLength: 8)
+                if !dates.isEmpty {
+                    Text(dates).typography(.footnote).foregroundStyle(DS.Colors.ink2)
                 }
-                .padding(4)
-
-            case .invalid(let message):
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Preview unavailable", systemImage: "exclamationmark.triangle.fill")
-                        .font(.headline)
-                        .foregroundStyle(.orange)
-
-                    Text(message)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
-                )
             }
+            if !subtitle.isEmpty {
+                Text(subtitle).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+            }
+            ForEach(bullets, id: \.self) { line in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("•").foregroundStyle(DS.Colors.ink3)
+                    Text(line).foregroundStyle(DS.Colors.ink).fixedSize(horizontal: false, vertical: true)
+                }
+                .typography(.body)
+            }
+            .padding(.top, 2)
         }
     }
 
@@ -626,46 +617,30 @@ struct ResumeWorkspaceView: View {
 
     private func masterResumeHeaderCard(_ resume: ResumeSchema) -> some View {
         let contacts = contactEntries(from: resume.contact)
-
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(resume.name.isEmpty ? "Your Name" : resume.name)
-                .font(.system(size: 44, weight: .bold, design: .rounded))
-                .frame(maxWidth: .infinity, alignment: .center)
-
+        return VStack(spacing: 6) {
+            Text(resume.name.isEmpty ? "Your name" : resume.name)
+                .font(.system(size: DS.dense(28, mac: 26), weight: .bold))
+                .tracking(-0.5)
+                .foregroundStyle(DS.Colors.ink)
             if !contacts.isEmpty {
-                HStack(spacing: 0) {
+                WrappingHStack(spacing: 6) {
                     ForEach(Array(contacts.enumerated()), id: \.offset) { index, contact in
-                        if let destination = contact.destination {
-                            Link(contact.text, destination: destination)
-                                .underline()
-                                .foregroundStyle(.secondary)
-                                .textSelection(.enabled)
-                        } else {
-                            Text(contact.text)
-                                .foregroundStyle(.secondary)
-                                .textSelection(.enabled)
-                        }
-
-                        if index < contacts.count - 1 {
-                            Text(" | ")
-                                .foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            if let destination = contact.destination {
+                                Link(contact.text, destination: destination).foregroundStyle(DS.Colors.ink2)
+                            } else {
+                                Text(contact.text).foregroundStyle(DS.Colors.ink2)
+                            }
+                            if index < contacts.count - 1 { Text("·").foregroundStyle(DS.Colors.ink3) }
                         }
                     }
                 }
-                .font(.title3)
-                .frame(maxWidth: .infinity, alignment: .center)
+                .typography(.footnote)
+                .textSelection(.enabled)
             }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-                )
-        )
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 4)
     }
 
     private func contactEntries(from contact: ResumeSchema.Contact) -> [ContactEntry] {
@@ -730,23 +705,18 @@ struct ResumeWorkspaceView: View {
         title: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title)
-                .font(.title3.weight(.bold))
-                .tracking(1.1)
-
+        VStack(alignment: .leading, spacing: 10) {
+            #if os(macOS)
+            Text(title).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+            Hairline()
+            #else
+            Hairline().padding(.bottom, 10)
+            Text(title).typography(.footnote).fontWeight(.semibold).foregroundStyle(DS.Colors.ink3)
+            #endif
             content()
         }
-        .padding(20)
+        .padding(.top, DS.dense(20, mac: 22))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-                )
-        )
     }
 
     private func saveCurrentEditorAsRevision() {
@@ -875,7 +845,7 @@ struct ResumeMasterHistoryView: View {
             Group {
                 if revisions.isEmpty {
                     ContentUnavailableView(
-                        "No Master Revisions",
+                        "No master revisions",
                         systemImage: "doc.text",
                         description: Text("Import JSON or save from the editor to create your first master revision.")
                     )
@@ -883,22 +853,22 @@ struct ResumeMasterHistoryView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("\(revisions.count) revision\(revisions.count == 1 ? "" : "s")")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                                .typography(.caption)
+                                .foregroundStyle(DesignSystem.Colors.ink2)
 
                             ForEach(revisions, id: \.id) { revision in
                                 VStack(alignment: .leading, spacing: 12) {
                                     HStack {
                                         Text(revision.createdAt.formatted(date: .abbreviated, time: .shortened))
-                                            .font(.headline)
+                                            .typography(.headline)
                                             .fontWeight(.semibold)
 
                                         if revision.isCurrent {
                                             Text("Current")
-                                                .font(.caption.weight(.semibold))
+                                                .typography(.caption).fontWeight(.semibold)
                                                 .padding(.horizontal, 10)
                                                 .padding(.vertical, 5)
-                                                .background(Capsule().fill(DesignSystem.Colors.accent.opacity(0.2)))
+                                                .background(Capsule().fill(DesignSystem.Colors.ink.opacity(0.2)))
                                         }
 
                                         Spacer()
@@ -907,46 +877,50 @@ struct ResumeMasterHistoryView: View {
                                             toggleDiff(for: revision)
                                         } label: {
                                             Label(
-                                                expandedRevisionIDs.contains(revision.id) ? "Hide Diff" : "Show Diff",
+                                                expandedRevisionIDs.contains(revision.id) ? "Hide diff" : "Show diff",
                                                 systemImage: expandedRevisionIDs.contains(revision.id) ? "chevron.up.circle.fill" : "chevron.down.circle.fill"
                                             )
-                                            .font(.subheadline.weight(.semibold))
+                                            .typography(.body).fontWeight(.medium)
                                         }
-                                        .buttonStyle(.borderedProminent)
-                                        .tint(DesignSystem.Colors.accent)
-                                        .controlSize(.large)
+                                        .buttonStyle(.quiet)
+                                        .controlSize(.small)
+                                        .fixedSize()
                                     }
 
                                     if !revision.unknownFieldPaths.isEmpty {
-                                        Label("\(revision.unknownFieldPaths.count) fields are preserved but not rendered in PDF", systemImage: "info.circle")
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
+                                        AppLabel("\(revision.unknownFieldPaths.count) fields are preserved but not rendered in PDF", icon: .info)
+                                            .typography(.caption)
+                                            .foregroundStyle(DesignSystem.Colors.ink2)
                                     }
 
                                     HStack(spacing: 12) {
                                         Button("Restore") {
                                             restoreRevision(revision)
                                         }
-                                        .buttonStyle(.bordered)
+                                        .buttonStyle(.quiet)
 
                                         Button("Export JSON") {
                                             exportJSON(revision)
                                         }
-                                        .buttonStyle(.bordered)
+                                        .buttonStyle(.quiet)
 
+                                        #if os(macOS)
                                         Button("Export PDF") {
                                             Task { await exportPDF(revision) }
                                         }
-                                        .buttonStyle(.bordered)
+                                        .buttonStyle(.quiet)
+                                        #endif
 
                                         Spacer()
 
                                         Button("Delete", role: .destructive) {
                                             deleteRevision(revision)
                                         }
-                                        .buttonStyle(.bordered)
+                                        .buttonStyle(.quiet)
+                                        .foregroundStyle(DesignSystem.Colors.destructive)
                                     }
-                                    .controlSize(.large)
+                                    .controlSize(.small)
+                                    .fixedSize(horizontal: false, vertical: true)
 
                                     if expandedRevisionIDs.contains(revision.id) {
                                         diffSection(for: revision)
@@ -960,7 +934,7 @@ struct ResumeMasterHistoryView: View {
                     }
                 }
             }
-            .navigationTitle("Master Resume History")
+            .navigationTitle("Resume history")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
@@ -977,7 +951,7 @@ struct ResumeMasterHistoryView: View {
             pdfDocument: pdfDocument,
             defaultFilename: ResumeExportFilename.make(companyName: nil)
         )
-        .alert("History Action Failed", isPresented: Binding(
+        .alert("History action failed", isPresented: Binding(
             get: { actionError != nil },
             set: { if !$0 { actionError = nil } }
         )) {
@@ -1042,14 +1016,14 @@ struct ResumeMasterHistoryView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("Diff vs \(previous.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                            .typography(.caption)
+                            .foregroundStyle(DesignSystem.Colors.ink2)
 
                         Spacer()
 
                         Text("+\(diff.addedLineCount)  -\(diff.removedLineCount)")
                             .font(.caption.monospacedDigit())
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(DesignSystem.Colors.ink2)
                     }
 
                     if diff.hasChanges {
@@ -1057,11 +1031,11 @@ struct ResumeMasterHistoryView: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(hunk.header)
                                     .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                    .foregroundColor(.secondary)
+                                    .foregroundStyle(DesignSystem.Colors.ink2)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 6)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Color.secondary.opacity(0.12))
+                                    .background(DesignSystem.Colors.ink2.opacity(0.12))
 
                                 ForEach(Array(hunk.lines.enumerated()), id: \.offset) { _, line in
                                     diffLineRow(line)
@@ -1069,29 +1043,29 @@ struct ResumeMasterHistoryView: View {
                             }
                             .background(
                                 RoundedRectangle(cornerRadius: 8)
-                                    .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
+                                    .stroke(DesignSystem.Colors.ink2.opacity(0.2), lineWidth: 1)
                             )
                         }
                     } else {
                         Text("No content changes in this revision.")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                            .typography(.caption)
+                            .foregroundStyle(DesignSystem.Colors.ink2)
                     }
                 }
                 .padding(8)
                 .background(
                     RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.secondary.opacity(0.07))
+                        .fill(DesignSystem.Colors.ink2.opacity(0.07))
                 )
             } else {
                 Text("No previous revision to compare.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
                         RoundedRectangle(cornerRadius: 8)
-                            .fill(Color.secondary.opacity(0.08))
+                            .fill(DesignSystem.Colors.ink2.opacity(0.08))
                     )
             }
         }
@@ -1101,12 +1075,12 @@ struct ResumeMasterHistoryView: View {
         HStack(alignment: .top, spacing: 8) {
             Text(line.oldLineNumber.map(String.init) ?? "")
                 .font(.system(size: 11, design: .monospaced))
-                .foregroundColor(.secondary)
+                .foregroundStyle(DesignSystem.Colors.ink2)
                 .frame(width: 36, alignment: .trailing)
 
             Text(line.newLineNumber.map(String.init) ?? "")
                 .font(.system(size: 11, design: .monospaced))
-                .foregroundColor(.secondary)
+                .foregroundStyle(DesignSystem.Colors.ink2)
                 .frame(width: 36, alignment: .trailing)
 
             Text("\(linePrefix(line.kind))\(line.content)")
@@ -1265,7 +1239,7 @@ struct ResumeTailoringView: View {
             pdfDocument: pdfDocument,
             defaultFilename: ResumeExportFilename.make(companyName: application.companyName)
         )
-        .alert("Tailoring Failed", isPresented: Binding(
+        .alert("Tailoring failed", isPresented: Binding(
             get: { actionError != nil },
             set: { if !$0 { actionError = nil } }
         )) {
@@ -1274,7 +1248,7 @@ struct ResumeTailoringView: View {
             Text(actionError ?? "Unknown error")
         }
         .alert("Discard unsaved changes?", isPresented: $showingDiscardChangesConfirmation) {
-            Button("Discard Changes", role: .destructive) {
+            Button("Discard changes", role: .destructive) {
                 closeTailoringView()
             }
             Button("Cancel", role: .cancel) {}
@@ -1328,8 +1302,8 @@ struct ResumeTailoringView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Text("\(mode.targetLabel): \(application.role) at \(application.companyName)")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .typography(.body)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
 
                     Spacer()
                 }
@@ -1353,21 +1327,21 @@ struct ResumeTailoringView: View {
 
                 if !sectionGaps.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Coverage Gaps")
-                            .font(.headline)
+                        Text("Coverage gaps")
+                            .typography(.headline)
                         ForEach(sectionGaps, id: \.self) { gap in
                             HStack {
                                 Label(gap, systemImage: "exclamationmark.circle")
-                                    .font(.caption)
+                                    .typography(.caption)
                                 Spacer()
                                 Button {
                                     skillAdditionPrefilledSkill = gap
                                     showingSkillAddition = true
                                 } label: {
-                                    Label("Fix", systemImage: "plus.circle")
-                                        .font(.caption2.weight(.medium))
+                                    AppLabel("Fix", icon: .add)
+                                        .typography(.caption).fontWeight(.medium)
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.quiet)
                                 .controlSize(.mini)
                                 .interactiveHandCursor()
                             }
@@ -1379,17 +1353,17 @@ struct ResumeTailoringView: View {
 
                 if !safetyRejections.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Safety Rejections")
-                            .font(.headline)
+                        Text("Safety rejections")
+                            .typography(.headline)
                         ForEach(Array(safetyRejections.enumerated()), id: \.offset) { _, rejection in
                             HStack(alignment: .top) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(rejection.patch.path)
-                                        .font(.caption)
+                                        .typography(.caption)
                                         .fontWeight(.semibold)
                                     Text(rejection.reason)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
+                                        .typography(.caption)
+                                        .foregroundStyle(DesignSystem.Colors.ink2)
                                 }
                                 Spacer()
                                 if rejection.reason.contains("evidencePaths") || rejection.reason.contains("evidence") {
@@ -1398,10 +1372,10 @@ struct ResumeTailoringView: View {
                                         skillAdditionPrefilledSkill = skillName
                                         showingSkillAddition = true
                                     } label: {
-                                        Label("Add Evidence", systemImage: "plus.circle")
-                                            .font(.caption2.weight(.medium))
+                                        AppLabel("Add evidence", icon: .add)
+                                            .typography(.caption).fontWeight(.medium)
                                     }
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(.quiet)
                                     .controlSize(.mini)
                                     .interactiveHandCursor()
                                 }
@@ -1418,15 +1392,15 @@ struct ResumeTailoringView: View {
 
                 if !patches.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Final Resume JSON")
-                            .font(.headline)
+                        Text("Final resume JSON")
+                            .typography(.headline)
 
                         JSONCodeEditor(text: $editedJSON)
                             .frame(minHeight: 220)
                             .padding(8)
                             .background(
                                 RoundedRectangle(cornerRadius: 10)
-                                    .fill(Color.secondary.opacity(0.08))
+                                    .fill(DesignSystem.Colors.ink2.opacity(0.08))
                             )
                     }
                     .padding(12)
@@ -1439,38 +1413,37 @@ struct ResumeTailoringView: View {
 
     private func preflightErrorView(_ message: String) -> some View {
         VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 30))
-                .foregroundColor(.orange)
+            Icon(.warning, size: 30)
+                .foregroundStyle(DesignSystem.Colors.warning)
             Text(message)
-                .font(.subheadline)
+                .typography(.body)
                 .multilineTextAlignment(.center)
-                .foregroundColor(.secondary)
+                .foregroundStyle(DesignSystem.Colors.ink2)
                 .padding(.horizontal, 24)
         }
     }
 
     private func atsFocusCard(_ context: ATSFixContext) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("ATS-focused tailoring run", systemImage: "text.badge.checkmark")
-                .font(.headline)
+            AppLabel("ATS-focused tailoring run", icon: .tasks)
+                .typography(.headline)
 
             if !context.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(context.summary)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .typography(.body)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
             }
 
             if !context.missingKeywords.isEmpty {
                 Text("Missing keywords: \(context.missingKeywords.joined(separator: ", "))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
             }
 
             if !context.criticalFindings.isEmpty {
                 Text("Critical findings: \(context.criticalFindings.joined(separator: " | "))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
             }
         }
         .padding(12)
@@ -1483,25 +1456,25 @@ struct ResumeTailoringView: View {
                 isReviewingBatchProposal ? "Resume changes ready for review" : (batchProposalNotice ?? ""),
                 systemImage: isReviewingBatchProposal ? "tray.full" : "arrow.clockwise.circle"
             )
-            .font(.headline)
+            .typography(.headline)
 
             if isReviewingBatchProposal {
                 Text("Batch prep proposed these changes. Nothing is saved until you accept changes and save the tailored resume.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .typography(.body)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
             }
 
             HStack(spacing: 8) {
                 Button("Regenerate") {
                     regenerateFromBatchProposal()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
 
                 if isReviewingBatchProposal {
-                    Button("Discard Proposal", role: .destructive) {
+                    Button("Discard proposal", role: .destructive) {
                         discardBatchProposal()
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.quiet)
                 }
             }
             .disabled(isGenerating)
@@ -1512,25 +1485,25 @@ struct ResumeTailoringView: View {
 
     private func atsQuickFixCard(_ context: ATSQuickFixContext) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("ATS quick-fix review", systemImage: "wrench.and.screwdriver")
-                .font(.headline)
+            AppLabel("ATS quick-fix review", icon: .practice)
+                .typography(.headline)
 
             if !context.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(context.summary)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .typography(.body)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
             }
 
             if !context.promotedKeywords.isEmpty {
                 Text("Promoting to Skills: \(context.promotedKeywords.joined(separator: ", "))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
             }
 
             if !context.unsupportedKeywords.isEmpty {
                 Text("Needs AI review instead: \(context.unsupportedKeywords.joined(separator: ", "))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
             }
         }
         .padding(12)
@@ -1542,18 +1515,18 @@ struct ResumeTailoringView: View {
             HStack(alignment: .top, spacing: 12) {
                 ZStack {
                     Circle()
-                        .fill(DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.22 : 0.14))
+                        .fill(DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.22 : 0.14))
                         .frame(width: 34, height: 34)
-                    Image(systemName: "sparkles")
-                        .foregroundStyle(DesignSystem.Colors.accent)
+                    Icon(.ai, size: 16)
+                        .foregroundStyle(DesignSystem.Colors.ink)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(mode.generationTitle)
-                        .font(.headline)
+                        .typography(.headline)
                     Text(mode.generationSubtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .typography(.body)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
                 }
 
                 Spacer()
@@ -1562,15 +1535,15 @@ struct ResumeTailoringView: View {
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
                         let elapsed = max(0, timeline.date.timeIntervalSince(startedAt))
                         Text(elapsedLabel(elapsed))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .typography(.caption).fontWeight(.semibold)
+                            .foregroundStyle(DesignSystem.Colors.ink2)
                     }
                 }
             }
 
             ProgressView()
                 .progressViewStyle(.linear)
-                .tint(DesignSystem.Colors.accent)
+                .tint(DesignSystem.Colors.ink)
 
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(generationTimeline) { item in
@@ -1590,18 +1563,18 @@ struct ResumeTailoringView: View {
                     .tint(item.state.tint)
             } else {
                 Image(systemName: item.state.icon)
-                    .font(.caption.weight(.semibold))
+                    .typography(.caption).fontWeight(.semibold)
                     .foregroundStyle(item.state.tint)
             }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
-                    .font(.caption.weight(.semibold))
+                    .typography(.caption).fontWeight(.semibold)
 
                 if let detail = item.detail {
                     Text(detail)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .typography(.caption)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
                 }
             }
 
@@ -1609,15 +1582,15 @@ struct ResumeTailoringView: View {
 
             if let startedAt = generationStartedAt {
                 Text(elapsedLabel(item.timestamp.timeIntervalSince(startedAt)))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.secondary.opacity(colorScheme == .dark ? 0.18 : 0.1))
+                .fill(DesignSystem.Colors.ink2.opacity(colorScheme == .dark ? 0.18 : 0.1))
         )
     }
 
@@ -1649,16 +1622,16 @@ struct ResumeTailoringView: View {
 
     private func patchHeaderRow(for patch: ResumePatch, isCollapsed: Bool) -> some View {
         HStack(spacing: 10) {
-            Text(patch.operation.rawValue.uppercased())
-                .font(.caption2.weight(.semibold))
+            Text(patch.operation.rawValue.capitalized)
+                .typography(.caption).fontWeight(.semibold)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(Capsule().fill(DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.26 : 0.16)))
-                .foregroundStyle(colorScheme == .dark ? Color.blue.opacity(0.92) : Color.blue.opacity(0.9))
+                .background(Capsule().fill(DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.26 : 0.16)))
+                .foregroundStyle(colorScheme == .dark ? DesignSystem.Colors.ink.opacity(0.92) : DesignSystem.Colors.ink.opacity(0.9))
 
             Text(patch.path)
                 .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DesignSystem.Colors.ink2)
 
             if let entryState = entryStateBadge(for: patch) {
                 entryState
@@ -1678,8 +1651,8 @@ struct ResumeTailoringView: View {
                 }
             } label: {
                 Image(systemName: isCollapsed ? "chevron.down" : "chevron.up")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .typography(.caption).fontWeight(.semibold)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }
@@ -1692,7 +1665,7 @@ struct ResumeTailoringView: View {
         case .add:
             return AnyView(
                 Text("New entry")
-                    .font(.caption2.weight(.semibold))
+                    .typography(.caption).fontWeight(.semibold)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .foregroundStyle(Color.green.opacity(colorScheme == .dark ? 0.95 : 0.9))
@@ -1705,7 +1678,7 @@ struct ResumeTailoringView: View {
         case .remove:
             return AnyView(
                 Text("Removed entry")
-                    .font(.caption2.weight(.semibold))
+                    .typography(.caption).fontWeight(.semibold)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .foregroundStyle(Color.red.opacity(colorScheme == .dark ? 0.95 : 0.85))
@@ -1748,7 +1721,7 @@ struct ResumeTailoringView: View {
                 .padding(.leading, 58)
         }
         .font(.system(size: 11, weight: .semibold, design: .monospaced))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(DesignSystem.Colors.ink2)
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
         .background(
@@ -1794,7 +1767,7 @@ struct ResumeTailoringView: View {
         HStack(alignment: .top, spacing: 0) {
             Text(lineNumber.map(String.init) ?? "")
                 .frame(width: 48, alignment: .trailing)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DesignSystem.Colors.ink2)
                 .padding(.trailing, 8)
 
             Text(makeSplitDiffAttributedText(tokens: tokens, side: side))
@@ -1857,21 +1830,21 @@ struct ResumeTailoringView: View {
     private func reasonBox(reason: String) -> some View {
         HStack(alignment: .top, spacing: 4) {
             Text("Why:")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.blue.opacity(colorScheme == .dark ? 0.9 : 0.84))
+                .typography(.caption).fontWeight(.semibold)
+                .foregroundStyle(DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.9 : 0.84))
             Text(reason)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .typography(.caption)
+                .foregroundStyle(DesignSystem.Colors.ink2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(colorScheme == .dark ? Color.blue.opacity(0.12) : Color.blue.opacity(0.08))
+                .fill(colorScheme == .dark ? DesignSystem.Colors.ink.opacity(0.12) : DesignSystem.Colors.ink.opacity(0.08))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(colorScheme == .dark ? Color.blue.opacity(0.25) : Color.blue.opacity(0.2), lineWidth: 1)
+                .stroke(colorScheme == .dark ? DesignSystem.Colors.ink.opacity(0.25) : DesignSystem.Colors.ink.opacity(0.2), lineWidth: 1)
         )
     }
 
@@ -1906,7 +1879,7 @@ struct ResumeTailoringView: View {
                 title: "Refine",
                 icon: "slider.horizontal.3",
                 isActive: isRefiningThisPatch,
-                tint: Color.blue,
+                tint: DesignSystem.Colors.ink,
                 isDisabled: disableButtons,
                 action: {
                     openCustomInstruction(for: patch)
@@ -1924,7 +1897,7 @@ struct ResumeTailoringView: View {
 
     private func decisionStatusBadge(_ status: PatchDecisionStatus) -> some View {
         Label(status.title, systemImage: status.icon)
-            .font(.caption2.weight(.semibold))
+            .typography(.caption).fontWeight(.semibold)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .foregroundStyle(status.foregroundColor)
@@ -1945,18 +1918,18 @@ struct ResumeTailoringView: View {
     ) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
-                .font(.subheadline.weight(.semibold))
+                .typography(.body).fontWeight(.semibold)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
                 .background(
                     Capsule()
-                        .fill(isActive ? tint.opacity(colorScheme == .dark ? 0.28 : 0.2) : Color.secondary.opacity(colorScheme == .dark ? 0.14 : 0.12))
+                        .fill(isActive ? tint.opacity(colorScheme == .dark ? 0.28 : 0.2) : DesignSystem.Colors.ink2.opacity(colorScheme == .dark ? 0.14 : 0.12))
                 )
                 .overlay(
                     Capsule()
-                        .stroke(isActive ? tint.opacity(0.55) : Color.secondary.opacity(0.22), lineWidth: 1)
+                        .stroke(isActive ? tint.opacity(0.55) : DesignSystem.Colors.ink2.opacity(0.22), lineWidth: 1)
                 )
-                .foregroundStyle(isActive ? tint : Color.secondary)
+                .foregroundStyle(isActive ? tint : DesignSystem.Colors.ink2)
         }
         .buttonStyle(.plain)
         .disabled(isDisabled)
@@ -1965,12 +1938,12 @@ struct ResumeTailoringView: View {
     private func customInstructionSheet(for patch: ResumePatch) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Refine suggestion")
-                .font(.title3.weight(.semibold))
+                .typography(.headline).fontWeight(.semibold)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Section path")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .typography(.caption).fontWeight(.semibold)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
                 Text(patch.path)
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
@@ -1978,24 +1951,24 @@ struct ResumeTailoringView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Your instruction")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .typography(.caption).fontWeight(.semibold)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
                 TextEditor(text: $customInstructionText)
                     .frame(minHeight: 120)
                     .padding(8)
                     .background(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.secondary.opacity(colorScheme == .dark ? 0.2 : 0.1))
+                            .fill(DesignSystem.Colors.ink2.opacity(colorScheme == .dark ? 0.2 : 0.1))
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(Color.secondary.opacity(0.24), lineWidth: 1)
+                            .stroke(DesignSystem.Colors.ink2.opacity(0.24), lineWidth: 1)
                     )
             }
 
             Text("Example: Keep this change but make the impact metric explicit and mention iOS ownership.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .typography(.caption)
+                .foregroundStyle(DesignSystem.Colors.ink2)
 
             HStack {
                 Spacer()
@@ -2003,7 +1976,7 @@ struct ResumeTailoringView: View {
                 Button("Cancel", role: .cancel) {
                     closeCustomInstructionSheet()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
                 .disabled(isSubmittingCustomInstruction)
 
                 Button {
@@ -2013,10 +1986,10 @@ struct ResumeTailoringView: View {
                         ProgressView()
                             .controlSize(.small)
                     } else {
-                        Text("Update Section")
+                        Text("Update section")
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.ink)
                 .disabled(customInstructionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSubmittingCustomInstruction)
             }
         }
@@ -2059,7 +2032,7 @@ struct ResumeTailoringView: View {
         var foregroundColor: Color {
             switch self {
             case .accepted: return Color.green.opacity(0.95)
-            case .rejected: return .secondary
+            case .rejected: return DesignSystem.Colors.ink2
             }
         }
     }
@@ -2077,8 +2050,8 @@ struct ResumeTailoringView: View {
 
         var tint: Color {
             switch self {
-            case .success: return .green
-            case .neutral: return .blue
+            case .success: return DesignSystem.Colors.ink
+            case .neutral: return DesignSystem.Colors.ink
             }
         }
     }
@@ -2117,11 +2090,11 @@ struct ResumeTailoringView: View {
         var tint: Color {
             switch self {
             case .inProgress:
-                return .orange
+                return DesignSystem.Colors.warning
             case .completed:
                 return .green
             case .info:
-                return .secondary
+                return DesignSystem.Colors.ink2
             case .failed:
                 return .red
             }
@@ -2167,31 +2140,32 @@ struct ResumeTailoringView: View {
                 summaryChip(
                     title: "Pending \(unresolvedPatchCount)",
                     icon: "clock.fill",
-                    tint: .orange
+                    tint: DesignSystem.Colors.warning
                 )
             }
 
             Spacer()
 
             Text(hasDraftChanges ? "Unsaved changes" : "No unsaved changes")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(hasDraftChanges ? Color.orange.opacity(0.9) : .secondary)
+                .typography(.caption).fontWeight(.semibold)
+                .foregroundStyle(hasDraftChanges ? DesignSystem.Colors.warning.opacity(0.9) : DesignSystem.Colors.ink2)
 
             Button("Export JSON") {
                 exportJSON()
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
 
+            #if os(macOS)
             Button("Export PDF") {
                 Task { await exportPDF() }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
+            #endif
 
-            Button("Save Tailored Resume") {
+            Button("Save tailored resume") {
                 Task { await saveSnapshot() }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DesignSystem.Colors.accent)
+            .buttonStyle(.ink)
             .disabled(!hasDraftChanges)
         }
         .padding(.horizontal, 12)
@@ -2208,7 +2182,7 @@ struct ResumeTailoringView: View {
 
     private func summaryChip(title: String, icon: String, tint: Color) -> some View {
         Label(title, systemImage: icon)
-            .font(.caption.weight(.semibold))
+            .typography(.caption).fontWeight(.semibold)
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
             .foregroundStyle(tint.opacity(colorScheme == .dark ? 0.95 : 0.88))
@@ -2232,7 +2206,7 @@ struct ResumeTailoringView: View {
                 .foregroundStyle(toast.style.tint)
 
             Text(toast.message)
-                .font(.subheadline)
+                .typography(.body)
                 .foregroundStyle(.primary)
 
             Spacer()
@@ -2241,7 +2215,7 @@ struct ResumeTailoringView: View {
                 Button("Undo") {
                     undoLastDecision()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
             }
         }
         .padding(.horizontal, 14)
@@ -3383,12 +3357,11 @@ struct JobResumePanel: View {
     @State private var jsonDocument = ResumeJSONFileDocument(text: "{}")
     @State private var pdfDocument = ResumePDFFileDocument(data: Data())
 
-    private var groupedAttachments: [(ApplicationAttachmentCategory, [ApplicationAttachment])] {
+    /// Attachments in category order, the submitted resume first.
+    private var orderedAttachments: [ApplicationAttachment] {
         let grouped = Dictionary(grouping: application.sortedAttachments, by: \.category)
-        return ApplicationAttachmentCategory.allCases.compactMap { category in
-            guard let attachments = grouped[category], !attachments.isEmpty else { return nil }
-            return (category, attachments)
-        }
+        let ordered = ApplicationAttachmentCategory.allCases.flatMap { grouped[$0] ?? [] }
+        return ordered.filter(\.isSubmittedResume) + ordered.filter { !$0.isSubmittedResume }
     }
 
     private var recentSnapshots: [ResumeJobSnapshot] {
@@ -3399,59 +3372,62 @@ struct JobResumePanel: View {
         let snapshots = application.sortedResumeSnapshots
 
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Documents", systemImage: "folder")
-                    .font(.headline)
-
+            HStack(alignment: .firstTextBaseline) {
+                Text("Resume and files")
+                    .typography(.headline)
+                    .foregroundStyle(DesignSystem.Colors.ink)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
+                let count = application.sortedAttachments.count + snapshots.count
+                Text("\(count) item\(count == 1 ? "" : "s")")
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink3)
+            }
 
-                if let submitted = application.submittedResumeAttachment {
-                    Text("Submitted: \(submitted.resolvedTitle)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+            if application.sortedAttachments.isEmpty, snapshots.isEmpty {
+                Text("No documents, links, notes, or tailored resumes attached to this job yet.")
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(orderedAttachments.enumerated()), id: \.element.id) { index, attachment in
+                        if index > 0 { Hairline() }
+                        attachmentRow(attachment)
+                    }
+                    ForEach(Array(recentSnapshots.enumerated()), id: \.element.id) { index, snapshot in
+                        if index > 0 || !orderedAttachments.isEmpty { Hairline() }
+                        snapshotSummaryRow(snapshot)
+                    }
+                }
+                .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
+                if snapshots.count > recentSnapshots.count {
+                    Text("\(snapshots.count - recentSnapshots.count) more resume versions in History.")
+                        .typography(.caption)
+                        .foregroundStyle(DesignSystem.Colors.ink3)
+                        .padding(.horizontal, 4)
                 }
             }
 
-            HStack(spacing: 8) {
-                Menu {
-                    Button {
-                        showingAttachmentImporter = true
-                    } label: {
-                        Label("File", systemImage: "paperclip")
-                    }
-
-                    Button {
-                        editorState = .newLink()
-                    } label: {
-                        Label("Link", systemImage: "link.badge.plus")
-                    }
-
-                    Button {
-                        editorState = .newNote()
-                    } label: {
-                        Label("Note", systemImage: "square.and.pencil")
-                    }
-                } label: {
-                    Label("Add", systemImage: "plus")
-                        .font(.subheadline.weight(.medium))
+            HStack(spacing: DesignSystem.Spacing.sm) {
+                Text("Add").typography(.footnote).foregroundStyle(DesignSystem.Colors.ink3)
+                Button { showingAttachmentImporter = true } label: {
+                    HStack(spacing: 6) { Icon(.resume, size: 16); Text("File") }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
-
-                Spacer()
-
-                Button {
-#if os(macOS)
-                    historySheetWidth = preferredHistorySheetWidth()
-#endif
-                    showingHistory = true
-                } label: {
-                    Label("History", systemImage: "clock.arrow.circlepath")
-                        .font(.subheadline)
+                .buttonStyle(ChipButtonStyle(isOn: false))
+                .accessibilityIdentifier("add-file")
+                Button { editorState = .newLink() } label: {
+                    HStack(spacing: 6) { Icon(.link, size: 16); Text("Link") }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(ChipButtonStyle(isOn: false))
+                .accessibilityIdentifier("add-link")
+                Button { editorState = .newNote() } label: {
+                    HStack(spacing: 6) { Icon(.note, size: 16); Text("Note") }
+                }
+                .buttonStyle(ChipButtonStyle(isOn: false))
+                .accessibilityIdentifier("add-note")
+            }
 
+            HStack(spacing: DesignSystem.Spacing.sm) {
                 Button {
                     #if os(macOS)
                     presentTailorWindow()
@@ -3459,63 +3435,19 @@ struct JobResumePanel: View {
                     showingTailor = true
                     #endif
                 } label: {
-                    Label("Tailor Resume", systemImage: "sparkles")
-                        .font(.subheadline)
+                    HStack(spacing: 6) { Icon(.ai, size: 16); Text("Tailor resume") }.frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-            }
-
-            if groupedAttachments.isEmpty, snapshots.isEmpty {
-                Text("No documents, links, notes, or tailored resumes attached to this job yet.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(groupedAttachments, id: \.0.id) { category, attachments in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label(category.displayName, systemImage: category.icon)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundColor(.secondary)
-
-                            ForEach(attachments) { attachment in
-                                attachmentRow(attachment)
-                            }
-                        }
-                    }
-
-                    if !recentSnapshots.isEmpty {
-                        Divider()
-                            .padding(.vertical, 4)
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Label("Resume Versions", systemImage: "doc.text")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundColor(.secondary)
-
-                                Spacer()
-
-                                Text("Open History to compare and export versions")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-
-                                if snapshots.count > recentSnapshots.count {
-                                    Text("+\(snapshots.count - recentSnapshots.count) more in history")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                            }
-
-                            ForEach(recentSnapshots) { snapshot in
-                                snapshotSummaryRow(snapshot)
-                            }
-                        }
-                    }
+                .buttonStyle(.ink)
+                .accessibilityIdentifier("Tailor Resume")
+                Button {
+                    openHistory()
+                } label: {
+                    HStack(spacing: 6) { Icon(.history, size: 16); Text("History") }.frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.quiet)
+                .accessibilityIdentifier("History")
             }
         }
-        .padding(16)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
         .fileImporter(
             isPresented: $showingAttachmentImporter,
             allowedContentTypes: [.item],
@@ -3552,7 +3484,7 @@ struct JobResumePanel: View {
             pdfDocument: pdfDocument,
             defaultFilename: ResumeExportFilename.make(companyName: application.companyName)
         )
-        .alert("Resume Action Failed", isPresented: Binding(
+        .alert("Resume action failed", isPresented: Binding(
             get: { actionError != nil },
             set: { if !$0 { actionError = nil } }
         )) {
@@ -3579,114 +3511,105 @@ struct JobResumePanel: View {
 #endif
 
     private func attachmentRow(_ attachment: ApplicationAttachment) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: attachment.category.icon)
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 28, height: 28)
-                    .background(Circle().fill(DesignSystem.Colors.accent.opacity(0.12)))
-                    .foregroundColor(DesignSystem.Colors.accent)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(attachment.resolvedTitle)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-
-                        if attachment.isSubmittedResume {
-                            Text("Submitted")
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(Color.green.opacity(0.18)))
-                        }
-                    }
-
-                    Text(attachmentSubtitle(attachment))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    if let previewText = attachmentPreviewText(attachment) {
-                        Text(previewText)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .lineLimit(2)
+        CardRow {
+            Icon(icon(for: attachment)).foregroundStyle(DesignSystem.Colors.ink)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    Text(attachment.resolvedTitle)
+                        .typography(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(DesignSystem.Colors.ink)
+                        .lineLimit(1)
+                    if attachment.isSubmittedResume {
+                        Text("Submitted")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.onInk)
+                            .padding(.horizontal, 9)
+                            .frame(height: 22)
+                            .background(DesignSystem.Colors.ink, in: Capsule())
+                            .fixedSize()
                     }
                 }
-
-                Spacer(minLength: 8)
-
-                Menu {
-                    if attachment.kind == .file {
-                        if isPreviewable(attachment) {
-                            Button("Preview") {
-                                previewAttachment(attachment)
-                            }
-                        }
-
-                        Button("Open") {
-                            openAttachment(attachment)
-                        }
-
-                        if attachment.category == .resume && !attachment.isSubmittedResume {
-                            Button("Mark as Submitted Resume") {
-                                markSubmittedResume(attachment)
-                            }
-                        }
-                    } else if attachment.kind == .link {
-                        Button("Open Link") {
-                            openAttachment(attachment)
-                        }
-                    }
-
-                    Button("Edit") {
-                        editorState = .edit(attachment)
-                    }
-
-                    Button("Delete", role: .destructive) {
-                        deleteAttachment(attachment)
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title3)
-                }
-                .buttonStyle(.plain)
-            }
-
-            if !attachment.tags.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(attachment.tags, id: \.self) { tag in
-                            Text(tag)
-                                .font(.caption)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Capsule().fill(Color.secondary.opacity(0.12)))
-                        }
-                    }
+                Text(attachmentSubtitle(attachment))
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+                    .lineLimit(1)
+                if !attachment.tags.isEmpty {
+                    Text(attachment.tags.joined(separator: " · "))
+                        .typography(.caption)
+                        .foregroundStyle(DesignSystem.Colors.ink3)
+                        .lineLimit(1)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Menu {
+                if attachment.kind == .file {
+                    if isPreviewable(attachment) {
+                        Button("Preview") { previewAttachment(attachment) }
+                    }
+                    Button("Open") { openAttachment(attachment) }
+                    if attachment.category == .resume && !attachment.isSubmittedResume {
+                        Button("Mark as Submitted Resume") { markSubmittedResume(attachment) }
+                    }
+                } else if attachment.kind == .link {
+                    Button("Open link") { openAttachment(attachment) }
+                }
+                Button("Edit") { editorState = .edit(attachment) }
+                Button("Delete", role: .destructive) { deleteAttachment(attachment) }
+            } label: {
+                rowMenuLabel
+            }
+            .rowMenuStyle()
+            .accessibilityLabel("More for \(attachment.resolvedTitle)")
         }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color.secondary.opacity(0.08))
-        )
+    }
+
+    private var rowMenuLabel: some View {
+        Icon(.more, size: 18)
+            .foregroundStyle(DesignSystem.Colors.ink2)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -8)
+            .padding(.trailing, -10)
+    }
+
+    private func icon(for attachment: ApplicationAttachment) -> AppIcon {
+        switch attachment.kind {
+        case .file: .resume
+        case .link: .link
+        case .note: .note
+        }
     }
 
     private func snapshotSummaryRow(_ snapshot: ResumeJobSnapshot) -> some View {
-        HStack(spacing: 12) {
+        CardRow {
+            Icon(.resume).foregroundStyle(DesignSystem.Colors.ink)
             VStack(alignment: .leading, spacing: 2) {
-                Text(snapshot.createdAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(.subheadline.weight(.semibold))
-                Text("Accepted: \(snapshot.acceptedPatchIDs.count)  Rejected: \(snapshot.rejectedPatchIDs.count)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text("Resume")
+                    .typography(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(DesignSystem.Colors.ink)
+                Text("Tailored for \(application.companyName) · \(snapshot.createdAt.formatted(.dateTime.day().month(.abbreviated))) · \(snapshot.acceptedPatchIDs.count) accepted, \(snapshot.rejectedPatchIDs.count) rejected")
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+                    .lineLimit(1)
             }
-
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Menu {
+                Button("Compare and export in History") { openHistory() }
+            } label: {
+                rowMenuLabel
+            }
+            .rowMenuStyle()
+            .accessibilityLabel("More for the resume tailored on \(snapshot.createdAt.formatted(date: .abbreviated, time: .omitted))")
         }
-        .padding(.vertical, 4)
+    }
+
+    private func openHistory() {
+#if os(macOS)
+        historySheetWidth = preferredHistorySheetWidth()
+#endif
+        showingHistory = true
     }
 
     private func deleteSnapshot(_ snapshot: ResumeJobSnapshot) {
@@ -3842,31 +3765,21 @@ struct JobResumePanel: View {
         }
     }
 
+    /// "File · Resume · 120 KB · added 20 Nov", "Link · host/path", "Note · added 27 Nov".
     private func attachmentSubtitle(_ attachment: ApplicationAttachment) -> String {
+        let added = "added " + attachment.createdAt.formatted(.dateTime.day().month(.abbreviated))
+        let category = [.other, .link, .note].contains(attachment.category) ? nil : attachment.category.displayName
         switch attachment.kind {
         case .file:
-            let formatter = ByteCountFormatter()
-            formatter.countStyle = .file
-            let sizeText = attachment.fileSize.map { formatter.string(fromByteCount: $0) } ?? "Unknown size"
-            let typeText = attachment.contentType
-                ?? attachment.originalFilename.map { URL(fileURLWithPath: $0).pathExtension.uppercased() }
-                ?? "File"
-            return "\(typeText) • \(sizeText) • \(attachment.createdAt.formatted(date: .abbreviated, time: .omitted))"
+            let size = attachment.fileSize.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
+            return ["File", category, size, added].compactMap { $0 }.joined(separator: " · ")
         case .link:
-            return attachment.normalizedExternalURL?.host() ?? "Web link"
+            let url = attachment.normalizedExternalURL
+            let place = url.map { ($0.host() ?? "") + ($0.path() == "/" ? "" : $0.path()) } ?? "Web link"
+            return ["Link", category, place].compactMap { $0 }.joined(separator: " · ")
         case .note:
-            return "Plain text note • \(attachment.createdAt.formatted(date: .abbreviated, time: .omitted))"
-        }
-    }
-
-    private func attachmentPreviewText(_ attachment: ApplicationAttachment) -> String? {
-        switch attachment.kind {
-        case .file:
-            return attachment.originalFilename
-        case .link:
-            return attachment.normalizedExternalURL?.absoluteString
-        case .note:
-            return attachment.noteBody?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let body = attachment.noteBody?.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
+            return ["Note", category, body?.isEmpty == false ? body : added].compactMap { $0 }.joined(separator: " · ")
         }
     }
 
@@ -3894,6 +3807,17 @@ struct JobResumePanel: View {
     }
 }
 
+private extension View {
+    @ViewBuilder
+    func rowMenuStyle() -> some View {
+        #if os(macOS)
+        self.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        #else
+        self
+        #endif
+    }
+}
+
 struct ResumeJobSnapshotHistoryView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -3917,7 +3841,7 @@ struct ResumeJobSnapshotHistoryView: View {
             Group {
                 if snapshots.isEmpty {
                     ContentUnavailableView(
-                        "No Resume Versions",
+                        "No resume versions",
                         systemImage: "clock.arrow.circlepath",
                         description: Text("Tailor and save a resume to create version history for this job.")
                     )
@@ -3925,8 +3849,8 @@ struct ResumeJobSnapshotHistoryView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("\(snapshots.count) snapshot\(snapshots.count == 1 ? "" : "s")")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                                .typography(.caption)
+                                .foregroundStyle(DesignSystem.Colors.ink2)
 
                             ForEach(snapshots) { snapshot in
                                 snapshotCard(snapshot)
@@ -3936,7 +3860,7 @@ struct ResumeJobSnapshotHistoryView: View {
                     }
                 }
             }
-            .navigationTitle("Resume Version History")
+            .navigationTitle("Resume version history")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
@@ -3950,7 +3874,7 @@ struct ResumeJobSnapshotHistoryView: View {
             pdfDocument: pdfDocument,
             defaultFilename: ResumeExportFilename.make(companyName: application.companyName)
         )
-        .alert("History Action Failed", isPresented: Binding(
+        .alert("History action failed", isPresented: Binding(
             get: { actionError != nil },
             set: { if !$0 { actionError = nil } }
         )) {
@@ -3964,15 +3888,15 @@ struct ResumeJobSnapshotHistoryView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(snapshot.createdAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(.headline)
+                    .typography(.headline)
                     .fontWeight(.semibold)
 
                 if snapshots.first?.id == snapshot.id {
                     Text("Latest")
-                        .font(.caption.weight(.semibold))
+                        .typography(.caption).fontWeight(.semibold)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(Capsule().fill(DesignSystem.Colors.accent.opacity(0.2)))
+                        .background(Capsule().fill(DesignSystem.Colors.ink.opacity(0.2)))
                 }
 
                 Spacer()
@@ -3981,25 +3905,25 @@ struct ResumeJobSnapshotHistoryView: View {
                     toggleDiff(for: snapshot)
                 } label: {
                     Label(
-                        expandedSnapshotIDs.contains(snapshot.id) ? "Hide Diff" : "Show Diff",
+                        expandedSnapshotIDs.contains(snapshot.id) ? "Hide diff" : "Show diff",
                         systemImage: expandedSnapshotIDs.contains(snapshot.id) ? "chevron.up.circle.fill" : "chevron.down.circle.fill"
                     )
-                    .font(.subheadline.weight(.semibold))
+                    .typography(.body).fontWeight(.medium)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
-                .controlSize(.large)
+                .buttonStyle(.quiet)
+                .controlSize(.small)
+                .fixedSize()
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Accepted: \(snapshot.acceptedPatchIDs.count)  Rejected: \(snapshot.rejectedPatchIDs.count)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
 
                 if !snapshot.sectionGaps.isEmpty {
                     Text("Coverage gaps: \(snapshot.sectionGaps.count)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .typography(.caption)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
                 }
             }
 
@@ -4007,25 +3931,26 @@ struct ResumeJobSnapshotHistoryView: View {
                 Button("Export JSON") {
                     exportJSON(snapshot)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
 
+                #if os(macOS)
                 Button("Export PDF") {
                     Task { await exportPDF(snapshot) }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
+                #endif
 
                 Button("Use as Submitted Resume") {
                     Task { await useSnapshotAsSubmittedResume(snapshot) }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
+                .buttonStyle(.ink)
 
                 Spacer()
 
                 Button("Delete", role: .destructive) {
                     deleteSnapshot(snapshot)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
             }
             .controlSize(.large)
 
@@ -4075,7 +4000,7 @@ struct ResumeJobSnapshotHistoryView: View {
             _ = try attachmentStorageService.createManagedFileAttachment(
                 data: document.data,
                 preferredFilename: filename,
-                title: "Submitted Resume",
+                title: "Submitted resume",
                 contentType: UTType.pdf.identifier,
                 category: .resume,
                 tags: [],
@@ -4104,14 +4029,14 @@ struct ResumeJobSnapshotHistoryView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("Diff vs \(previous.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                            .typography(.caption)
+                            .foregroundStyle(DesignSystem.Colors.ink2)
 
                         Spacer()
 
                         Text("+\(diff.addedLineCount)  -\(diff.removedLineCount)")
                             .font(.caption.monospacedDigit())
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(DesignSystem.Colors.ink2)
                     }
 
                     if diff.hasChanges {
@@ -4119,11 +4044,11 @@ struct ResumeJobSnapshotHistoryView: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(hunk.header)
                                     .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                    .foregroundColor(.secondary)
+                                    .foregroundStyle(DesignSystem.Colors.ink2)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 6)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Color.secondary.opacity(0.12))
+                                    .background(DesignSystem.Colors.ink2.opacity(0.12))
 
                                 ForEach(Array(hunk.lines.enumerated()), id: \.offset) { _, line in
                                     diffLineRow(line)
@@ -4131,29 +4056,29 @@ struct ResumeJobSnapshotHistoryView: View {
                             }
                             .background(
                                 RoundedRectangle(cornerRadius: 8)
-                                    .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
+                                    .stroke(DesignSystem.Colors.ink2.opacity(0.2), lineWidth: 1)
                             )
                         }
                     } else {
                         Text("No content changes in this revision.")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                            .typography(.caption)
+                            .foregroundStyle(DesignSystem.Colors.ink2)
                     }
                 }
                 .padding(8)
                 .background(
                     RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.secondary.opacity(0.07))
+                        .fill(DesignSystem.Colors.ink2.opacity(0.07))
                 )
             } else {
                 Text("No previous version to compare.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
                         RoundedRectangle(cornerRadius: 8)
-                            .fill(Color.secondary.opacity(0.08))
+                            .fill(DesignSystem.Colors.ink2.opacity(0.08))
                     )
             }
         }
@@ -4176,12 +4101,12 @@ struct ResumeJobSnapshotHistoryView: View {
         HStack(alignment: .top, spacing: 8) {
             Text(line.oldLineNumber.map(String.init) ?? "")
                 .font(.system(size: 11, design: .monospaced))
-                .foregroundColor(.secondary)
+                .foregroundStyle(DesignSystem.Colors.ink2)
                 .frame(width: 36, alignment: .trailing)
 
             Text(line.newLineNumber.map(String.init) ?? "")
                 .font(.system(size: 11, design: .monospaced))
-                .foregroundColor(.secondary)
+                .foregroundStyle(DesignSystem.Colors.ink2)
                 .frame(width: 36, alignment: .trailing)
 
             Text("\(linePrefix(line.kind))\(line.content)")
@@ -4318,7 +4243,7 @@ private struct AttachmentEditorView: View {
                 switch draft.kind {
                 case .link:
                     Section("Link") {
-                        TextField("https://example.com", text: $draft.urlString)
+                        TextField(text: $draft.urlString, prompt: Text(verbatim: "https://example.com")) { Text(verbatim: "Link") }
                             #if os(iOS)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
@@ -4334,6 +4259,7 @@ private struct AttachmentEditorView: View {
                     if draft.category == .resume {
                         Section("Resume") {
                             Toggle("Mark as submitted resume", isOn: $draft.isSubmittedResume)
+                                .inkSwitchOnPhone()
                         }
                     }
                 }
@@ -4357,16 +4283,16 @@ private struct AttachmentEditorView: View {
 
     private var editorTitle: String {
         if state.attachment != nil {
-            return "Edit Attachment"
+            return "Edit attachment"
         }
 
         switch state.kind {
         case .file:
-            return "Edit File"
+            return "Edit file"
         case .link:
-            return "New Link"
+            return "New link"
         case .note:
-            return "New Note"
+            return "New note"
         }
     }
 
@@ -4422,7 +4348,7 @@ private struct AttachmentPDFPreview: View {
 
     var body: some View {
         PDFKitContainer(url: url)
-            .background(Color.secondary.opacity(0.06))
+            .background(DesignSystem.Colors.ink2.opacity(0.06))
     }
 }
 
@@ -4476,13 +4402,13 @@ private struct AttachmentImagePreview: View {
                 }
             } else {
                 ContentUnavailableView(
-                    "Preview Unavailable",
+                    "Preview unavailable",
                     systemImage: "photo",
                     description: Text("Pipeline could not load this image.")
                 )
             }
         }
-        .background(Color.secondary.opacity(0.06))
+        .background(DesignSystem.Colors.ink2.opacity(0.06))
     }
 }
 
@@ -4571,7 +4497,7 @@ private final class TailorResumeWindowPresenter: NSObject, NSWindowDelegate {
 
         let hostingController = NSHostingController(rootView: rootView)
         let window = EscapeClosableWindow(contentViewController: hostingController)
-        window.title = "Tailor Resume"
+        window.title = "Tailor resume"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.setContentSize(NSSize(width: 1320, height: 880))
         window.minSize = NSSize(width: 1120, height: 760)
@@ -4595,8 +4521,8 @@ private final class TailorResumeWindowPresenter: NSObject, NSWindowDelegate {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Discard unsaved changes?"
-        alert.informativeText = "You have unsaved changes in Tailor Resume. Close without saving?"
-        alert.addButton(withTitle: "Discard Changes")
+        alert.informativeText = "You have unsaved changes in Tailor resume. Close without saving?"
+        alert.addButton(withTitle: "Discard changes")
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
     }

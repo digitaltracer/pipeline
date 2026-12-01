@@ -22,19 +22,19 @@ struct KanbanBoardView: View {
                 OnboardingFeatureCalloutCard(
                     title: "Kanban becomes useful once your search has live stages",
                     message: "After you add a few real applications, this board will separate saved, applied, interviewing, and offered work into one drag-and-drop view.",
-                    icon: "rectangle.split.3x1",
+                    icon: .pipeline,
                     actions: [
                         OnboardingCardAction(
                             id: "kanban-add",
-                            title: "Add Application",
-                            systemImage: "plus.circle.fill",
+                            title: "Add application",
+                            icon: .add,
                             action: .addApplication,
                             isProminent: true
                         ),
                         OnboardingCardAction(
                             id: "kanban-tour",
-                            title: "Replay Tour",
-                            systemImage: "play.rectangle",
+                            title: "Replay the guided tour",
+                            icon: .start,
                             action: .replayTour
                         )
                     ],
@@ -49,12 +49,12 @@ struct KanbanBoardView: View {
                             OnboardingFeatureCalloutCard(
                                 title: "Add a few more applications to see stage flow clearly",
                                 message: "Kanban works best once you have real movement across statuses. Add or import more jobs to make the board actionable.",
-                                icon: "rectangle.split.3x1",
+                                icon: .pipeline,
                                 actions: [
                                     OnboardingCardAction(
                                         id: "kanban-add-more",
-                                        title: "Add Application",
-                                        systemImage: "plus.circle.fill",
+                                        title: "Add application",
+                                        icon: .add,
                                         action: .addApplication,
                                         isProminent: true
                                     )

@@ -1,6 +1,9 @@
 import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
+import PipelineKit
+
+private typealias DS = DesignSystem
 
 public struct GoogleCalendarWorkspaceView: View {
     public init() {}
@@ -152,27 +155,27 @@ private struct IntegrationsHubView: View {
     }
 
     private var connectionStateText: String {
-        if !GoogleOAuthService.shared.isClientConfigured {
-            return "Configuration Required"
+        if !GoogleCalendarConfiguration.isConfigured {
+            return "Configuration required"
         }
         if connectedAccount != nil {
             return "Connected"
         }
-        return "Ready to Connect"
+        return "Ready to connect"
     }
 
     private var connectionStateTint: Color {
-        if !GoogleOAuthService.shared.isClientConfigured {
-            return .orange
+        if !GoogleCalendarConfiguration.isConfigured {
+            return DesignSystem.Colors.warning
         }
         if connectedAccount != nil {
-            return .green
+            return DesignSystem.Colors.ink
         }
-        return .blue
+        return DesignSystem.Colors.ink
     }
 
     private var overviewSummary: String {
-        if !GoogleOAuthService.shared.isClientConfigured {
+        if !GoogleCalendarConfiguration.isConfigured {
             return "Complete the Google OAuth client configuration so Pipeline can securely receive the calendar sign-in callback."
         }
 
@@ -215,7 +218,7 @@ private struct IntegrationsHubView: View {
     private var googleCalendarProviderSummary: IntegrationProviderSummary {
         let status: IntegrationProviderStatus
 
-        if !GoogleOAuthService.shared.isClientConfigured {
+        if !GoogleCalendarConfiguration.isConfigured {
             status = .configurationRequired
         } else if connectedAccount != nil {
             status = .connected
@@ -226,7 +229,7 @@ private struct IntegrationsHubView: View {
         return IntegrationProviderSummary(
             id: .googleCalendar,
             title: "Google Calendar",
-            category: "Calendar Sync",
+            category: "Calendar sync",
             description: "Read selected calendars, write Pipeline-managed interview events to one calendar, and keep external changes visible through review and sync state.",
             status: status,
             accountLabel: connectedAccount?.email ?? "No account connected",
@@ -243,7 +246,7 @@ private struct IntegrationsHubView: View {
                 "Review queue",
                 "Linked interview tracking"
             ],
-            note: !GoogleOAuthService.shared.isClientConfigured
+            note: !GoogleCalendarConfiguration.isConfigured
                 ? "Finish the OAuth callback configuration before enabling this provider."
                     : connectedAccount != nil
                     ? "Manage authentication, read coverage, outbound write target, and interview sync decisions for this provider."
@@ -261,7 +264,7 @@ private struct IntegrationsHubView: View {
         return IntegrationProviderSummary(
             id: .linkedInCSV,
             title: "LinkedIn CSV",
-            category: "Network Import",
+            category: "Network import",
             description: "Import your LinkedIn connections export, keep the raw network separate from your curated contact book, and surface referral opportunities when company matches appear.",
             status: status,
             accountLabel: latestLabel,
@@ -308,20 +311,18 @@ private struct IntegrationsHubView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                if showHeader {
-                    header
-                }
-
-                overviewSection
-                providerDirectorySection
-                providerDetailHeaderSection
-                providerDetailContent
-            }
-            .padding(24)
-            .frame(maxWidth: 1080, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: DS.dense(20, mac: 18)) {
+            busyBanner
+            providerHeading(.today, "Google Calendar")
+            googleAccountSection
+            googleCalendarCoverageSection
+            googleReviewQueueSection
+            googleLinkedInterviewsSection
+            Hairline().padding(.vertical, 4)
+            providerHeading(.contacts, "LinkedIn CSV")
+            linkedInImportSection
+            linkedInAliasSection
+            linkedInConnectionsSection
         }
         .task {
             await GoogleCalendarImportCoordinator.shared.restoreSessionIfPossible(in: modelContext)
@@ -395,235 +396,36 @@ private struct IntegrationsHubView: View {
         linkedInImportTask?.cancel()
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Integrations")
-                .font(.largeTitle.weight(.bold))
-            Text("Manage external systems from one workspace. Each provider keeps its own authentication state, permission scope, source coverage, and review workflow.")
-                .foregroundStyle(.secondary)
-
-            HStack(spacing: 8) {
-                IntegrationPill(text: "Provider directory", systemImage: "puzzlepiece.extension", tint: .blue)
-                IntegrationPill(text: "Least-privilege access", systemImage: "lock.shield", tint: .green)
-                IntegrationPill(text: "Operational review queues", systemImage: "checklist", tint: .orange)
-            }
-        }
-    }
-
-    private var overviewSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            IntegrationSurfaceCard(prominent: true) {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(alignment: .top, spacing: 16) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(connectionStateTint.opacity(0.14))
-                                .frame(width: 56, height: 56)
-
-                            Image(systemName: providerAttentionCount == 0 ? "puzzlepiece.extension.fill" : "puzzlepiece.extension")
-                                .font(.title2.weight(.semibold))
-                                .foregroundStyle(connectionStateTint)
-                        }
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(spacing: 10) {
-                                Text("Integration Hub")
-                                    .font(.title3.weight(.semibold))
-                                IntegrationPill(
-                                    text: providerAttentionCount == 0 ? "Stable" : "\(providerAttentionCount) need attention",
-                                    systemImage: providerAttentionCount == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
-                                    tint: providerAttentionCount == 0 ? .green : .orange
-                                )
-                            }
-
-                            Text("Review provider health, manage external access, and keep import workflows isolated by integration instead of letting one provider define the whole workspace.")
-                                .foregroundStyle(.secondary)
-
-                            HStack(spacing: 8) {
-                                IntegrationPill(text: "\(providerSummaries.count) provider\(providerSummaries.count == 1 ? "" : "s") available", systemImage: "square.grid.2x2", tint: .blue)
-                                IntegrationPill(text: "\(connectedProviderCount) connected", systemImage: "link.badge.plus", tint: .green)
-                            }
-                        }
-
-                        Spacer(minLength: 0)
-                    }
-
-                    if let busyMessage {
-                        if let progress = linkedInImportProgress, linkedInImportTask != nil {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack(spacing: 10) {
-                                    Text(busyMessage)
-                                        .font(.subheadline.weight(.medium))
-                                    Spacer()
-                                    Button("Cancel") {
-                                        cancelLinkedInImport()
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .controlSize(.small)
-                                }
-
-                                if progress.total > 0 {
-                                    ProgressView(value: progress.fraction)
-                                    Text("Imported \(progress.processed) of \(progress.total)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                } else {
-                                    ProgressView()
-                                        .progressViewStyle(.linear)
-                                    Text("Preparing rows…")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Color.primary.opacity(0.05))
-                            )
-                        } else {
-                            HStack(spacing: 10) {
-                                ProgressView()
-                                    .controlSize(.small)
-                                Text(busyMessage)
-                                    .font(.subheadline.weight(.medium))
-                            }
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Color.primary.opacity(0.05))
-                            )
-                        }
-                    }
-                }
-            }
-
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 12)], spacing: 12) {
-                IntegrationMetricCard(
-                    title: "Available Providers",
-                    value: "\(providerSummaries.count)",
-                    detail: "The hub is structured so additional providers can plug into the same directory and detail flow.",
-                    systemImage: "puzzlepiece.extension",
-                    tint: .blue
-                )
-
-                IntegrationMetricCard(
-                    title: "Connected Providers",
-                    value: "\(connectedProviderCount)",
-                    detail: connectedProviderCount == 0 ? "No external systems connected yet." : "Connected providers can keep their own refresh and review workflows.",
-                    systemImage: "link.circle",
-                    tint: connectedProviderCount == 0 ? .secondary : .green
-                )
-
-                IntegrationMetricCard(
-                    title: "Monitored Sources",
-                    value: "\(enabledSourceCount)",
-                    detail: enabledSourceCount == 0 ? "No sources enabled yet." : "Enabled sources are scoped inside each provider rather than globally.",
-                    systemImage: "slider.horizontal.3",
-                    tint: .teal
-                )
-
-                IntegrationMetricCard(
-                    title: "Review Queues",
-                    value: "\(integrationQueueCount)",
-                    detail: integrationQueueCount == 0
-                        ? "No pending reviews across the current provider set."
-                        : "\(pendingReviewCount) calendar events, \(potentialAliasSuggestions.count) alias suggestions.",
-                    systemImage: "tray.full",
-                    tint: integrationQueueCount == 0 ? .green : .orange
-                )
-            }
-        }
-    }
-
-    private var providerDirectorySection: some View {
-        IntegrationSurfaceCard {
-            VStack(alignment: .leading, spacing: 18) {
-                sectionHeader(
-                    title: "Provider Directory",
-                    subtitle: "Every integration gets the same top-level treatment here: status, scope, and a path into provider-specific operations.",
-                    systemImage: "puzzlepiece.extension",
-                    badge: "\(providerSummaries.count) Available",
-                    badgeTint: .blue
-                )
-
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14)], spacing: 14) {
-                    ForEach(providerSummaries) { provider in
-                        IntegrationProviderCard(
-                            summary: provider,
-                            isSelected: selectedProvider == provider.id,
-                            onSelect: {
-                                selectedProvider = provider.id
-                            }
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private var providerDetailHeaderSection: some View {
-        IntegrationSurfaceCard(prominent: true) {
-            VStack(alignment: .leading, spacing: 16) {
-                sectionHeader(
-                    title: "\(selectedProviderSummary.title) Operations",
-                    subtitle: selectedProviderSummary.note,
-                    systemImage: selectedProviderSummary.status.icon,
-                    badge: selectedProviderSummary.status.label,
-                    badgeTint: selectedProviderSummary.status.tint
-                )
-
-                HStack(spacing: 8) {
-                    IntegrationPill(text: selectedProviderSummary.category, systemImage: "square.stack.3d.up", tint: .blue)
-                    ForEach(selectedProviderSummary.capabilities, id: \.self) { capability in
-                        IntegrationPill(text: capability, tint: .secondary)
-                    }
-                }
-
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 12)], spacing: 12) {
-                    IntegrationMetricCard(
-                        title: "Account",
-                        value: selectedProviderSummary.accountLabel,
-                        detail: "Authentication state and provider identity.",
-                        systemImage: "person.crop.circle",
-                        tint: selectedProviderSummary.status.tint
-                    )
-
-                    IntegrationMetricCard(
-                        title: "Source Scope",
-                        value: selectedProviderSummary.sourceSummary,
-                        detail: "Provider-level source coverage remains isolated from other integrations.",
-                        systemImage: "slider.horizontal.3",
-                        tint: .teal
-                    )
-
-                    IntegrationMetricCard(
-                        title: "Operational Queue",
-                        value: selectedProviderSummary.queueSummary,
-                        detail: "Review and exception handling stay inside the provider detail area.",
-                        systemImage: "tray.full",
-                        tint: selectedProviderSummary.pendingReviewCount == 0 ? .green : .orange
-                    )
-                }
-            }
+    private func providerHeading(_ icon: AppIcon, _ title: String) -> some View {
+        HStack(spacing: 10) {
+            Icon(icon, size: DS.dense(22, mac: 17)).foregroundStyle(DS.Colors.ink)
+            Text(title).typography(.headline).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
         }
     }
 
     @ViewBuilder
-    private var providerDetailContent: some View {
-        switch selectedProvider {
-        case .googleCalendar:
-            googleAccountSection
-            googleCalendarCoverageSection
-            googleReviewQueueSection
-            googleLinkedInterviewsSection
-        case .linkedInCSV:
-            linkedInImportSection
-            linkedInAliasSection
-            linkedInConnectionsSection
+    private var busyBanner: some View {
+        if let busyMessage {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    if linkedInImportTask == nil { ProgressView().controlSize(.small) }
+                    Text(busyMessage).typography(.body).foregroundStyle(DS.Colors.ink)
+                    Spacer()
+                    if linkedInImportTask != nil {
+                        Button("Cancel", action: cancelLinkedInImport).buttonStyle(.quiet).controlSize(.small)
+                    }
+                }
+                if let progress = linkedInImportProgress, linkedInImportTask != nil {
+                    if progress.total > 0 {
+                        ProgressBar(value: progress.fraction)
+                        Text("Imported \(progress.processed) of \(progress.total)").typography(.caption).foregroundStyle(DS.Colors.ink3)
+                    } else {
+                        Text("Preparing rows…").typography(.caption).foregroundStyle(DS.Colors.ink3)
+                    }
+                }
+            }
+            .padding(DS.Spacing.ms)
+            .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
         }
     }
 
@@ -631,19 +433,19 @@ private struct IntegrationsHubView: View {
         IntegrationSurfaceCard {
             VStack(alignment: .leading, spacing: 18) {
                 sectionHeader(
-                    title: "Account Access",
+                    title: "Account",
                     subtitle: "Authenticate once, keep credentials in Keychain, and separate provider connection health from downstream import work.",
                     systemImage: "person.crop.circle.badge.checkmark",
                     badge: connectionStateText,
                     badgeTint: connectionStateTint
                 )
 
-                if !GoogleOAuthService.shared.isClientConfigured {
+                if !GoogleCalendarConfiguration.isConfigured {
                     IntegrationEmptyState(
                         title: "Google Calendar is not configured for this build",
                         message: "Add `GOOGLE_CLIENT_ID` and `GOOGLE_REVERSED_CLIENT_ID` to the Pipeline app target so the callback URL scheme is registered before sign-in starts.",
                         systemImage: "wrench.and.screwdriver.fill",
-                        tint: .orange
+                        tint: DesignSystem.Colors.warning
                     )
                 } else if let connectedAccount {
                     VStack(alignment: .leading, spacing: 16) {
@@ -655,25 +457,25 @@ private struct IntegrationsHubView: View {
 
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(connectedAccount.displayName ?? connectedAccount.email)
-                                    .font(.headline)
+                                    .typography(.headline)
                                 Text(connectedAccount.email)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(DS.Colors.ink2)
 
                                 if let refreshedAt = connectedAccount.lastCalendarListRefreshAt {
                                     Text("Calendar catalog refreshed \(refreshedAt.integrationRelativeDescription)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .typography(.caption)
+                                        .foregroundStyle(DS.Colors.ink2)
                                 }
                             }
 
                             Spacer()
 
                             VStack(alignment: .trailing, spacing: 6) {
-                                IntegrationPill(text: "Read-only access", systemImage: "lock.shield", tint: .green)
+                                IntegrationPill(text: "Read-only access", systemImage: "lock.shield", tint: DesignSystem.Colors.ink)
                                 if let lastSyncedAt = connectedAccount.lastSyncedAt {
                                     Text("Events synced \(lastSyncedAt.integrationRelativeDescription)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .typography(.caption)
+                                        .foregroundStyle(DS.Colors.ink2)
                                 }
                             }
                         }
@@ -693,8 +495,8 @@ private struct IntegrationsHubView: View {
                         }
 
                         Text("Pipeline reads selected calendars, writes Pipeline-managed interview events to one chosen calendar, and still holds unmatched external events in a review queue.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .typography(.body)
+                            .foregroundStyle(DS.Colors.ink2)
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
@@ -702,7 +504,7 @@ private struct IntegrationsHubView: View {
                             title: "No Google account connected",
                             message: "Connect Google Calendar to start importing interview events. Pipeline reads only the calendars you select and holds each event in a review queue first.",
                             systemImage: "person.crop.circle.badge.plus",
-                            tint: .blue
+                            tint: DesignSystem.Colors.ink
                         )
 
                         connectButton
@@ -716,11 +518,11 @@ private struct IntegrationsHubView: View {
         IntegrationSurfaceCard {
             VStack(alignment: .leading, spacing: 18) {
                 sectionHeader(
-                    title: "Calendar Coverage",
+                    title: "Calendars watched",
                     subtitle: "Choose which Google calendars Pipeline can scan for interview activity. Only selected calendars participate in sync.",
                     systemImage: "calendar",
-                    badge: subscriptions.isEmpty ? "Not Loaded" : "\(selectedSubscriptions.count) Read • \(writeTargetSubscription == nil ? "No Write Target" : "Write Ready")",
-                    badgeTint: subscriptions.isEmpty ? .secondary : .blue
+                    badge: subscriptions.isEmpty ? "Not loaded" : "\(selectedSubscriptions.count) Read • \(writeTargetSubscription == nil ? "No write target" : "Write ready")",
+                    badgeTint: subscriptions.isEmpty ? DesignSystem.Colors.ink2 : DesignSystem.Colors.ink
                 )
 
                 if subscriptions.isEmpty {
@@ -728,17 +530,17 @@ private struct IntegrationsHubView: View {
                         title: connectedAccount != nil ? "No calendars loaded yet" : "Connect Google Calendar to load calendars",
                         message: connectedAccount != nil ? "Refresh calendars to discover the sources available under this Google account." : "Once connected, Pipeline will list each Google calendar here so you can explicitly control import coverage.",
                         systemImage: "calendar.badge.exclamationmark",
-                        tint: connectedAccount != nil ? .blue : .secondary
+                        tint: connectedAccount != nil ? DesignSystem.Colors.ink : DesignSystem.Colors.ink2
                     )
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("\(selectedSubscriptions.count) read calendar\(selectedSubscriptions.count == 1 ? "" : "s") selected")
-                                .font(.subheadline.weight(.medium))
+                                .typography(.body)
                             Spacer()
                             Text(calendarRefreshDetail)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .typography(.caption)
+                                .foregroundStyle(DS.Colors.ink2)
                         }
 
                         ForEach(subscriptions) { subscription in
@@ -779,11 +581,11 @@ private struct IntegrationsHubView: View {
         IntegrationSurfaceCard {
             VStack(alignment: .leading, spacing: 18) {
                 sectionHeader(
-                    title: "Linked Interviews",
+                    title: "Linked interviews",
                     subtitle: "Track Pipeline-managed interview links separately from the external review queue so drift, deletions, and permission issues are visible.",
                     systemImage: "link",
                     badge: interviewLinks.isEmpty ? "None" : "\(interviewLinks.count) Linked",
-                    badgeTint: interviewLinks.isEmpty ? .secondary : .blue
+                    badgeTint: interviewLinks.isEmpty ? DesignSystem.Colors.ink2 : DesignSystem.Colors.ink
                 )
 
                 if interviewLinks.isEmpty {
@@ -791,20 +593,20 @@ private struct IntegrationsHubView: View {
                         title: "No managed interview links yet",
                         message: "Once Pipeline creates or accepts synced interview events, their link health will appear here.",
                         systemImage: "link.badge.plus",
-                        tint: .secondary
+                        tint: DesignSystem.Colors.ink2
                     )
                 } else {
                     ForEach(interviewLinks.prefix(8)) { link in
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: link.syncStatus.icon)
-                                .foregroundStyle(link.syncStatus == .active ? .green : .orange)
+                                .foregroundStyle(link.syncStatus == .active ? DesignSystem.Colors.ink : DesignSystem.Colors.warning)
 
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(link.remoteCalendarName)
-                                    .font(.subheadline.weight(.semibold))
+                                    .typography(.headline)
                                 Text(link.ownership.displayName)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .typography(.caption)
+                                    .foregroundStyle(DS.Colors.ink2)
                             }
 
                             Spacer()
@@ -812,13 +614,13 @@ private struct IntegrationsHubView: View {
                             IntegrationPill(
                                 text: link.syncStatus.displayName,
                                 systemImage: link.syncStatus.icon,
-                                tint: link.syncStatus == .active ? .green : .orange
+                                tint: link.syncStatus == .active ? DesignSystem.Colors.ink : DesignSystem.Colors.warning
                             )
                         }
                         .padding(12)
                         .background(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color.secondary.opacity(0.07))
+                                .fill(DesignSystem.Colors.ink2.opacity(0.07))
                         )
                     }
                 }
@@ -830,11 +632,11 @@ private struct IntegrationsHubView: View {
         IntegrationSurfaceCard {
             VStack(alignment: .leading, spacing: 18) {
                 sectionHeader(
-                    title: "Review Queue",
+                    title: "Review queue",
                     subtitle: "Every Google Calendar event is held here until you decide whether Pipeline should create, update, or ignore the corresponding application activity.",
                     systemImage: "tray.full",
                     badge: reviewItems.isEmpty ? "Clear" : "\(reviewItems.count) Waiting",
-                    badgeTint: reviewItems.isEmpty ? .green : .orange
+                    badgeTint: reviewItems.isEmpty ? DesignSystem.Colors.ink : DesignSystem.Colors.warning
                 )
 
                 if reviewItems.isEmpty {
@@ -842,19 +644,19 @@ private struct IntegrationsHubView: View {
                         title: "No calendar events need review right now",
                         message: connectedAccount != nil ? "New imports, updates, or cancelled calendar events will appear here for approval." : "Once Google Calendar is connected and calendars are selected, pending interview events will appear here for review.",
                         systemImage: "checkmark.seal.fill",
-                        tint: .green
+                        tint: DesignSystem.Colors.ink
                     )
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 8) {
                             if pendingReviewCount > 0 {
-                                IntegrationPill(text: "\(pendingReviewCount) new", systemImage: "tray.and.arrow.down", tint: .orange)
+                                IntegrationPill(text: "\(pendingReviewCount) new", systemImage: "tray.and.arrow.down", tint: DesignSystem.Colors.warning)
                             }
                             if updatePendingCount > 0 {
-                                IntegrationPill(text: "\(updatePendingCount) updates", systemImage: "arrow.triangle.2.circlepath", tint: .blue)
+                                IntegrationPill(text: "\(updatePendingCount) updates", systemImage: "arrow.triangle.2.circlepath", tint: DesignSystem.Colors.ink)
                             }
                             if upstreamDeletedCount > 0 {
-                                IntegrationPill(text: "\(upstreamDeletedCount) removed upstream", systemImage: "trash.slash", tint: .red)
+                                IntegrationPill(text: "\(upstreamDeletedCount) removed upstream", systemImage: "trash.slash", tint: DesignSystem.Colors.destructive)
                             }
                         }
 
@@ -890,11 +692,11 @@ private struct IntegrationsHubView: View {
         IntegrationSurfaceCard {
             VStack(alignment: .leading, spacing: 18) {
                 sectionHeader(
-                    title: "Import Connections",
+                    title: "Import connections",
                     subtitle: "Bring in the official LinkedIn connections CSV, preserve it as a separate network layer, and keep your contact book curated.",
                     systemImage: "square.and.arrow.down",
                     badge: importedConnections.isEmpty ? "Ready" : "\(importedConnections.count) Imported",
-                    badgeTint: importedConnections.isEmpty ? .blue : .green
+                    badgeTint: importedConnections.isEmpty ? DesignSystem.Colors.ink : DesignSystem.Colors.ink
                 )
 
                 if let latestNetworkImportBatch {
@@ -902,45 +704,45 @@ private struct IntegrationsHubView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(latestNetworkImportBatch.sourceFileName)
-                                    .font(.headline)
+                                    .typography(.headline)
                                 Text("Imported \(latestNetworkImportBatch.importedAt.integrationRelativeDescription)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .typography(.caption)
+                                    .foregroundStyle(DS.Colors.ink2)
                             }
 
                             Spacer()
 
-                            IntegrationPill(text: latestNetworkImportBatch.provider.displayName, tint: .blue)
+                            IntegrationPill(text: latestNetworkImportBatch.provider.displayName, tint: DesignSystem.Colors.ink)
                         }
 
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
                             IntegrationMetricCard(
-                                title: "New Rows",
+                                title: "New rows",
                                 value: "\(latestNetworkImportBatch.importedCount)",
                                 detail: "Fresh LinkedIn connections added during the last import.",
                                 systemImage: "plus.circle",
-                                tint: .green
+                                tint: DesignSystem.Colors.ink
                             )
                             IntegrationMetricCard(
-                                title: "Updated Rows",
+                                title: "Updated rows",
                                 value: "\(latestNetworkImportBatch.updatedCount)",
                                 detail: "Existing network rows refreshed from the latest file.",
                                 systemImage: "arrow.triangle.2.circlepath",
-                                tint: .blue
+                                tint: DesignSystem.Colors.ink
                             )
                             IntegrationMetricCard(
-                                title: "Skipped Rows",
+                                title: "Skipped rows",
                                 value: "\(latestNetworkImportBatch.skippedCount)",
                                 detail: "Rows skipped because required identity data was missing.",
                                 systemImage: "forward",
-                                tint: .secondary
+                                tint: DesignSystem.Colors.ink2
                             )
                         }
 
                         if let notes = latestNetworkImportBatch.notes, !notes.isEmpty {
                             Text(notes)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .typography(.caption)
+                                .foregroundStyle(DS.Colors.ink2)
                                 .padding(12)
                                 .background(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -953,7 +755,7 @@ private struct IntegrationsHubView: View {
                         title: "No LinkedIn CSV imported yet",
                         message: "Export your first-degree connections from LinkedIn, then import the CSV here to let Pipeline suggest referral opportunities when company matches appear.",
                         systemImage: "tray.and.arrow.down",
-                        tint: .blue
+                        tint: DesignSystem.Colors.ink
                     )
                 }
 
@@ -976,44 +778,44 @@ private struct IntegrationsHubView: View {
         IntegrationSurfaceCard {
             VStack(alignment: .leading, spacing: 18) {
                 sectionHeader(
-                    title: "Company Aliases",
+                    title: "Company aliases",
                     subtitle: "Use exact normalized matching by default, then confirm aliases when imported company names vary from the names used in your applications.",
                     systemImage: "arrow.left.arrow.right.square",
-                    badge: potentialAliasSuggestions.isEmpty ? "No Suggestions" : "\(potentialAliasSuggestions.count) Suggested",
-                    badgeTint: potentialAliasSuggestions.isEmpty ? .secondary : .orange
+                    badge: potentialAliasSuggestions.isEmpty ? "No suggestions" : "\(potentialAliasSuggestions.count) Suggested",
+                    badgeTint: potentialAliasSuggestions.isEmpty ? DesignSystem.Colors.ink2 : DesignSystem.Colors.warning
                 )
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Add Alias Manually")
-                        .font(.subheadline.weight(.semibold))
+                    Text("Add alias manually")
+                        .typography(.headline)
 
                     TextField("Application company name", text: $aliasCanonicalName)
                         .textFieldStyle(.roundedBorder)
                     TextField("Imported company alias", text: $aliasName)
                         .textFieldStyle(.roundedBorder)
 
-                    Button("Add Alias") {
+                    Button("Add alias") {
                         runTask("Saving company alias…") {
                             try await addCompanyAlias()
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.ink)
                     .disabled(aliasCanonicalName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || aliasName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
 
                 if !potentialAliasSuggestions.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Suggested Aliases")
-                            .font(.subheadline.weight(.semibold))
+                        Text("Suggested aliases")
+                            .typography(.headline)
 
                         ForEach(potentialAliasSuggestions) { suggestion in
                             HStack(alignment: .top, spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("\(suggestion.canonicalName) ↔ \(suggestion.aliasName)")
-                                        .font(.subheadline.weight(.semibold))
+                                        .typography(.headline)
                                     Text(suggestion.reason)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .typography(.caption)
+                                        .foregroundStyle(DS.Colors.ink2)
                                 }
 
                                 Spacer()
@@ -1028,7 +830,7 @@ private struct IntegrationsHubView: View {
                                             )
                                         }
                                     }
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(.quiet)
                                     .help("Hide this suggestion. These names will not be suggested again.")
 
                                     Button("Confirm") {
@@ -1040,13 +842,13 @@ private struct IntegrationsHubView: View {
                                             )
                                         }
                                     }
-                                    .buttonStyle(.borderedProminent)
+                                    .buttonStyle(.ink)
                                 }
                             }
                             .padding(12)
                             .background(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Color.secondary.opacity(0.07))
+                                    .fill(DesignSystem.Colors.ink2.opacity(0.07))
                             )
                         }
                     }
@@ -1054,17 +856,17 @@ private struct IntegrationsHubView: View {
 
                 if !companyAliases.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Confirmed Aliases")
-                            .font(.subheadline.weight(.semibold))
+                        Text("Confirmed aliases")
+                            .typography(.headline)
 
                         ForEach(companyAliases) { alias in
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(alias.canonicalName)
-                                        .font(.subheadline.weight(.semibold))
+                                        .typography(.headline)
                                     Text(alias.aliasName)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .typography(.caption)
+                                        .foregroundStyle(DS.Colors.ink2)
                                 }
 
                                 Spacer()
@@ -1072,7 +874,7 @@ private struct IntegrationsHubView: View {
                             .padding(12)
                             .background(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Color.secondary.opacity(0.07))
+                                    .fill(DesignSystem.Colors.ink2.opacity(0.07))
                             )
                         }
                     }
@@ -1085,11 +887,11 @@ private struct IntegrationsHubView: View {
         IntegrationSurfaceCard {
             VStack(alignment: .leading, spacing: 18) {
                 sectionHeader(
-                    title: "Imported Network",
+                    title: "Imported connections",
                     subtitle: "Search the imported LinkedIn network, promote the right people into your contact book, and ignore rows that should stop influencing referral suggestions.",
                     systemImage: "person.3",
                     badge: filteredImportedConnections.isEmpty ? "Empty" : "\(filteredImportedConnections.count) Visible",
-                    badgeTint: filteredImportedConnections.isEmpty ? .secondary : .blue
+                    badgeTint: filteredImportedConnections.isEmpty ? DesignSystem.Colors.ink2 : DesignSystem.Colors.ink
                 )
 
                 if importedConnections.isEmpty {
@@ -1097,7 +899,7 @@ private struct IntegrationsHubView: View {
                         title: "Import a LinkedIn CSV to populate the network directory",
                         message: "Once imported, you can review individual rows here, promote useful people into saved contacts, and hide irrelevant matches.",
                         systemImage: "person.crop.circle.badge.plus",
-                        tint: .secondary
+                        tint: DesignSystem.Colors.ink2
                     )
                 } else {
                     TextField("Search by name, company, or email", text: $linkedInSearchText)
@@ -1141,28 +943,28 @@ private struct IntegrationsHubView: View {
                 try await GoogleCalendarImportCoordinator.shared.connect(in: modelContext)
             }
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
-        .disabled(!GoogleOAuthService.shared.isClientConfigured || isBusy)
+        .buttonStyle(.ink)
+        .controlSize(.regular)
+        .disabled(!GoogleCalendarConfiguration.isConfigured || isBusy)
     }
 
     private var refreshCalendarsButton: some View {
-        Button("Refresh Calendars") {
+        Button("Refresh calendars") {
             runTask("Refreshing calendar list…") {
                 try await GoogleCalendarImportCoordinator.shared.refreshCalendarList(in: modelContext)
             }
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.quiet)
         .disabled(isBusy)
     }
 
     private var refreshEventsButton: some View {
-        Button("Refresh Events") {
+        Button("Refresh events") {
             runTask("Refreshing calendar events…") {
                 try await GoogleCalendarImportCoordinator.shared.syncNow(in: modelContext)
             }
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.ink)
         .disabled(isBusy)
     }
 
@@ -1172,30 +974,29 @@ private struct IntegrationsHubView: View {
                 await GoogleCalendarImportCoordinator.shared.disconnect(in: modelContext)
             }
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.quiet)
         .disabled(isBusy)
     }
 
     private var importLinkedInButton: some View {
-        Button("Import LinkedIn CSV") {
+        Button("Import CSV") {
             showingLinkedInImporter = true
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
+        .buttonStyle(.ink)
+        .controlSize(.regular)
         .disabled(isBusy)
     }
 
     private var clearLinkedInImportButton: some View {
-        Button("Clear Imported Network", role: .destructive) {
+        Button("Clear imported network", role: .destructive) {
             runTask("Removing imported LinkedIn data…") {
                 try LinkedInCSVImportService.shared.clearImportedConnections(in: modelContext)
             }
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.quiet)
         .disabled(isBusy || importedConnections.isEmpty)
     }
 
-    @ViewBuilder
     private func sectionHeader(
         title: String,
         subtitle: String,
@@ -1203,17 +1004,12 @@ private struct IntegrationsHubView: View {
         badge: String,
         badgeTint: Color
     ) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Label(title, systemImage: systemImage)
-                    .font(.headline)
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).typography(.headline).foregroundStyle(DS.Colors.ink)
+                Text(subtitle).typography(.footnote).foregroundStyle(DS.Colors.ink2).fixedSize(horizontal: false, vertical: true)
             }
-
-            Spacer()
-
+            Spacer(minLength: 8)
             IntegrationPill(text: badge, tint: badgeTint)
         }
     }
@@ -1267,18 +1063,18 @@ private enum IntegrationProviderStatus: Equatable {
         case .connected:
             return "Connected"
         case .configurationRequired:
-            return "Configuration Required"
+            return "Configuration required"
         }
     }
 
     var tint: Color {
         switch self {
         case .available:
-            return .blue
+            return DesignSystem.Colors.ink
         case .connected:
-            return .green
+            return DesignSystem.Colors.ink
         case .configurationRequired:
-            return .orange
+            return DesignSystem.Colors.warning
         }
     }
 
@@ -1339,15 +1135,15 @@ private struct GoogleCalendarImportRecordRow: View {
     private var stateTint: Color {
         switch record.state {
         case .pendingReview:
-            return .orange
+            return DesignSystem.Colors.warning
         case .imported:
-            return .green
+            return DesignSystem.Colors.ink
         case .ignored:
-            return .secondary
+            return DesignSystem.Colors.ink2
         case .upstreamDeleted:
-            return .red
+            return DesignSystem.Colors.destructive
         case .updatePending:
-            return .blue
+            return DesignSystem.Colors.ink
         }
     }
 
@@ -1364,25 +1160,25 @@ private struct GoogleCalendarImportRecordRow: View {
                         .frame(width: 42, height: 42)
 
                     Image(systemName: record.state.icon)
-                        .font(.headline)
+                        .typography(.headline)
                         .foregroundStyle(stateTint)
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(record.displayTitle)
-                        .font(.headline)
+                        .typography(.headline)
 
                     HStack(spacing: 12) {
                         Label(record.scheduleSummary, systemImage: "calendar")
                         Label(record.remoteCalendarName, systemImage: "tray")
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DS.Colors.ink2)
 
                     if let suggestedApplication {
-                        Label("\(suggestedApplication.companyName) · \(suggestedApplication.role)", systemImage: "sparkles")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        AppLabel("\(suggestedApplication.companyName) · \(suggestedApplication.role)", icon: .ai)
+                            .typography(.caption)
+                            .foregroundStyle(DS.Colors.ink2)
                     }
                 }
 
@@ -1393,20 +1189,20 @@ private struct GoogleCalendarImportRecordRow: View {
 
             if let location = record.location?.trimmingCharacters(in: .whitespacesAndNewlines), !location.isEmpty {
                 Label(location, systemImage: "mappin.and.ellipse")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DS.Colors.ink2)
             }
 
             if let organizerEmail = record.organizerEmail?.trimmingCharacters(in: .whitespacesAndNewlines), !organizerEmail.isEmpty {
                 Label(organizerEmail, systemImage: "person.crop.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DS.Colors.ink2)
             }
 
             if let details = record.details?.trimmingCharacters(in: .whitespacesAndNewlines), !details.isEmpty {
                 Text(details)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DS.Colors.ink2)
                     .lineLimit(4)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
@@ -1419,13 +1215,13 @@ private struct GoogleCalendarImportRecordRow: View {
             if record.state == .upstreamDeleted {
                 callout(
                     text: "This event was removed or cancelled in Google Calendar. Keep the existing Pipeline activity only if it should remain in the application timeline.",
-                    tint: .red
+                    tint: DesignSystem.Colors.destructive
                 )
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Link to Application")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                    Text("Link to application")
+                        .typography(.caption).fontWeight(.semibold)
+                        .foregroundStyle(DS.Colors.ink2)
 
                     Picker("Application", selection: Binding(
                         get: { activeApplicationID },
@@ -1439,8 +1235,8 @@ private struct GoogleCalendarImportRecordRow: View {
 
                     if suggestedApplication != nil {
                         Text("Pipeline preselected the most likely matching application. You can change it before importing.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .typography(.caption)
+                            .foregroundStyle(DS.Colors.ink2)
                     }
                 }
             }
@@ -1460,7 +1256,7 @@ private struct GoogleCalendarImportRecordRow: View {
         .padding(16)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color.secondary.opacity(0.07))
+                .fill(DesignSystem.Colors.ink2.opacity(0.07))
                 .overlay(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.06))
@@ -1471,28 +1267,28 @@ private struct GoogleCalendarImportRecordRow: View {
     @ViewBuilder
     private var primaryActionButton: some View {
         if record.state != .upstreamDeleted, let targetApplication {
-            Button(record.state == .updatePending ? "Apply Update" : "Import Activity") {
+            Button(record.state == .updatePending ? "Apply update" : "Import activity") {
                 onAccept(targetApplication)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.ink)
         }
     }
 
     private var secondaryActionButton: some View {
-        Button(record.state == .upstreamDeleted ? "Keep Local Activity" : "Ignore") {
+        Button(record.state == .upstreamDeleted ? "Keep local activity" : "Ignore") {
             onIgnore()
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.quiet)
     }
 
     private func callout(text: String, tint: Color) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
+            Icon(.warning, size: 16)
                 .foregroundStyle(tint)
 
             Text(text)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .typography(.caption)
+                .foregroundStyle(DS.Colors.ink2)
         }
         .padding(12)
         .background(
@@ -1513,7 +1309,7 @@ private struct GoogleCalendarSubscriptionRow: View {
         if let colorHex = subscription.colorHex, let parsed = Color(googleCalendarHex: colorHex) {
             return parsed
         }
-        return subscription.isSelected ? .blue : .secondary
+        return subscription.isSelected ? DesignSystem.Colors.ink : DesignSystem.Colors.ink2
     }
 
     var body: some View {
@@ -1525,10 +1321,10 @@ private struct GoogleCalendarSubscriptionRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     Text(subscription.title)
-                        .font(.subheadline.weight(.semibold))
+                        .typography(.headline)
 
                     if subscription.isPrimary {
-                        IntegrationPill(text: "Primary", tint: .secondary)
+                        IntegrationPill(text: "Primary", tint: DesignSystem.Colors.ink2)
                     }
                 }
 
@@ -1541,24 +1337,24 @@ private struct GoogleCalendarSubscriptionRow: View {
                         Text("Last synced \(lastSyncedAt.integrationRelativeDescription)")
                     }
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .typography(.caption)
+                .foregroundStyle(DS.Colors.ink2)
             }
 
             Spacer()
 
             HStack(spacing: 10) {
                 if subscription.isWriteTarget {
-                    Button("Write Target") {
+                    Button("Write target") {
                         onSetWriteTarget()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.ink)
                     .disabled(!isConnected || isBusy)
                 } else {
-                    Button("Use for Writes") {
+                    Button("Use for writes") {
                         onSetWriteTarget()
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.quiet)
                     .disabled(!isConnected || isBusy)
                 }
 
@@ -1574,7 +1370,7 @@ private struct GoogleCalendarSubscriptionRow: View {
         .padding(.vertical, 12)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.secondary.opacity(0.07))
+                .fill(DesignSystem.Colors.ink2.opacity(0.07))
                 .overlay(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(subscription.isSelected ? tint.opacity(0.35) : Color.primary.opacity(0.05))
@@ -1603,18 +1399,18 @@ private struct LinkedInImportedConnectionRow: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 Circle()
-                    .fill((data.status == .ignored ? Color.secondary : Color.blue).opacity(0.14))
+                    .fill((data.status == .ignored ? DesignSystem.Colors.ink2 : DesignSystem.Colors.ink).opacity(0.14))
                     .frame(width: 40, height: 40)
                     .overlay {
                         Text(initials)
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundStyle(data.status == .ignored ? Color.secondary : Color.blue)
+                            .foregroundStyle(data.status == .ignored ? DesignSystem.Colors.ink2 : DesignSystem.Colors.ink)
                     }
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(data.fullName)
-                            .font(.subheadline.weight(.semibold))
+                            .typography(.headline)
 
                         IntegrationPill(
                             text: data.status.displayName,
@@ -1624,13 +1420,13 @@ private struct LinkedInImportedConnectionRow: View {
                     }
 
                     Text(data.displayCompanyName)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .typography(.caption)
+                        .foregroundStyle(DS.Colors.ink2)
 
                     if let title = data.title, !title.isEmpty {
                         Text(title)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .typography(.caption)
+                            .foregroundStyle(DS.Colors.ink2)
                     }
                 }
 
@@ -1639,27 +1435,27 @@ private struct LinkedInImportedConnectionRow: View {
 
             if let email = data.email, !email.isEmpty {
                 Label(email, systemImage: "envelope")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DS.Colors.ink2)
             }
 
             HStack(spacing: 10) {
-                Button(data.hasLinkedContact ? "Refresh Contact" : "Promote to Contact") {
+                Button(data.hasLinkedContact ? "Refresh contact" : "Promote to contact") {
                     onPromote()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
 
                 Button(data.status == .ignored ? "Restore" : "Ignore") {
                     onToggleIgnored()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.secondary.opacity(0.07))
+                .fill(DesignSystem.Colors.ink2.opacity(0.07))
                 .overlay(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(data.status.color.opacity(0.25))
@@ -1684,16 +1480,16 @@ private struct IntegrationProviderCard: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(summary.category.uppercased())
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                        Text(summary.category)
+                            .typography(.caption).fontWeight(.semibold)
+                            .foregroundStyle(DS.Colors.ink2)
 
                         Text(summary.title)
-                            .font(.headline)
+                            .typography(.headline)
 
                         Text(summary.description)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .typography(.body)
+                            .foregroundStyle(DS.Colors.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
@@ -1710,24 +1506,24 @@ private struct IntegrationProviderCard: View {
 
                 HStack(spacing: 8) {
                     ForEach(summary.capabilities, id: \.self) { capability in
-                        IntegrationPill(text: capability, tint: .secondary)
+                        IntegrationPill(text: capability, tint: DesignSystem.Colors.ink2)
                     }
                 }
 
                 HStack {
-                    Text(isSelected ? "Selected" : "Manage Provider")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isSelected ? summary.status.tint : Color.accentColor)
+                    Text(isSelected ? "Selected" : "Manage provider")
+                        .typography(.headline)
+                        .foregroundStyle(isSelected ? summary.status.tint : DesignSystem.Colors.ink)
                     Spacer()
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "arrow.right.circle")
-                        .foregroundStyle(isSelected ? summary.status.tint : Color.accentColor)
+                        .foregroundStyle(isSelected ? summary.status.tint : DesignSystem.Colors.ink)
                 }
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.secondary.opacity(0.07))
+                    .fill(DesignSystem.Colors.ink2.opacity(0.07))
                     .overlay(
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .strokeBorder(isSelected ? summary.status.tint.opacity(0.45) : Color.primary.opacity(0.05))
@@ -1740,12 +1536,12 @@ private struct IntegrationProviderCard: View {
     private func providerFactRow(_ label: String, value: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Text(label)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .typography(.caption).fontWeight(.semibold)
+                .foregroundStyle(DS.Colors.ink2)
                 .frame(width: 54, alignment: .leading)
             Text(value)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .typography(.caption)
+                .foregroundStyle(DS.Colors.ink2)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
@@ -1763,27 +1559,12 @@ private struct IntegrationSurfaceCard<Content: View>: View {
 
     var body: some View {
         content
-            .padding(20)
-            .background(background)
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(prominent ? 0.07 : 0.05))
-            )
-    }
-
-    private var background: some View {
-        RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .fill(
-                LinearGradient(
-                    colors: prominent
-                        ? [Color.accentColor.opacity(0.16), Color.secondary.opacity(0.08)]
-                        : [Color.secondary.opacity(0.08), Color.secondary.opacity(0.05)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
+            .padding(DS.dense(DS.Spacing.md, mac: 14))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .appCard(cornerRadius: DS.Radius.card, shadow: true)
     }
 }
+
 
 private struct IntegrationMetricCard: View {
     let title: String
@@ -1793,62 +1574,35 @@ private struct IntegrationMetricCard: View {
     let tint: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Image(systemName: systemImage)
-                    .foregroundStyle(tint)
-                Spacer()
-            }
-
-            Text(value)
-                .font(.title3.weight(.semibold))
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.subheadline.weight(.medium))
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).typography(.title).monospacedDigit().foregroundStyle(DS.Colors.ink)
+            Text(title).typography(.footnote).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+            Text(detail).typography(.caption).foregroundStyle(DS.Colors.ink3).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
+        .padding(DS.Spacing.ms)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.secondary.opacity(0.07))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.05))
-                )
-        )
+        .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
     }
 }
 
+
+/// A status word on an inset capsule; amber or red only for a warning or a failure.
 private struct IntegrationPill: View {
     let text: String
     var systemImage: String? = nil
-    var tint: Color = .secondary
+    var tint: Color = DesignSystem.Colors.ink2
 
     var body: some View {
-        HStack(spacing: 6) {
-            if let systemImage {
-                Image(systemName: systemImage)
-                    .font(.caption.weight(.semibold))
-            }
-
-            Text(text)
-                .font(.caption.weight(.semibold))
-        }
-        .foregroundStyle(tint)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            Capsule(style: .continuous)
-                .fill(tint.opacity(0.12))
-        )
+        Text(text)
+            .typography(.caption)
+            .fontWeight(.semibold)
+            .foregroundStyle(tint == DesignSystem.Colors.warning ? DS.Colors.warning : (tint == DesignSystem.Colors.destructive ? DS.Colors.destructive : DS.Colors.ink2))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(DS.Colors.inset, in: Capsule())
     }
 }
+
 
 private struct IntegrationEmptyState: View {
     let title: String
@@ -1857,32 +1611,14 @@ private struct IntegrationEmptyState: View {
     let tint: Color
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(tint.opacity(0.12))
-                    .frame(width: 44, height: 44)
-
-                Image(systemName: systemImage)
-                    .foregroundStyle(tint)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(.headline)
-                Text(message)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).typography(.body).fontWeight(.semibold).foregroundStyle(tint == DesignSystem.Colors.warning ? DS.Colors.warning : DS.Colors.ink)
+            Text(message).typography(.footnote).foregroundStyle(DS.Colors.ink2).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.secondary.opacity(0.06))
-        )
     }
 }
+
 
 private struct IntegrationAvatarView: View {
     let name: String
@@ -1912,10 +1648,10 @@ private struct IntegrationAvatarView: View {
     private var avatarFallback: some View {
         ZStack {
             Circle()
-                .fill(Color.accentColor.opacity(0.16))
+                .fill(DesignSystem.Colors.ink.opacity(0.16))
             Text(initials)
-                .font(.headline.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
+                .typography(.headline).fontWeight(.semibold)
+                .foregroundStyle(DesignSystem.Colors.ink)
         }
     }
 

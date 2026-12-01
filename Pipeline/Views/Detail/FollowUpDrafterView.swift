@@ -21,7 +21,7 @@ struct FollowUpDrafterView: View {
                     emptyView
                 }
             }
-            .navigationTitle("Draft Follow-up")
+            .navigationTitle("Draft follow-up")
             #if os(macOS)
             .frame(minWidth: 500, idealWidth: 600, minHeight: 450, idealHeight: 600)
             #endif
@@ -34,7 +34,7 @@ struct FollowUpDrafterView: View {
                         Button {
                             showingLogSentEmail = true
                         } label: {
-                            Label("Log Sent", systemImage: "checkmark.circle")
+                            Label("Log sent", systemImage: "checkmark.circle")
                         }
                     }
                     ToolbarItem(placement: .automatic) {
@@ -83,58 +83,55 @@ struct FollowUpDrafterView: View {
             ProgressView()
                 .scaleEffect(1.2)
             Text("Drafting follow-up email...")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var emptyView: some View {
         VStack(spacing: 16) {
-            Image(systemName: "envelope.badge")
-                .font(.system(size: 40))
-                .foregroundColor(.secondary)
+            Icon(.email, size: 40)
+                .foregroundColor(DesignSystem.Colors.ink2)
             Text("Generate a follow-up email")
-                .font(.headline)
+                .typography(.headline)
             Text("AI will draft a professional follow-up email based on your application details and interview history.")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
 
             if viewModel.daysSinceLastContact > 0 {
                 Text("\(viewModel.daysSinceLastContact) days since last contact")
-                    .font(.caption)
-                    .foregroundColor(.orange)
+                    .typography(.caption)
+                    .foregroundColor(DesignSystem.Colors.warning)
             }
 
             Button {
                 Task { await viewModel.generate() }
             } label: {
-                Label("Draft Email", systemImage: "sparkles")
+                AppLabel("Draft email", icon: .ai)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DesignSystem.Colors.accent)
+            .buttonStyle(.ink)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func errorView(_ message: String) -> some View {
         VStack(spacing: 16) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 36))
-                .foregroundColor(.orange)
+            Icon(.warning, size: 36)
+                .foregroundColor(DesignSystem.Colors.warning)
             Text(message)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
             Button {
                 Task { await viewModel.generate() }
             } label: {
-                Label("Try Again", systemImage: "arrow.clockwise")
+                AppLabel("Try again", icon: .refresh)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.ink)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -147,11 +144,11 @@ struct FollowUpDrafterView: View {
                 // Subject
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        Image(systemName: "text.alignleft")
-                            .foregroundColor(.blue)
+                        Icon(.article, size: 16)
+                            .foregroundColor(DesignSystem.Colors.ink)
                         Text("Subject")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.secondary)
+                            .typography(.body).fontWeight(.semibold)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                     }
 
                     TextField("Subject", text: $viewModel.editableSubject)
@@ -164,22 +161,22 @@ struct FollowUpDrafterView: View {
                 // Body
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        Image(systemName: "text.justify.left")
-                            .foregroundColor(.green)
+                        Icon(.article, size: 16)
+                            .foregroundColor(DesignSystem.Colors.ink)
                         Text("Body")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.secondary)
+                            .typography(.body).fontWeight(.semibold)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                     }
 
                     TextEditor(text: $viewModel.editableBody)
-                        .font(.body)
+                        .typography(.body)
                         .frame(minHeight: 250)
                         #if os(macOS)
                         .scrollContentBackground(.hidden)
                         .padding(8)
                         .background(
                             RoundedRectangle(cornerRadius: 8)
-                                .fill(DesignSystem.Colors.surfaceElevated(colorScheme).opacity(0.5))
+                                .fill(DesignSystem.Colors.inset.opacity(0.5))
                         )
                         #endif
                 }
@@ -192,30 +189,29 @@ struct FollowUpDrafterView: View {
                     Button {
                         viewModel.copyToClipboard()
                     } label: {
-                        Label("Copy to Clipboard", systemImage: "doc.on.doc")
+                        AppLabel("Copy to Clipboard", icon: .copy)
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.quiet)
 
                     Button {
                         if let url = viewModel.mailtoURL {
                             openURL(url)
                         }
                     } label: {
-                        Label("Open in Mail", systemImage: "envelope")
+                        AppLabel("Open in Mail", icon: .email)
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(DesignSystem.Colors.accent)
+                    .buttonStyle(.ink)
                 }
 
                 Button {
                     showingLogSentEmail = true
                 } label: {
-                    Label("Log Sent Email", systemImage: "checkmark.circle")
+                    AppLabel("Log sent email", icon: .success)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
                 .padding(16)
             }
             .padding(20)
@@ -275,7 +271,7 @@ struct ReferralRequestDraftView: View {
                         Button {
                             logReferral()
                         } label: {
-                            Label("Log Sent", systemImage: "checkmark.circle")
+                            Label("Log sent", systemImage: "checkmark.circle")
                         }
                     }
                 }
@@ -292,7 +288,7 @@ struct ReferralRequestDraftView: View {
                 }
             }
         }
-        .alert("Referral Request", isPresented: Binding(
+        .alert("Referral request", isPresented: Binding(
             get: { successMessage != nil || actionErrorMessage != nil },
             set: { if !$0 { successMessage = nil; actionErrorMessage = nil } }
         )) {
@@ -307,29 +303,28 @@ struct ReferralRequestDraftView: View {
             ProgressView()
                 .scaleEffect(1.2)
             Text("Drafting referral request...")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var emptyView: some View {
         VStack(spacing: 16) {
-            Image(systemName: "person.2.badge.plus")
-                .font(.system(size: 40))
-                .foregroundColor(.secondary)
+            Icon(.addContact, size: 40)
+                .foregroundColor(DesignSystem.Colors.ink2)
             Text("Draft a referral request")
-                .font(.headline)
+                .typography(.headline)
             Text("Pipeline will draft a warm, concise request tailored to the role, company, and your current resume.")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
 
             if !viewModel.canSendEmail {
                 Text("This connection has no email address yet. You can still draft and copy outreach text.")
-                    .font(.caption)
-                    .foregroundColor(.orange)
+                    .typography(.caption)
+                    .foregroundColor(DesignSystem.Colors.warning)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
             }
@@ -337,30 +332,28 @@ struct ReferralRequestDraftView: View {
             Button {
                 Task { await viewModel.generate() }
             } label: {
-                Label("Draft Request", systemImage: "sparkles")
+                AppLabel("Draft request", icon: .ai)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DesignSystem.Colors.accent)
+            .buttonStyle(.ink)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func errorView(_ message: String) -> some View {
         VStack(spacing: 16) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 36))
-                .foregroundColor(.orange)
+            Icon(.warning, size: 36)
+                .foregroundColor(DesignSystem.Colors.warning)
             Text(message)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
             Button {
                 Task { await viewModel.generate() }
             } label: {
-                Label("Try Again", systemImage: "arrow.clockwise")
+                AppLabel("Try again", icon: .refresh)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.ink)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -370,22 +363,22 @@ struct ReferralRequestDraftView: View {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        Image(systemName: "person.circle")
-                            .foregroundColor(.blue)
+                        Icon(.profile, size: 16)
+                            .foregroundColor(DesignSystem.Colors.ink)
                         Text(viewModel.displayName)
-                            .font(.headline)
+                            .typography(.headline)
                         Spacer()
                         if !viewModel.canSendEmail {
                             Text("No email")
-                                .font(.caption.weight(.semibold))
-                                .foregroundColor(.orange)
+                                .typography(.caption).fontWeight(.semibold)
+                                .foregroundColor(DesignSystem.Colors.warning)
                         }
                     }
 
                     if let relationship = viewModel.relationship, !relationship.isEmpty {
                         Text(relationship)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
+                            .typography(.body)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                     }
                 }
                 .padding(16)
@@ -394,11 +387,11 @@ struct ReferralRequestDraftView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        Image(systemName: "text.alignleft")
-                            .foregroundColor(.blue)
+                        Icon(.article, size: 16)
+                            .foregroundColor(DesignSystem.Colors.ink)
                         Text("Subject")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.secondary)
+                            .typography(.body).fontWeight(.semibold)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                     }
 
                     TextField("Subject", text: $viewModel.editableSubject)
@@ -410,22 +403,22 @@ struct ReferralRequestDraftView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        Image(systemName: "text.justify.left")
-                            .foregroundColor(.green)
+                        Icon(.article, size: 16)
+                            .foregroundColor(DesignSystem.Colors.ink)
                         Text("Body")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.secondary)
+                            .typography(.body).fontWeight(.semibold)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                     }
 
                     TextEditor(text: $viewModel.editableBody)
-                        .font(.body)
+                        .typography(.body)
                         .frame(minHeight: 260)
                         #if os(macOS)
                         .scrollContentBackground(.hidden)
                         .padding(8)
                         .background(
                             RoundedRectangle(cornerRadius: 8)
-                                .fill(DesignSystem.Colors.surfaceElevated(colorScheme).opacity(0.5))
+                                .fill(DesignSystem.Colors.inset.opacity(0.5))
                         )
                         #endif
                 }
@@ -437,31 +430,30 @@ struct ReferralRequestDraftView: View {
                     Button {
                         viewModel.copyToClipboard()
                     } label: {
-                        Label("Copy to Clipboard", systemImage: "doc.on.doc")
+                        AppLabel("Copy to Clipboard", icon: .copy)
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.quiet)
 
                     Button {
                         if let url = viewModel.mailtoURL {
                             openURL(url)
                         }
                     } label: {
-                        Label("Open in Mail", systemImage: "envelope")
+                        AppLabel("Open in Mail", icon: .email)
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(DesignSystem.Colors.accent)
+                    .buttonStyle(.ink)
                     .disabled(!viewModel.canSendEmail)
                 }
 
                 Button {
                     logReferral()
                 } label: {
-                    Label("Log Sent Referral", systemImage: "checkmark.circle")
+                    AppLabel("Log sent referral", icon: .success)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
                 .padding(16)
             }
             .padding(20)
@@ -496,7 +488,7 @@ struct CoverLetterEditorView: View {
                     emptyView
                 }
             }
-            .navigationTitle("Cover Letter")
+            .navigationTitle("Cover letter")
             #if os(macOS)
             .frame(minWidth: 720, idealWidth: 860, minHeight: 620, idealHeight: 760)
             #endif
@@ -509,14 +501,14 @@ struct CoverLetterEditorView: View {
                         Button {
                             viewModel.copyToClipboard()
                         } label: {
-                            Label("Copy Text", systemImage: "doc.on.doc")
+                            Label("Copy text", systemImage: "doc.on.doc")
                         }
                     }
                     ToolbarItem(placement: .automatic) {
                         Button {
                             viewModel.saveTextVersion()
                         } label: {
-                            Label("Save Text", systemImage: "square.and.arrow.down")
+                            Label("Save text", systemImage: "square.and.arrow.down")
                         }
                     }
                     #if os(macOS)
@@ -538,7 +530,7 @@ struct CoverLetterEditorView: View {
                         Task { await viewModel.generate() }
                     } label: {
                         Label(
-                            viewModel.hasResult ? "Regenerate All" : "Generate",
+                            viewModel.hasResult ? "Regenerate all" : "Generate",
                             systemImage: viewModel.hasResult ? "arrow.clockwise" : "sparkles"
                         )
                     }
@@ -553,8 +545,8 @@ struct CoverLetterEditorView: View {
             ProgressView()
                 .scaleEffect(1.2)
             Text("Generating tailored cover letter...")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -563,19 +555,18 @@ struct CoverLetterEditorView: View {
         VStack(spacing: 18) {
             ZStack {
                 RoundedRectangle(cornerRadius: 18)
-                    .fill(DesignSystem.Colors.accent.opacity(0.12))
+                    .fill(DesignSystem.Colors.ink.opacity(0.12))
                     .frame(width: 74, height: 74)
-                Image(systemName: "doc.text.magnifyingglass")
-                    .font(.system(size: 30, weight: .semibold))
-                    .foregroundColor(DesignSystem.Colors.accent)
+                Icon(.search, size: 30)
+                    .foregroundColor(DesignSystem.Colors.ink)
             }
 
             Text("Generate a tailored cover letter")
-                .font(.headline)
+                .typography(.headline)
 
             Text("Pipeline will use your latest tailored resume when available, fall back to your master resume, and map your experience directly to this job description.")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 36)
 
@@ -585,22 +576,20 @@ struct CoverLetterEditorView: View {
             Button {
                 Task { await viewModel.generate() }
             } label: {
-                Label("Generate Cover Letter", systemImage: "sparkles")
+                AppLabel("Generate cover letter", icon: .ai)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DesignSystem.Colors.accent)
+            .buttonStyle(.ink)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func errorView(_ message: String) -> some View {
         VStack(spacing: 16) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 36))
-                .foregroundColor(.orange)
+            Icon(.warning, size: 36)
+                .foregroundColor(DesignSystem.Colors.warning)
             Text(message)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
             tonePicker
@@ -608,9 +597,9 @@ struct CoverLetterEditorView: View {
             Button {
                 Task { await viewModel.generate() }
             } label: {
-                Label("Try Again", systemImage: "arrow.clockwise")
+                AppLabel("Try again", icon: .refresh)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.ink)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -625,13 +614,13 @@ struct CoverLetterEditorView: View {
                     banner(
                         text: error,
                         systemImage: "exclamationmark.triangle.fill",
-                        tint: .orange
+                        tint: DesignSystem.Colors.warning
                     )
                 } else if let notice = viewModel.notice {
                     banner(
                         text: notice,
                         systemImage: "checkmark.circle.fill",
-                        tint: .green
+                        tint: DesignSystem.Colors.ink
                     )
                 }
 
@@ -710,19 +699,18 @@ struct CoverLetterEditorView: View {
             HStack(alignment: .top, spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 16)
-                        .fill(DesignSystem.Colors.accent.opacity(0.12))
+                        .fill(DesignSystem.Colors.ink.opacity(0.12))
                         .frame(width: 54, height: 54)
-                    Image(systemName: "doc.text")
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundColor(DesignSystem.Colors.accent)
+                    Icon(.resume, size: 24)
+                        .foregroundColor(DesignSystem.Colors.ink)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Cover Letter Generator")
-                        .font(.title3.weight(.semibold))
+                    Text("Cover letter generator")
+                        .typography(.headline).fontWeight(.semibold)
                     Text("For \(viewModel.companyName) · \(viewModel.roleTitle)")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .typography(.body)
+                        .foregroundColor(DesignSystem.Colors.ink2)
                 }
             }
 
@@ -743,9 +731,9 @@ struct CoverLetterEditorView: View {
 
     private var toneCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Tone", systemImage: "waveform.and.magnifyingglass")
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.secondary)
+            AppLabel("Tone", icon: .search)
+                .typography(.body).fontWeight(.semibold)
+                .foregroundColor(DesignSystem.Colors.ink2)
             tonePicker
         }
         .padding(16)
@@ -761,10 +749,12 @@ struct CoverLetterEditorView: View {
                 } label: {
                     VStack(spacing: 6) {
                         Text(tone.displayName)
-                            .font(.headline)
+                            .typography(.headline)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                         Text(tone.subtitle)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                            .typography(.caption)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
@@ -772,14 +762,14 @@ struct CoverLetterEditorView: View {
                         RoundedRectangle(cornerRadius: 14)
                             .fill(
                                 viewModel.editableTone == tone
-                                    ? DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.18 : 0.1)
-                                    : DesignSystem.Colors.surfaceElevated(colorScheme)
+                                    ? DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.18 : 0.1)
+                                    : DesignSystem.Colors.inset
                             )
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 14)
                             .stroke(
-                                viewModel.editableTone == tone ? DesignSystem.Colors.accent : DesignSystem.Colors.stroke(colorScheme),
+                                viewModel.editableTone == tone ? DesignSystem.Colors.ink : DesignSystem.Colors.line,
                                 lineWidth: viewModel.editableTone == tone ? 1.5 : 1
                             )
                     )
@@ -794,8 +784,8 @@ struct CoverLetterEditorView: View {
             Image(systemName: systemImage)
                 .foregroundColor(tint)
             Text(text)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -810,11 +800,11 @@ struct CoverLetterEditorView: View {
             Image(systemName: systemImage)
             Text(label)
         }
-        .font(.caption)
-        .foregroundColor(.secondary)
+        .typography(.caption)
+        .foregroundColor(DesignSystem.Colors.ink2)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Capsule().fill(DesignSystem.Colors.surfaceElevated(colorScheme)))
+        .background(Capsule().fill(DesignSystem.Colors.inset))
     }
 
     private func sectionCard<Content: View>(
@@ -827,8 +817,8 @@ struct CoverLetterEditorView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Label(title, systemImage: icon)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.secondary)
+                    .typography(.body).fontWeight(.semibold)
+                    .foregroundColor(DesignSystem.Colors.ink2)
 
                 Spacer()
 
@@ -839,10 +829,10 @@ struct CoverLetterEditorView: View {
                         ProgressView()
                             .controlSize(.small)
                     } else {
-                        Label("Regenerate", systemImage: "arrow.clockwise")
+                        AppLabel("Regenerate", icon: .refresh)
                     }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
                 .disabled(isBusy || viewModel.isLoading)
             }
 
@@ -855,14 +845,14 @@ struct CoverLetterEditorView: View {
 
     private func sectionEditor(text: Binding<String>, minHeight: CGFloat) -> some View {
         TextEditor(text: text)
-            .font(.body)
+            .typography(.body)
             .frame(minHeight: minHeight)
             #if os(macOS)
             .scrollContentBackground(.hidden)
             .padding(8)
             .background(
                 RoundedRectangle(cornerRadius: 10)
-                    .fill(DesignSystem.Colors.surfaceElevated(colorScheme).opacity(0.55))
+                    .fill(DesignSystem.Colors.inset.opacity(0.55))
             )
             #endif
     }

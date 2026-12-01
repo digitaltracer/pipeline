@@ -58,13 +58,13 @@ struct SkillAdditionSheet: View {
     private var headerBar: some View {
         VStack(spacing: DesignSystem.Spacing.sm) {
             HStack {
-                Text("Add Skill Evidence")
-                    .font(.headline)
+                Text("Add skill evidence")
+                    .typography(.headline)
                 Spacer()
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(.secondary)
-                        .font(.title3)
+                    Icon(.failure, size: 16)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
+                        .typography(.headline)
                 }
                 .buttonStyle(.plain)
                 .interactiveHandCursor()
@@ -80,15 +80,15 @@ struct SkillAdditionSheet: View {
             ForEach(0..<3) { step in
                 HStack(spacing: 4) {
                     Circle()
-                        .fill(step <= viewModel.currentStep ? Color.accentColor : Color.secondary.opacity(0.3))
+                        .fill(step <= viewModel.currentStep ? DesignSystem.Colors.ink : DesignSystem.Colors.ink2.opacity(0.3))
                         .frame(width: 8, height: 8)
                     Text(stepLabel(step))
                         .font(.caption2.weight(step == viewModel.currentStep ? .semibold : .regular))
-                        .foregroundColor(step <= viewModel.currentStep ? .primary : .secondary)
+                        .foregroundColor(step <= viewModel.currentStep ? .primary : DesignSystem.Colors.ink2)
                 }
                 if step < 2 {
                     Rectangle()
-                        .fill(step < viewModel.currentStep ? Color.accentColor : Color.secondary.opacity(0.3))
+                        .fill(step < viewModel.currentStep ? DesignSystem.Colors.ink : DesignSystem.Colors.ink2.opacity(0.3))
                         .frame(height: 1)
                 }
             }
@@ -134,7 +134,7 @@ struct SkillAdditionSheet: View {
     private var step1SkillName: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             Text("What skill or experience are you adding?")
-                .font(.subheadline.weight(.semibold))
+                .typography(.body).fontWeight(.semibold)
 
             TextField("e.g. Kubernetes, React, Project Management", text: $viewModel.skillName)
                 .textFieldStyle(.roundedBorder)
@@ -145,17 +145,17 @@ struct SkillAdditionSheet: View {
             if !viewModel.missingSkills.isEmpty {
                 VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
                     Text("Suggested from job gaps:")
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(.secondary)
+                        .typography(.caption).fontWeight(.semibold)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
 
                     gapSuggestionChips
                 }
             }
 
             if let existing = viewModel.existingCategoryForSkill {
-                Label("This skill already exists under \"\(existing)\".", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundColor(.orange)
+                AppLabel("This skill already exists under \"\(existing)\".", icon: .warning)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.warning)
             }
         }
     }
@@ -170,12 +170,12 @@ struct SkillAdditionSheet: View {
                         Button(skill) {
                             viewModel.skillName = skill
                         }
-                        .font(.caption.weight(.medium))
-                        .foregroundColor(.orange)
+                        .typography(.caption).fontWeight(.medium)
+                        .foregroundStyle(DesignSystem.Colors.warning)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
                         .background(
-                            Capsule().fill(Color.orange.opacity(0.12))
+                            Capsule().fill(DesignSystem.Colors.warning.opacity(0.12))
                         )
                         .buttonStyle(.plain)
                         .interactiveHandCursor()
@@ -191,13 +191,13 @@ struct SkillAdditionSheet: View {
     private var step2LinkExperience: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             Text("Where in your background does \"\(viewModel.trimmedSkillName)\" apply?")
-                .font(.subheadline.weight(.semibold))
+                .typography(.body).fontWeight(.semibold)
 
             if !viewModel.hasExperienceEntries {
                 Label("Your resume has no experience entries. Add at least one in the resume editor first.",
                       systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
             } else {
                 experienceList
                 if viewModel.selectedExperienceIndex != nil {
@@ -217,20 +217,20 @@ struct SkillAdditionSheet: View {
                     HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
                         Image(systemName: viewModel.selectedExperienceIndex == index
                               ? "checkmark.circle.fill" : "circle")
-                            .foregroundColor(viewModel.selectedExperienceIndex == index ? .accentColor : .secondary)
-                            .font(.body)
+                            .foregroundColor(viewModel.selectedExperienceIndex == index ? DesignSystem.Colors.ink : DesignSystem.Colors.ink2)
+                            .typography(.body)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.title)
-                                .font(.subheadline.weight(.semibold))
+                                .typography(.body).fontWeight(.semibold)
                                 .foregroundColor(.primary)
                             Text("\(entry.company) • \(entry.dates)")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                                .typography(.caption)
+                                .foregroundStyle(DesignSystem.Colors.ink2)
                             if !entry.location.isEmpty {
                                 Text(entry.location)
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
+                                    .typography(.caption)
+                                    .foregroundStyle(DesignSystem.Colors.ink2)
                             }
                         }
 
@@ -238,14 +238,14 @@ struct SkillAdditionSheet: View {
                     }
                     .padding(DesignSystem.Spacing.sm)
                     .background(
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.cardSmall, style: .continuous)
+                        RoundedRectangle(cornerRadius: DesignSystem.Radius.small, style: .continuous)
                             .fill(viewModel.selectedExperienceIndex == index
-                                  ? Color.accentColor.opacity(0.08) : Color.secondary.opacity(0.05))
+                                  ? DesignSystem.Colors.ink.opacity(0.08) : DesignSystem.Colors.ink2.opacity(0.05))
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.cardSmall, style: .continuous)
+                        RoundedRectangle(cornerRadius: DesignSystem.Radius.small, style: .continuous)
                             .stroke(viewModel.selectedExperienceIndex == index
-                                    ? Color.accentColor.opacity(0.3) : Color.clear, lineWidth: 1)
+                                    ? DesignSystem.Colors.ink.opacity(0.3) : Color.clear, lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)
@@ -258,8 +258,8 @@ struct SkillAdditionSheet: View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             HStack {
                 Text("New responsibility bullet")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.secondary)
+                    .typography(.caption).fontWeight(.semibold)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
                 Spacer()
                 Button {
                     Task { await viewModel.draftBulletWithAI() }
@@ -268,42 +268,42 @@ struct SkillAdditionSheet: View {
                         if viewModel.isDraftingBullet {
                             ProgressView().controlSize(.mini)
                         } else {
-                            Image(systemName: "sparkles")
+                            Icon(.ai, size: 16)
                         }
                         Text("Draft with AI")
                     }
-                    .font(.caption.weight(.medium))
+                    .typography(.caption).fontWeight(.medium)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
                 .controlSize(.small)
                 .disabled(viewModel.isDraftingBullet)
                 .interactiveHandCursor()
             }
 
             TextEditor(text: $viewModel.bulletText)
-                .font(.subheadline)
+                .typography(.body)
                 .frame(minHeight: 60, maxHeight: 100)
                 .padding(6)
                 .background(
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                        .fill(Color.secondary.opacity(0.06))
+                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                        .fill(DesignSystem.Colors.ink2.opacity(0.06))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                        .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                        .stroke(DesignSystem.Colors.ink2.opacity(0.2), lineWidth: 1)
                 )
 
             HStack {
                 Text("\(viewModel.bulletWordCount)/50 words • \(viewModel.bulletCharacterCount)/400 chars")
-                    .font(.caption2)
-                    .foregroundColor(viewModel.isBulletOverLimit ? .red : .secondary)
+                    .typography(.caption)
+                    .foregroundColor(viewModel.isBulletOverLimit ? DesignSystem.Colors.destructive : DesignSystem.Colors.ink2)
                 Spacer()
             }
 
             if let error = viewModel.draftError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundColor(.red)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.destructive)
             }
 
             if let experience = viewModel.selectedExperience, !experience.responsibilities.isEmpty {
@@ -313,11 +313,11 @@ struct SkillAdditionSheet: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: showExistingBullets ? "chevron.down" : "chevron.right")
-                                .font(.caption2)
+                                .typography(.caption)
                             Text("Existing bullets (\(experience.responsibilities.count))")
-                                .font(.caption.weight(.medium))
+                                .typography(.caption).fontWeight(.medium)
                         }
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
                     }
                     .buttonStyle(.plain)
                     .interactiveHandCursor()
@@ -326,8 +326,8 @@ struct SkillAdditionSheet: View {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(experience.responsibilities.prefix(6), id: \.self) { bullet in
                                 Text("• \(bullet)")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                                    .typography(.caption)
+                                    .foregroundStyle(DesignSystem.Colors.ink2)
                             }
                         }
                     }
@@ -343,7 +343,7 @@ struct SkillAdditionSheet: View {
             // Category picker
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
                 Text("Skill category")
-                    .font(.subheadline.weight(.semibold))
+                    .typography(.body).fontWeight(.semibold)
 
                 Picker("Category", selection: $viewModel.selectedCategory) {
                     ForEach(viewModel.skillCategories, id: \.self) { category in
@@ -367,7 +367,7 @@ struct SkillAdditionSheet: View {
             if viewModel.isJobScoped {
                 VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
                     Text("Where should this be saved?")
-                        .font(.subheadline.weight(.semibold))
+                        .typography(.body).fontWeight(.semibold)
 
                     scopeRadioButton(
                         title: "Only for this application",
@@ -386,28 +386,28 @@ struct SkillAdditionSheet: View {
             // Summary preview
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
                 Text("Summary")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.secondary)
+                    .typography(.caption).fontWeight(.semibold)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
 
                 if let experience = viewModel.selectedExperience {
                     summaryItem(
                         icon: "text.badge.plus",
-                        color: .green,
+                        color: DesignSystem.Colors.ink,
                         text: "Add bullet to \(experience.title) at \(experience.company): \"\(viewModel.trimmedBullet)\""
                     )
                 }
 
                 summaryItem(
                     icon: "plus.circle.fill",
-                    color: .blue,
+                    color: DesignSystem.Colors.ink,
                     text: "Add \"\(viewModel.trimmedSkillName)\" to \(viewModel.resolvedCategory.isEmpty ? "skills" : viewModel.resolvedCategory)"
                 )
             }
 
             if let error = viewModel.applyError {
                 Label(error, systemImage: "exclamationmark.octagon.fill")
-                    .font(.caption)
-                    .foregroundColor(.red)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.destructive)
             }
         }
     }
@@ -418,15 +418,15 @@ struct SkillAdditionSheet: View {
         } label: {
             HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
                 Image(systemName: viewModel.scope == scope ? "checkmark.circle.fill" : "circle")
-                    .foregroundColor(viewModel.scope == scope ? .accentColor : .secondary)
+                    .foregroundColor(viewModel.scope == scope ? DesignSystem.Colors.ink : DesignSystem.Colors.ink2)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.subheadline.weight(.medium))
+                        .typography(.body).fontWeight(.medium)
                         .foregroundColor(.primary)
                     Text(description)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .typography(.caption)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
                 }
             }
         }
@@ -438,16 +438,16 @@ struct SkillAdditionSheet: View {
         HStack(alignment: .top, spacing: 6) {
             Image(systemName: icon)
                 .foregroundColor(color)
-                .font(.caption)
+                .typography(.caption)
             Text(text)
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .typography(.caption)
+                .foregroundStyle(DesignSystem.Colors.ink2)
                 .lineLimit(3)
         }
         .padding(DesignSystem.Spacing.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.badge, style: .continuous)
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.small, style: .continuous)
                 .fill(color.opacity(0.06))
         )
     }
@@ -462,7 +462,7 @@ struct SkillAdditionSheet: View {
                         viewModel.currentStep -= 1
                     }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
                 .interactiveHandCursor()
             }
 
@@ -474,14 +474,14 @@ struct SkillAdditionSheet: View {
                         viewModel.currentStep += 1
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.ink)
                 .disabled(!isCurrentStepValid)
                 .interactiveHandCursor()
             } else {
-                Button(viewModel.isApplying ? "Adding..." : "Add Skill") {
+                Button(viewModel.isApplying ? "Adding..." : "Add skill") {
                     completeFlow()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.ink)
                 .disabled(!viewModel.isStep3Valid || viewModel.isApplying)
                 .interactiveHandCursor()
             }

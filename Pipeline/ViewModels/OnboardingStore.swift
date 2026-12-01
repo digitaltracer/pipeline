@@ -119,7 +119,7 @@ struct OnboardingProgress: Hashable {
 
     var summary: String {
         if isSetupComplete {
-            return "Core setup is complete. Replay the tour any time from Settings or the sidebar."
+            return "Core setup is complete. Replay the guided tour any time from Settings."
         }
 
         if hasApplication {
@@ -136,7 +136,7 @@ struct OnboardingProgress: Hashable {
                 title: hasApplication ? "First application added" : "Add your first application",
                 detail: hasApplication
                     ? "\(applicationCount) application\(applicationCount == 1 ? "" : "s") in the workspace."
-                    : "Create one real application to activate the grid, kanban, dashboard, and follow-up views.",
+                    : "Create one real application to light up Today, Pipeline and Insights.",
                 action: .addApplication,
                 isComplete: hasApplication,
                 isRequired: true
@@ -168,7 +168,7 @@ struct OnboardingProgress: Hashable {
         [
             OnboardingChecklistItem(
                 id: "integrations",
-                title: "Review integrations and browser tools",
+                title: "Review integrations",
                 detail: "Connect the extension and workflow integrations when you want faster capture and richer automation.",
                 action: .openIntegrations,
                 isComplete: false,

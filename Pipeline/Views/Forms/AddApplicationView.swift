@@ -8,7 +8,7 @@ struct AddApplicationView: View {
 
     @State private var viewModel = AddEditApplicationViewModel()
     @State private var aiViewModel: AIParsingViewModel
-    @State private var selectedTab: AddTab
+    @State private var readFields: Set<NewApplicationField> = []
     @State private var saveErrorMessage: String?
     @State private var rejectionPromptActivity: ApplicationActivity?
     @State private var dismissAfterRejectionPrompt = false
@@ -42,103 +42,44 @@ struct AddApplicationView: View {
         self.initialTab = initialTab
         self.settingsViewModel = settingsViewModel
         _aiViewModel = State(initialValue: AIParsingViewModel(settingsViewModel: settingsViewModel))
-        _selectedTab = State(initialValue: initialTab)
         self.onOpenSettings = onOpenSettings
         self.onReplayOnboarding = onReplayOnboarding
     }
 
     var body: some View {
-        Group {
-            #if os(macOS)
-            VStack(spacing: 0) {
-                header
-
-                Divider().overlay(DesignSystem.Colors.divider(colorScheme))
-
-                tabBar
-
-                Divider().overlay(DesignSystem.Colors.divider(colorScheme))
-
-                ScrollView {
-                    Group {
-                        switch selectedTab {
-                        case .manual:
-                            ManualEntryFormView(viewModel: viewModel)
-                        case .aiParse:
-                            AIParseFormView(
-                                aiViewModel: aiViewModel,
-                                onOpenSettings: onOpenSettings,
-                                onReplayOnboarding: onReplayOnboarding
-                            )
-                        }
-                    }
-                    .padding(24)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    AIParseFormView(
+                        aiViewModel: aiViewModel,
+                        onOpenSettings: onOpenSettings,
+                        onReplayOnboarding: onReplayOnboarding
+                    )
+                    NewApplicationFields(viewModel: viewModel, readFields: readFields, isReading: aiViewModel.isLoading)
+                    NewApplicationStageCard(viewModel: viewModel)
                 }
-
-                Divider().overlay(DesignSystem.Colors.divider(colorScheme))
-
-                footer
+                .padding(.horizontal, DesignSystem.Spacing.margin)
+                .padding(.vertical, DesignSystem.Spacing.ms)
             }
-            .frame(width: 760, height: 620)
-            .background(DesignSystem.Colors.contentBackground(colorScheme))
-            #else
-            NavigationStack {
-                VStack(spacing: 0) {
-                    HStack(spacing: 10) {
-                        ForEach(AddTab.allCases, id: \.self) { tab in
-                            TabButton(
-                                title: tab.rawValue,
-                                icon: tab.icon,
-                                isSelected: selectedTab == tab
-                            ) {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    selectedTab = tab
-                                }
-                            }
-                        }
-                    }
-                    .padding(12)
-                    .appCard(cornerRadius: 16, elevated: true, shadow: false)
-                    .padding(.horizontal)
-                    .padding(.top, 8)
-
-                    Divider()
-
-                    TabView(selection: $selectedTab) {
-                        ManualEntryFormView(viewModel: viewModel)
-                            .tag(AddTab.manual)
-
-                        AIParseFormView(
-                            aiViewModel: aiViewModel,
-                            onOpenSettings: onOpenSettings,
-                            onReplayOnboarding: onReplayOnboarding
-                        )
-                        .tag(AddTab.aiParse)
-                    }
-                    .tabViewStyle(.automatic)
+            .background(DesignSystem.Colors.ground.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+            .navigationTitle("New application")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            #if os(iOS)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { requestCancel() }
+                        .foregroundStyle(DesignSystem.Colors.ink2)
                 }
-                .navigationTitle("Add Application")
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { requestCancel() }
-                    }
-
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(primaryActionTitle) {
-                            switch selectedTab {
-                            case .manual:
-                                saveApplication()
-                            case .aiParse:
-                                applyParsedDataAndContinue()
-                            }
-                        }
-                        .disabled(primaryActionDisabled)
-                    }
-                }
-                .frame(minWidth: 500, minHeight: 600)
             }
             #endif
         }
+        #if os(macOS)
+        .frame(width: 620, height: 720)
+        #endif
+        .onChange(of: parsedKey) { _, _ in applyParsedData() }
         .alert("Unable to Save", isPresented: Binding(
             get: { saveErrorMessage != nil },
             set: { if !$0 { saveErrorMessage = nil } }
@@ -201,19 +142,17 @@ struct AddApplicationView: View {
         .interactiveDismissDisabled(aiViewModel.activeImportID != nil)
         .onAppear {
             aiViewModel.modelContext = modelContext
-            selectedTab = initialTab
         }
         .onDisappear {
             aiViewModel.keepActiveImportForLater()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .pipelinePendingJobImportDidChange)) { _ in
-            withAnimation(.easeInOut(duration: 0.2)) {
-                selectedTab = .aiParse
-            }
-        }
     }
 
     private func saveApplication() {
+        let pasted = aiViewModel.jobURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        if viewModel.jobURL.isEmpty, !pasted.isEmpty, !pasted.contains("\n") {
+            viewModel.jobURL = pasted
+        }
         do {
             if !viewModel.isEditing, let existing = aiViewModel.previouslySavedApplication() {
                 viewModel.isEditing = true
@@ -257,129 +196,61 @@ struct AddApplicationView: View {
         }
     }
 
-    private func applyParsedDataAndContinue() {
+    /// Changes when a parse finishes or a batch result is picked.
+    private var parsedKey: String {
+        guard let data = aiViewModel.parsedData else { return "" }
+        return [data.companyName, data.role, data.location, String(data.jobDescription.count)].joined(separator: "|")
+    }
+
+    /// Copies a finished read into the form and notes which of the five fields it filled.
+    private func applyParsedData() {
         guard aiViewModel.parsedData != nil else { return }
-
         aiViewModel.applyToViewModel(viewModel)
-        withAnimation(.easeInOut(duration: 0.2)) {
-            selectedTab = .manual
-        }
-    }
-
-    private var primaryActionTitle: String {
-        switch selectedTab {
-        case .manual:
-            return "Add Application"
-        case .aiParse:
-            return aiViewModel.parsedData == nil ? "Parse to Continue" : "Apply & Continue"
-        }
-    }
-
-    private var primaryActionDisabled: Bool {
-        switch selectedTab {
-        case .manual:
-            return !viewModel.isValid
-        case .aiParse:
-            return aiViewModel.parsedData == nil
-        }
+        var filled: Set<NewApplicationField> = []
+        if !viewModel.companyName.isEmpty { filled.insert(.company) }
+        if !viewModel.role.isEmpty { filled.insert(.role) }
+        if !viewModel.location.isEmpty { filled.insert(.location) }
+        if !viewModel.salaryMinString.isEmpty || !viewModel.salaryMaxString.isEmpty { filled.insert(.pay) }
+        if !viewModel.jobDescription.isEmpty { filled.insert(.description) }
+        readFields = filled
     }
 
     private var footerMessage: String {
-        switch selectedTab {
-        case .manual:
-            return viewModel.validationErrors.first ?? "Review the draft and save when the required fields look right."
-        case .aiParse:
-            if aiViewModel.parsedData != nil {
-                return "Parsed fields are ready. Apply them to Manual Entry before saving."
-            }
-            return "Paste a job URL, run AI Parse, then review the populated fields in Manual Entry."
+        if aiViewModel.isLoading { return "Reading the page. The fields fill in as soon as it is done." }
+        if !readFields.isEmpty {
+            return "\(readFields.count) of 5 fields read. Check them before you save."
         }
-    }
-
-    private var footerMessageIcon: String {
-        switch selectedTab {
-        case .manual:
-            return viewModel.validationErrors.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle"
-        case .aiParse:
-            return aiViewModel.parsedData == nil ? "wand.and.stars" : "checkmark.circle.fill"
-        }
-    }
-
-    #if os(macOS)
-    private var header: some View {
-        HStack {
-            Text("Add New Application")
-                .font(.title3)
-                .fontWeight(.semibold)
-
-            Spacer()
-
-            Button {
-                requestCancel()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 28, height: 28)
-                    .foregroundColor(.secondary)
-                    .background(DesignSystem.Colors.surfaceElevated(colorScheme))
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-    }
-
-    private var tabBar: some View {
-        HStack(spacing: 10) {
-            ForEach(AddTab.allCases, id: \.self) { tab in
-                TabButton(
-                    title: tab.rawValue,
-                    icon: tab.icon,
-                    isSelected: selectedTab == tab
-                ) {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        selectedTab = tab
-                    }
-                }
-            }
-        }
-        .padding(12)
-        .appCard(cornerRadius: 16, elevated: true, shadow: false)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 12)
+        return viewModel.validationErrors.first ?? "Check the details, then add it to your pipeline."
     }
 
     private var footer: some View {
-        HStack(spacing: 12) {
-            Label(footerMessage, systemImage: footerMessageIcon)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .labelStyle(.titleAndIcon)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            Button("Cancel") { requestCancel() }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-
-            Button(primaryActionTitle) {
-                switch selectedTab {
-                case .manual:
-                    saveApplication()
-                case .aiParse:
-                    applyParsedDataAndContinue()
+        VStack(spacing: DesignSystem.Spacing.sm) {
+            Text(footerMessage)
+                .typography(.footnote)
+                .foregroundStyle(DesignSystem.Colors.ink2)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+            HStack(spacing: DesignSystem.Spacing.sm) {
+                #if os(macOS)
+                Button("Cancel") { requestCancel() }
+                    .buttonStyle(.quiet)
+                    .controlSize(.large)
+                    .keyboardShortcut(.cancelAction)
+                #endif
+                Button { saveApplication() } label: {
+                    Text("Add to pipeline").frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.ink)
+                .controlSize(.large)
+                .disabled(!viewModel.isValid)
+                .accessibilityIdentifier("add-to-pipeline")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DesignSystem.Colors.accent)
-            .controlSize(.large)
-            .disabled(primaryActionDisabled)
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-        .background(DesignSystem.Colors.surfaceElevated(colorScheme))
+        .padding(.horizontal, DesignSystem.Spacing.margin)
+        .padding(.top, DesignSystem.Spacing.sm)
+        .padding(.bottom, DesignSystem.Spacing.ms)
+        .background(DesignSystem.Colors.ground)
     }
-    #endif
     }
 
 struct TabButton: View {
@@ -398,14 +269,14 @@ struct TabButton: View {
                 Text(title)
                     .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
             }
-            .foregroundColor(isSelected ? DesignSystem.Colors.accent : .secondary)
+            .foregroundColor(isSelected ? DesignSystem.Colors.ink : .secondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(
                         isSelected
-                            ? DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.18 : 0.10)
+                            ? DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.18 : 0.10)
                             : Color.clear
                     )
             )
@@ -413,8 +284,8 @@ struct TabButton: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .stroke(
                         isSelected
-                            ? DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.45 : 0.24)
-                            : DesignSystem.Colors.stroke(colorScheme),
+                            ? DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.45 : 0.24)
+                            : DesignSystem.Colors.line,
                         lineWidth: 1
                     )
             )

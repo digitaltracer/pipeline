@@ -2,8 +2,12 @@ import SwiftUI
 import SwiftData
 import PipelineKit
 
+private typealias DS = DesignSystem
+
+/// One person: who they are, how to reach them, the applications they're on and the activity with them.
 struct ContactDetailView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
     @Bindable var contact: Contact
     var onClose: (() -> Void)? = nil
     var onSelectApplication: ((JobApplication) -> Void)? = nil
@@ -11,208 +15,249 @@ struct ContactDetailView: View {
     @State private var showingEditor = false
     @State private var showingDeleteAlert = false
     @State private var actionErrorMessage: String?
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-                .padding(.bottom, 14)
-
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    profileSection
-                    linkedApplicationsSection
-                    contactTimelineSection
+        ScrollView {
+            VStack(alignment: .leading, spacing: DS.dense(24, mac: 20)) {
+                topBar
+                ContactIdentity(contact: contact)
+                ContactQuickActions(contact: contact)
+                ContactFacts(contact: contact)
+                if let notes = contact.notes, !notes.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Notes").typography(.headline).foregroundStyle(DS.Colors.ink)
+                        Text(notes).typography(.body).foregroundStyle(DS.Colors.ink).textSelection(.enabled)
+                    }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                ContactLinkedApplications(contact: contact, onSelect: onSelectApplication)
+                ContactActivity(contact: contact)
             }
+            .padding(.horizontal, DS.dense(DS.Spacing.margin, mac: 24))
+            .padding(.top, DS.dense(DS.Spacing.sm, mac: 16))
+            .padding(.bottom, DS.Spacing.lg)
         }
-        .background(DesignSystem.Colors.contentBackground(colorScheme))
+        .background(DS.dense(DS.Colors.ground, mac: DS.Colors.surface).ignoresSafeArea())
+        #if os(iOS)
+        .toolbar(.hidden, for: .navigationBar)
+        #endif
         .sheet(isPresented: $showingEditor) {
             ContactEditorView(contactToEdit: contact)
         }
-        .alert("Delete Contact", isPresented: $showingDeleteAlert) {
+        .alert("Delete contact?", isPresented: $showingDeleteAlert) {
             Button("Cancel", role: .cancel) {}
-            Button("Delete", role: .destructive) {
-                deleteContact()
-            }
+            Button("Delete", role: .destructive, action: deleteContact)
         } message: {
-            Text("Delete this contact and unlink it from all applications? Existing activity entries will keep their notes but lose the person reference.")
+            Text("This removes the contact and unlinks it from every application. Activity entries keep their notes but lose the person.")
         }
-        .alert("Action Failed", isPresented: Binding(
+        .alert("Couldn't do that", isPresented: Binding(
             get: { actionErrorMessage != nil },
             set: { if !$0 { actionErrorMessage = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(actionErrorMessage ?? "An unknown error occurred.")
+            Text(actionErrorMessage ?? "")
         }
     }
 
-    private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Circle()
-                .fill(DesignSystem.Colors.accent.opacity(0.14))
-                .frame(width: 54, height: 54)
-                .overlay {
-                    Text(contact.initials)
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .foregroundColor(DesignSystem.Colors.accent)
-                }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(contact.fullName)
-                    .font(.title3)
-                    .fontWeight(.bold)
-
-                if let title = contact.title, !title.isEmpty {
-                    Text(title)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-
-                Text(contact.displayCompanyName)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-            }
-
+    private var topBar: some View {
+        HStack {
+            #if os(iOS)
+            IconButton(icon: .back, label: "Back") { dismiss() }
+            #endif
             Spacer()
-
-            HStack(spacing: 8) {
-                Button {
-                    showingEditor = true
-                } label: {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 13, weight: .semibold))
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(.secondary)
-                .background(DesignSystem.Colors.surfaceElevated(colorScheme))
-                .clipShape(Circle())
-
-                Button(role: .destructive) {
-                    showingDeleteAlert = true
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 13, weight: .semibold))
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(.red.opacity(0.9))
-                .background(DesignSystem.Colors.surfaceElevated(colorScheme))
-                .clipShape(Circle())
-
-                if let onClose {
-                    Button {
-                        onClose()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 13, weight: .semibold))
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(.secondary)
-                    .background(DesignSystem.Colors.surfaceElevated(colorScheme))
-                    .clipShape(Circle())
-                }
-            }
-        }
-        .padding(16)
-        .appCard(cornerRadius: 16, elevated: true, shadow: false)
-    }
-
-    private var profileSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Profile", systemImage: "person.crop.circle")
-                .font(.headline)
-
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                detailCard(label: "Email", value: contact.email ?? "—", icon: "envelope")
-                detailCard(label: "Phone", value: contact.phone ?? "—", icon: "phone")
-                detailCard(label: "Company", value: contact.companyName ?? "—", icon: "building.2")
-                detailCard(label: "Role", value: contact.title ?? "—", icon: "briefcase")
-                detailCard(label: "Relationship", value: contact.relationship ?? "—", icon: "person.2")
-                detailCard(label: "LinkedIn", value: contact.linkedInURL ?? "—", icon: "link")
-            }
-
-            if let notes = contact.notes, !notes.isEmpty {
-                Text(notes)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .appCard(cornerRadius: 14, elevated: true, shadow: false)
+            moreMenu
+            if let onClose {
+                IconButton(icon: .close, label: "Close", flat: true, action: onClose)
             }
         }
     }
 
-    private var linkedApplicationsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Linked Applications", systemImage: "briefcase")
-                .font(.headline)
-
-            if contact.linkedApplications.isEmpty {
-                Text("This contact is not linked to any applications yet.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .appCard(cornerRadius: 14, elevated: true, shadow: false)
-            } else {
-                ForEach(contact.linkedApplications) { application in
-                    Button {
-                        onSelectApplication?(application)
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(application.role)
-                                    .font(.subheadline)
-                                    .fontWeight(.semibold)
-                                    .foregroundColor(.primary)
-
-                                Text(application.companyName)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-
-                            Spacer()
-
-                            StatusBadge(status: application.status, showIcon: true)
-                        }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
-                    .appCard(cornerRadius: 14, elevated: true, shadow: false)
-                }
-            }
+    private var moreMenu: some View {
+        Menu {
+            Button { showingEditor = true } label: { Label { Text("Edit contact") } icon: { AppIcon.edit.image() } }
+            Button(role: .destructive) { showingDeleteAlert = true } label: { Label { Text("Delete contact") } icon: { AppIcon.delete.image() } }
+        } label: {
+            Icon(.more, size: DS.dense(22, mac: 17))
+                .foregroundStyle(DS.Colors.ink)
+                .frame(width: DS.dense(44, mac: 30), height: DS.dense(44, mac: 30))
+                #if os(iOS)
+                .background(DS.Colors.glass, in: Circle())
+                .overlay(Circle().stroke(DS.Colors.line, lineWidth: 1))
+                #endif
+                .contentShape(Circle())
         }
-    }
-
-    private var contactTimelineSection: some View {
-        ApplicationTimelineView(
-            activities: contact.sortedActivities,
-            emptyTitle: "No related activity yet",
-            emptyDescription: "When this person appears in interviews, emails, or calls, the entries will show up here."
-        )
-    }
-
-    private func detailCard(label: String, value: String, icon: String) -> some View {
-        DetailInfoCard(label: label, value: value, icon: icon, iconColor: DesignSystem.Colors.accent)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("More actions")
+        .accessibilityIdentifier("contact-more")
     }
 
     private func deleteContact() {
         modelContext.delete(contact)
         do {
             try modelContext.save()
-            onClose?()
+            if let onClose { onClose() } else { dismiss() }
         } catch {
             modelContext.rollback()
             actionErrorMessage = error.localizedDescription
         }
+    }
+}
+
+private struct ContactIdentity: View {
+    let contact: Contact
+
+    var body: some View {
+        HStack(spacing: DS.Spacing.md) {
+            ContactInitials(initials: contact.initials, side: DS.dense(56, mac: 46))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(contact.fullName)
+                    .typography(.title)
+                    .foregroundStyle(DS.Colors.ink)
+                    .accessibilityAddTraits(.isHeader)
+                let line = [contact.relationship ?? contact.title, contact.companyName]
+                    .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                    .joined(separator: " · ")
+                if !line.isEmpty {
+                    Text(line).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                }
+            }
+        }
+    }
+}
+
+private struct ContactQuickActions: View {
+    let contact: Contact
+    @Environment(\.openURL) private var openURL
+
+    private var emailURL: URL? { nonEmpty(contact.email).flatMap { URL(string: "mailto:\($0)") } }
+    private var phoneURL: URL? {
+        nonEmpty(contact.phone).flatMap { URL(string: "tel:\($0.filter { $0.isNumber || $0 == "+" })") }
+    }
+    private var linkedInURL: URL? { nonEmpty(contact.linkedInURL).flatMap { URL(string: URLHelpers.normalize($0)) } }
+
+    var body: some View {
+        if emailURL != nil || phoneURL != nil || linkedInURL != nil {
+            HStack(spacing: DS.Spacing.sm) {
+                if let emailURL { action(.email, "Email") { openURL(emailURL) } }
+                if let phoneURL { action(.call, "Call") { openURL(phoneURL) } }
+                if let linkedInURL { action(.link, "LinkedIn") { openURL(linkedInURL) } }
+            }
+            .frame(maxWidth: DS.dense(CGFloat.infinity, mac: 420), alignment: .leading)
+        }
+    }
+
+    private func action(_ icon: AppIcon, _ title: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            HStack(spacing: 8) {
+                Icon(icon, size: 16)
+                Text(title)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.quiet)
+        .controlSize(DS.dense(ControlSize.large, mac: .regular))
+    }
+
+    private func nonEmpty(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
+}
+
+/// The filled-in facts: email and LinkedIn on a line each, the rest in pairs.
+private struct ContactFacts: View {
+    let contact: Contact
+
+    private func value(_ raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
+
+    var body: some View {
+        let paired = [("Phone", contact.phone), ("Company", contact.companyName), ("Role", contact.title), ("Relationship", contact.relationship)]
+            .compactMap { label, raw in value(raw).map { (label, $0) } }
+        VStack(spacing: 0) {
+            if let email = value(contact.email) { fact("Email", email) }
+            ForEach(Array(stride(from: 0, to: paired.count, by: 2)), id: \.self) { index in
+                HStack(alignment: .top, spacing: DS.dense(20, mac: 24)) {
+                    fact(paired[index].0, paired[index].1)
+                    if index + 1 < paired.count {
+                        fact(paired[index + 1].0, paired[index + 1].1)
+                    } else {
+                        Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                    }
+                }
+            }
+            if let linkedIn = value(contact.linkedInURL) { fact("LinkedIn", linkedIn) }
+        }
+    }
+
+    private func fact(_ label: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).typography(.caption).foregroundStyle(DS.Colors.ink3)
+            Text(verbatim: text)
+                .typography(.body)
+                .fontWeight(.medium)
+                .foregroundStyle(DS.Colors.ink)
+                .textSelection(.enabled)
+                .lineLimit(2)
+        }
+        .padding(.vertical, DS.dense(12, mac: 9))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { Hairline() }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ContactLinkedApplications: View {
+    let contact: Contact
+    let onSelect: ((JobApplication) -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            heading("Linked applications", detail: ContactsFormat.applications(contact.linkedApplications.count))
+            if contact.linkedApplications.isEmpty {
+                Text("Not on any application yet. Link people from an application's People tab.")
+                    .typography(.footnote)
+                    .foregroundStyle(DS.Colors.ink2)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(contact.linkedApplications.enumerated()), id: \.element.id) { index, application in
+                        if index > 0 { Hairline() }
+                        Button { onSelect?(application) } label: {
+                            PipelineRow(application: application, score: nil)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(onSelect == nil)
+                    }
+                }
+                .appCard(cornerRadius: DS.Radius.card, shadow: true)
+            }
+        }
+    }
+}
+
+private struct ContactActivity: View {
+    let contact: Contact
+
+    var body: some View {
+        ApplicationTimelineView(
+            activities: contact.sortedActivities,
+            emptyTitle: "No activity yet",
+            emptyDescription: "Interviews, emails and calls with this person show up here.",
+            title: "Activity with \(contact.fullName.split(separator: " ").first.map(String.init) ?? contact.fullName)"
+        )
+    }
+}
+
+private func heading(_ title: String, detail: String) -> some View {
+    HStack(alignment: .firstTextBaseline) {
+        Text(title).typography(.headline).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
+        Spacer(minLength: DS.Spacing.sm)
+        Text(detail).typography(.footnote).foregroundStyle(DS.Colors.ink2)
     }
 }

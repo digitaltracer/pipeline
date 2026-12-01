@@ -59,13 +59,13 @@ enum ResumeTailoringMode: Equatable {
     var navigationTitle: String {
         switch self {
         case .standard:
-            return "Tailor Resume"
+            return "Tailor resume"
         case .atsFixes:
-            return "ATS Fixes"
+            return "ATS fixes"
         case .atsQuickFixes:
-            return "ATS Quick Fixes"
+            return "ATS quick fixes"
         case .skillAddition:
-            return "Add Skill Evidence"
+            return "Add skill evidence"
         }
     }
 

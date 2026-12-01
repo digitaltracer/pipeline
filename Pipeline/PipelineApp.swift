@@ -33,7 +33,14 @@ struct PipelineApp: App {
             let container: ModelContainer
             let syncEnabledAtLaunch: Bool
 
-            if preferredSyncEnabled {
+            if UITestSupport.usesIsolatedStore {
+                #if DEBUG
+                NotificationService.isSuppressed = true
+                #endif
+                container = try SharedContainer.makeInMemoryModelContainer()
+                syncEnabledAtLaunch = false
+                UITestSupport.seedSampleData(in: ModelContext(container))
+            } else if preferredSyncEnabled {
                 do {
                     container = try SharedContainer.makeModelContainer(
                         cloudKitDatabase: .private(Constants.iCloud.containerID)
@@ -93,6 +100,7 @@ struct PipelineApp: App {
                 )
             }
             .environment(appLockCoordinator)
+            .inkSwitchOnPhone()
             .onOpenURL { url in
                 if !GoogleCalendarConfiguration.handleSignInURL(url) {
                     Task { @MainActor in
@@ -108,14 +116,18 @@ struct PipelineApp: App {
         #if os(macOS)
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1500, height: 860)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                NewApplicationCommand()
+            }
+        }
         #endif
 
         #if os(macOS)
         Settings {
             AppLockRootView {
-                SettingsView(
+                SettingsWindowView(
                     viewModel: settingsViewModel,
-                    entryPoint: .root,
                     onReplayOnboarding: {
                         onboardingStore.presentIntro(force: true)
                     },
@@ -127,6 +139,8 @@ struct PipelineApp: App {
                 .modelContainer(modelContainer)
             }
             .environment(appLockCoordinator)
+            .preferredColorScheme(settingsViewModel.getColorScheme())
+            .id("\(settingsViewModel.darkThemeStyle.rawValue)-\(settingsViewModel.lightThemeStyle.rawValue)")
         }
         #endif
     }
@@ -175,3 +189,33 @@ struct PipelineApp: App {
         return lines
     }
 }
+
+/// Opens the new-application sheet; published only while the window can take it.
+struct NewApplicationAction {
+    let perform: () -> Void
+}
+
+private struct NewApplicationActionKey: FocusedValueKey {
+    typealias Value = NewApplicationAction
+}
+
+extension FocusedValues {
+    var newApplicationAction: NewApplicationAction? {
+        get { self[NewApplicationActionKey.self] }
+        set { self[NewApplicationActionKey.self] = newValue }
+    }
+}
+
+#if os(macOS)
+/// File > New Application (⌘N), in place of New Window. Disabled while the app is locked or the tour is showing.
+private struct NewApplicationCommand: View {
+    @FocusedValue(\.newApplicationAction) private var action
+
+    var body: some View {
+        Button("New Application") { action?.perform() }
+            .keyboardShortcut("n", modifiers: .command)
+            .disabled(action == nil)
+    }
+}
+#endif
+

@@ -381,6 +381,15 @@ final class AIParsingViewModel {
             return AnthropicService(apiKey: apiKey, contentProvider: contentProvider)
         case .gemini:
             return GeminiService(apiKey: apiKey, contentProvider: contentProvider)
+        case .custom:
+            // An unset or invalid domain yields an empty URL, which the parser reports as invalid.
+            let url = (try? AICustomEndpoint.url(path: "/chat/completions").absoluteString) ?? ""
+            return OpenAIService(
+                apiKey: apiKey,
+                contentProvider: contentProvider,
+                chatCompletionsURL: url,
+                requestTimeout: AICustomEndpoint.requestTimeout
+            )
         }
     }
 

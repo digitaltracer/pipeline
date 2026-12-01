@@ -8,6 +8,7 @@ import AppKit
 struct ApplicationListView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let applications: [JobApplication]
     @Binding var selectedApplication: JobApplication?
@@ -17,7 +18,12 @@ struct ApplicationListView: View {
     var onboardingProgress: OnboardingProgress? = nil
     var onOnboardingAction: ((OnboardingAction) -> Void)? = nil
     var onHideOnboardingGuidance: (() -> Void)? = nil
+    /// Scrolls with the list: the Pipeline header, flow bar and chips.
+    var header: AnyView? = nil
+    /// Starts match scoring for an unscored application.
+    var onScore: ((JobApplication) -> Void)? = nil
     @State private var actionErrorMessage: String?
+    private let scoring = ApplicationListViewModel()
     @State private var rejectionPromptActivity: ApplicationActivity?
     private let detailViewModel = ApplicationDetailViewModel()
 
@@ -41,34 +47,20 @@ struct ApplicationListView: View {
     }
 
     var body: some View {
-        Group {
-            if applications.isEmpty {
-                emptyState
-            } else {
-                ScrollView {
-                    LazyVGrid(columns: columns, spacing: 16) {
-                        ForEach(applications) { application in
-                            JobCardView(
-                                application: application,
-                                isSelected: selectedApplication?.id == application.id,
-                                currentResumeRevisionID: currentResumeRevisionID,
-                                matchPreferences: matchPreferences
-                            )
-                            .applicationCardHandCursor()
-                            .onTapGesture {
-                                openDetails(for: application)
-                            }
-                            .contextMenu {
-                                contextMenuItems(for: application)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 16)
+        ScrollView {
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+                if let header { header }
+                if applications.isEmpty {
+                    emptyState
+                } else {
+                    rows
                 }
             }
+            .padding(.top, header == nil ? DesignSystem.Spacing.md : 0)
+            .padding(.bottom, DesignSystem.Spacing.md)
         }
-        .animation(.easeInOut(duration: 0.2), value: applications.count)
+        // Rows that leave a filter close up; a cross-fade under Reduce Motion.
+        .animation(DesignSystem.Motion.standard(0.4, reduceMotion: reduceMotion), value: applications.map(\.id))
         .alert("Action Failed", isPresented: Binding(
             get: { actionErrorMessage != nil },
             set: { if !$0 { actionErrorMessage = nil } }
@@ -95,12 +87,57 @@ struct ApplicationListView: View {
     }
 
     @ViewBuilder
+    private var rows: some View {
+        #if os(macOS)
+        LazyVStack(spacing: 2) {
+            ForEach(applications) { application in
+                row(application)
+            }
+        }
+        .padding(.horizontal, 16)
+        #else
+        LazyVStack(spacing: 0) {
+            ForEach(Array(applications.enumerated()), id: \.element.id) { index, application in
+                if index > 0 { Hairline() }
+                row(application)
+            }
+        }
+        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
+        .padding(.horizontal, DesignSystem.Spacing.margin)
+        #endif
+    }
+
+    private func row(_ application: JobApplication) -> some View {
+        PipelineRow(
+            application: application,
+            score: scoring.freshMatchScore(
+                for: application,
+                currentResumeRevisionID: currentResumeRevisionID,
+                preferences: matchPreferences
+            ),
+            isSelected: selectedApplication?.id == application.id,
+            onScore: onScore.map { score in { score(application) } }
+        )
+        .applicationCardHandCursor()
+        .zoomSource(id: application.id)
+        .transition(.opacity)
+        .onTapGesture {
+            openDetails(for: application)
+        }
+        .contextMenu {
+            contextMenuItems(for: application)
+        }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { openDetails(for: application) }
+    }
+
+    @ViewBuilder
     private var emptyState: some View {
         if searchText.isEmpty {
             if let onboardingProgress, onboardingProgress.shouldShowSetupGuidance, let onOnboardingAction {
                 VStack(alignment: .leading, spacing: 18) {
                     OnboardingChecklistCard(
-                        title: "Build Your Pipeline",
+                        title: "Build your pipeline",
                         progress: onboardingProgress,
                         onAction: onOnboardingAction,
                         onMute: onHideOnboardingGuidance
@@ -109,12 +146,12 @@ struct ApplicationListView: View {
                     OnboardingFeatureCalloutCard(
                         title: "Start with one real application",
                         message: "As soon as you add one job, Pipeline can power the grid, details panel, reminders, match scoring, and downstream analytics from the same record.",
-                        icon: "briefcase",
+                        icon: .pipeline,
                         actions: [
                             OnboardingCardAction(
                                 id: "add-application",
-                                title: "Add Application",
-                                systemImage: "plus.circle.fill",
+                                title: "Add application",
+                                icon: .add,
                                 action: .addApplication,
                                 isProminent: true
                             )
@@ -129,9 +166,11 @@ struct ApplicationListView: View {
                 } description: {
                     Text("Add your first job application to get started")
                 }
+                .frame(minHeight: 320)
             }
         } else {
             ContentUnavailableView.search(text: searchText)
+                .frame(minHeight: 320)
         }
     }
 
@@ -140,12 +179,12 @@ struct ApplicationListView: View {
         Button {
             openDetails(for: application)
         } label: {
-            Label("View Details", systemImage: "eye")
+            Label("View details", systemImage: "eye")
         }
 
         Divider()
 
-        Menu("Change Status") {
+        Menu("Change status") {
             ForEach(statusMenuOptions) { status in
                 Button {
                     applyStatus(status, to: application)
@@ -155,7 +194,7 @@ struct ApplicationListView: View {
             }
         }
 
-        Menu("Set Priority") {
+        Menu("Set priority") {
             ForEach(Priority.allCases) { priority in
                 Button {
                     applyPriority(priority, to: application)
@@ -180,7 +219,7 @@ struct ApplicationListView: View {
                 }
             } label: {
                 Label(
-                    application.isQueuedForApplyLater ? "Remove from Apply Queue" : "Add to Apply Queue",
+                    application.isQueuedForApplyLater ? "Remove from apply queue" : "Add to apply queue",
                     systemImage: application.isQueuedForApplyLater ? "bookmark.slash" : "bookmark"
                 )
             }

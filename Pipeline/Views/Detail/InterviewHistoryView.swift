@@ -24,7 +24,7 @@ struct InterviewHistoryView: View {
                         Text("Add Log")
                     }
                     .font(.subheadline)
-                    .foregroundColor(DesignSystem.Colors.accent)
+                    .foregroundColor(DesignSystem.Colors.ink)
                 }
                 .buttonStyle(.plain)
                 .interactiveHandCursor()
@@ -59,7 +59,7 @@ struct InterviewHistoryView: View {
             } label: {
                 Text("Add First Log")
                     .font(.caption.weight(.medium))
-                    .foregroundColor(DesignSystem.Colors.accent)
+                    .foregroundColor(DesignSystem.Colors.ink)
             }
             .buttonStyle(.plain)
             .interactiveHandCursor()
@@ -98,7 +98,7 @@ struct InterviewLogRow: View {
 
                 Spacer()
 
-                StarRatingDisplay(rating: log.rating, size: 12)
+                ScoreSegmentsDisplay(rating: log.rating, size: 12)
             }
 
             if let notes = log.notes, !notes.isEmpty {
@@ -117,7 +117,7 @@ struct InterviewLogRow: View {
                         .font(.caption)
                 }
                 .buttonStyle(.plain)
-                .foregroundColor(DesignSystem.Colors.accent)
+                .foregroundColor(DesignSystem.Colors.ink)
                 .interactiveHandCursor()
 
                 Button(role: .destructive) {

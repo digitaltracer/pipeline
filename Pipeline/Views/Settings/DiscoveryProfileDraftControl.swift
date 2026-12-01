@@ -23,39 +23,22 @@ struct DiscoveryProfileDraftControl: View {
         resumeRevisions.first(where: \.isCurrent) ?? resumeRevisions.first
     }
 
-    private var isStale: Bool {
-        DiscoveryProfileGenerationService.isStale(
-            viewModel.discoverySearchProfile,
-            currentResumeRevisionID: currentResumeRevision?.id
-        )
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Button {
-                    draftFromResume()
-                } label: {
-                    Label("Draft from Resume", systemImage: "sparkles")
-                }
-                .disabled(isDrafting || currentResumeRevision == nil)
-
+        Button {
+            draftFromResume()
+        } label: {
+            HStack(spacing: 6) {
                 if isDrafting {
-                    ProgressView()
-                        .controlSize(.small)
+                    ProgressView().controlSize(.small)
+                } else {
+                    Icon(.ai, size: 14)
                 }
-            }
-
-            if currentResumeRevision == nil {
-                Text("Save a master resume to draft titles and skills with AI.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            } else if isStale {
-                Text("Profile is older than your resume. Draft again to update titles and skills.")
-                    .font(.caption)
-                    .foregroundColor(.orange)
+                Text("Draft from resume")
             }
         }
+        .buttonStyle(.quiet)
+        .controlSize(.small)
+        .disabled(isDrafting || currentResumeRevision == nil)
         .sheet(item: $preview) { preview in
             DiscoveryProfileDraftPreviewView(
                 changes: preview.draft.changes(from: viewModel.discoverySearchProfile),
@@ -145,6 +128,24 @@ struct DiscoveryProfileDraftControl: View {
             errorMessage: errorMessage,
             in: modelContext
         )
+    }
+}
+
+/// Why Draft from resume is off, or that the profile is older than the resume.
+struct DiscoveryProfileDraftHint: View {
+    @Query(sort: \ResumeMasterRevision.createdAt, order: .reverse) private var resumeRevisions: [ResumeMasterRevision]
+    @Bindable var viewModel: SettingsViewModel
+
+    private var currentResumeRevision: ResumeMasterRevision? {
+        resumeRevisions.first(where: \.isCurrent) ?? resumeRevisions.first
+    }
+
+    var body: some View {
+        if currentResumeRevision == nil {
+            SettingsFootnote("Save a master resume to draft titles and skills with AI.")
+        } else if DiscoveryProfileGenerationService.isStale(viewModel.discoverySearchProfile, currentResumeRevisionID: currentResumeRevision?.id) {
+            SettingsFootnote("The profile is older than your resume. Draft again to update titles and skills.", tone: .warning)
+        }
     }
 }
 

@@ -72,8 +72,8 @@ struct ManualEntryFormView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("Seniority")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                    .typography(.body)
+                    .foregroundColor(DesignSystem.Colors.ink2)
 
                 Picker("Seniority", selection: $viewModel.seniorityOverride) {
                     Text("Auto").tag(nil as SeniorityBand?)
@@ -87,8 +87,8 @@ struct ManualEntryFormView: View {
             }
 
             if !cycleOptions.isEmpty {
-                LabeledOptionalPicker(label: "Search Cycle", selection: $viewModel.selectedCycleID) {
-                    Text("No Cycle").tag(nil as UUID?)
+                LabeledOptionalPicker(label: "Search cycle", selection: $viewModel.selectedCycleID) {
+                    Text("No cycle").tag(nil as UUID?)
                     ForEach(cycleOptions) { cycle in
                         Text(cyclePickerTitle(for: cycle)).tag(cycle.id as UUID?)
                     }
@@ -102,8 +102,8 @@ struct ManualEntryFormView: View {
             ], spacing: 16) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Status")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .typography(.body)
+                        .foregroundColor(DesignSystem.Colors.ink2)
 
                     HStack(spacing: 8) {
                         Picker("", selection: $viewModel.status) {
@@ -119,24 +119,23 @@ struct ManualEntryFormView: View {
                         Button {
                             showingAddCustomStatus = true
                         } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(DesignSystem.Colors.accent)
+                            Icon(.add, size: 13)
+                                .foregroundColor(DesignSystem.Colors.ink)
                                 .frame(width: 36, height: 36)
                                 .background(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                                        .fill(DesignSystem.Colors.inputBackground(colorScheme))
+                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                                        .fill(DesignSystem.Colors.inset)
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                                        .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
+                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                                        .stroke(DesignSystem.Colors.line, lineWidth: 1)
                                 )
                         }
                         .buttonStyle(.plain)
                         .fastTooltip("Add custom status")
                         .popover(isPresented: $showingAddCustomStatus, arrowEdge: .top) {
                             AddCustomValuePopover(
-                                title: "Add Custom Status",
+                                title: "Add custom status",
                                 placeholder: "On Hold",
                                 text: $customStatusText,
                                 onCancel: { showingAddCustomStatus = false },
@@ -162,8 +161,8 @@ struct ManualEntryFormView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Source")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .typography(.body)
+                        .foregroundColor(DesignSystem.Colors.ink2)
 
                     HStack(spacing: 8) {
                         Picker("", selection: $viewModel.source) {
@@ -179,24 +178,23 @@ struct ManualEntryFormView: View {
                         Button {
                             showingAddCustomSource = true
                         } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(DesignSystem.Colors.accent)
+                            Icon(.add, size: 13)
+                                .foregroundColor(DesignSystem.Colors.ink)
                                 .frame(width: 36, height: 36)
                                 .background(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                                        .fill(DesignSystem.Colors.inputBackground(colorScheme))
+                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                                        .fill(DesignSystem.Colors.inset)
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                                        .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
+                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                                        .stroke(DesignSystem.Colors.line, lineWidth: 1)
                                 )
                         }
                         .buttonStyle(.plain)
                         .fastTooltip("Add custom source")
                         .popover(isPresented: $showingAddCustomSource, arrowEdge: .top) {
                             AddCustomValuePopover(
-                                title: "Add Custom Source",
+                                title: "Add custom source",
                                 placeholder: "Recruiter",
                                 text: $customSourceText,
                                 onCancel: { showingAddCustomSource = false },
@@ -216,9 +214,9 @@ struct ManualEntryFormView: View {
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("Posted Compensation")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                Text("Posted compensation")
+                    .typography(.body)
+                    .foregroundColor(DesignSystem.Colors.ink2)
 
                 HStack(spacing: 10) {
                     Picker("", selection: $viewModel.currency) {
@@ -236,8 +234,8 @@ struct ManualEntryFormView: View {
                         .appInput()
 
                     Text("to")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .typography(.body)
+                        .foregroundColor(DesignSystem.Colors.ink2)
 
                     TextField("Base max", text: $viewModel.salaryMaxString)
                         .textFieldStyle(.plain)
@@ -257,7 +255,7 @@ struct ManualEntryFormView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Track expected compensation", isOn: $viewModel.showExpectedCompensation)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.inkSwitch)
 
                 if viewModel.showExpectedCompensation {
                     HStack(spacing: 10) {
@@ -266,8 +264,8 @@ struct ManualEntryFormView: View {
                             .appInput()
 
                         Text("to")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
+                            .typography(.body)
+                            .foregroundColor(DesignSystem.Colors.ink2)
 
                         TextField("Expected base max", text: $viewModel.expectedSalaryMaxString)
                             .textFieldStyle(.plain)
@@ -288,7 +286,7 @@ struct ManualEntryFormView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Track final offer compensation", isOn: $viewModel.showOfferCompensation)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.inkSwitch)
 
                 if viewModel.showOfferCompensation {
                     HStack(spacing: 10) {
@@ -310,13 +308,13 @@ struct ManualEntryFormView: View {
                             .textFieldStyle(.plain)
                             .appInput()
 
-                        scoreField(label: "PTO Score", rating: scoreBinding($viewModel.offerPTOScoreString))
+                        scoreField(label: "PTO score", rating: scoreBinding($viewModel.offerPTOScoreString))
 
                         TextField("Remote policy", text: $viewModel.offerRemotePolicyText)
                             .textFieldStyle(.plain)
                             .appInput()
 
-                        scoreField(label: "Remote Score", rating: scoreBinding($viewModel.offerRemotePolicyScoreString))
+                        scoreField(label: "Remote score", rating: scoreBinding($viewModel.offerRemotePolicyScoreString))
                     }
 
                     HStack(spacing: 18) {
@@ -335,13 +333,13 @@ struct ManualEntryFormView: View {
 
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Interview Stage")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                    Text("Interview stage")
+                        .typography(.body)
+                        .foregroundColor(DesignSystem.Colors.ink2)
 
                     HStack(spacing: 8) {
                         Picker("", selection: $viewModel.interviewStage) {
-                            Text("Not Set").tag(nil as InterviewStage?)
+                            Text("Not set").tag(nil as InterviewStage?)
                             ForEach(interviewStageOptions) { stage in
                                 Text(stage.displayName).tag(stage as InterviewStage?)
                             }
@@ -354,24 +352,23 @@ struct ManualEntryFormView: View {
                         Button {
                             showingAddCustomInterviewStage = true
                         } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(DesignSystem.Colors.accent)
+                            Icon(.add, size: 13)
+                                .foregroundColor(DesignSystem.Colors.ink)
                                 .frame(width: 36, height: 36)
                                 .background(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                                        .fill(DesignSystem.Colors.inputBackground(colorScheme))
+                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                                        .fill(DesignSystem.Colors.inset)
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                                        .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
+                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                                        .stroke(DesignSystem.Colors.line, lineWidth: 1)
                                 )
                         }
                         .buttonStyle(.plain)
                         .fastTooltip("Add custom interview stage")
                         .popover(isPresented: $showingAddCustomInterviewStage, arrowEdge: .top) {
                             AddCustomValuePopover(
-                                title: "Add Interview Stage",
+                                title: "Add interview stage",
                                 placeholder: "Onsite",
                                 text: $customInterviewStageText,
                                 onCancel: { showingAddCustomInterviewStage = false },
@@ -391,7 +388,7 @@ struct ManualEntryFormView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 OptionalDateField(
-                    label: "Next Follow Up",
+                    label: "Next follow-up",
                     date: $viewModel.nextFollowUpDate,
                     isEnabled: $viewModel.hasFollowUpDate
                 )
@@ -399,22 +396,22 @@ struct ManualEntryFormView: View {
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("Job Description")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                Text("Job description")
+                    .typography(.body)
+                    .foregroundColor(DesignSystem.Colors.ink2)
 
                 TextEditor(text: $viewModel.jobDescription)
-                    .font(.body)
+                    .typography(.body)
                     .scrollContentBackground(.hidden)
                     .padding(10)
                     .frame(minHeight: 120)
                     .background(
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                            .fill(DesignSystem.Colors.inputBackground(colorScheme))
+                        RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                            .fill(DesignSystem.Colors.inset)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                            .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
+                            .stroke(DesignSystem.Colors.line, lineWidth: 1)
                     )
             }
 
@@ -422,12 +419,12 @@ struct ManualEntryFormView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(viewModel.validationErrors, id: \.self) { error in
                         Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption)
-                            .foregroundColor(.red)
+                            .typography(.caption)
+                            .foregroundColor(DesignSystem.Colors.destructive)
                     }
                 }
                 .padding(12)
-                .background(Color.red.opacity(colorScheme == .dark ? 0.14 : 0.10))
+                .background(DesignSystem.Colors.destructive.opacity(colorScheme == .dark ? 0.14 : 0.10))
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
@@ -437,7 +434,7 @@ struct ManualEntryFormView: View {
         #else
         Form {
             // Basic Info Section
-            Section("Basic Information") {
+            Section("Basic information") {
                 TextField("Company Name *", text: $viewModel.companyName)
 
                 TextField("Role / Position *", text: $viewModel.role)
@@ -457,8 +454,8 @@ struct ManualEntryFormView: View {
                     }
 
                 if !cycleOptions.isEmpty {
-                    Picker("Search Cycle", selection: $viewModel.selectedCycleID) {
-                        Text("No Cycle").tag(nil as UUID?)
+                    Picker("Search cycle", selection: $viewModel.selectedCycleID) {
+                        Text("No cycle").tag(nil as UUID?)
                         ForEach(cycleOptions) { cycle in
                             Text(cyclePickerTitle(for: cycle)).tag(cycle.id as UUID?)
                         }
@@ -467,7 +464,7 @@ struct ManualEntryFormView: View {
             }
 
             // Status Section
-            Section("Status & Priority") {
+            Section("Status & priority") {
                 Picker("Status", selection: $viewModel.status) {
                     ForEach(statusOptions) { status in
                         Label(status.displayName, systemImage: status.icon)
@@ -475,7 +472,7 @@ struct ManualEntryFormView: View {
                     }
                 }
 
-                Button("Add Custom Status") { showingAddCustomStatus = true }
+                Button("Add custom status") { showingAddCustomStatus = true }
 
                 Picker("Priority", selection: $viewModel.priority) {
                     ForEach(Priority.allCases) { priority in
@@ -484,19 +481,19 @@ struct ManualEntryFormView: View {
                     }
                 }
 
-                Picker("Interview Stage", selection: $viewModel.interviewStage) {
-                    Text("Not Set").tag(nil as InterviewStage?)
+                Picker("Interview stage", selection: $viewModel.interviewStage) {
+                    Text("Not set").tag(nil as InterviewStage?)
                     ForEach(interviewStageOptions) { stage in
                         Label(stage.displayName, systemImage: stage.icon)
                             .tag(stage as InterviewStage?)
                     }
                 }
 
-                Button("Add Custom Interview Stage") { showingAddCustomInterviewStage = true }
+                Button("Add custom interview stage") { showingAddCustomInterviewStage = true }
             }
 
             // Source & Platform Section
-            Section("Source & Platform") {
+            Section("Source & platform") {
                 Picker("Source", selection: $viewModel.source) {
                     ForEach(sourceOptions) { source in
                         Label(source.displayName, systemImage: source.icon)
@@ -504,7 +501,7 @@ struct ManualEntryFormView: View {
                     }
                 }
 
-                Button("Add Custom Source") { showingAddCustomSource = true }
+                Button("Add custom source") { showingAddCustomSource = true }
 
                 Picker("Platform", selection: $viewModel.platform) {
                     ForEach(Platform.allCases) { platform in
@@ -524,73 +521,75 @@ struct ManualEntryFormView: View {
                 }
 
                 HStack {
-                    TextField("Posted Base Min", text: $viewModel.salaryMinString)
+                    TextField("Posted base min", text: $viewModel.salaryMinString)
                         #if os(iOS)
                         .keyboardType(.numberPad)
                         #endif
 
                     Text("to")
-                        .foregroundColor(.secondary)
+                        .foregroundColor(DesignSystem.Colors.ink2)
 
-                    TextField("Posted Base Max", text: $viewModel.salaryMaxString)
+                    TextField("Posted base max", text: $viewModel.salaryMaxString)
                         #if os(iOS)
                         .keyboardType(.numberPad)
                         #endif
                 }
 
                 HStack {
-                    TextField("Posted Bonus", text: $viewModel.postedBonusString)
+                    TextField("Posted bonus", text: $viewModel.postedBonusString)
                         #if os(iOS)
                         .keyboardType(.numberPad)
                         #endif
 
-                    TextField("Posted Equity", text: $viewModel.postedEquityString)
+                    TextField("Posted equity", text: $viewModel.postedEquityString)
                         #if os(iOS)
                         .keyboardType(.numberPad)
                         #endif
                 }
 
-                Toggle("Track Expected Compensation", isOn: $viewModel.showExpectedCompensation)
+                Toggle("Track expected compensation", isOn: $viewModel.showExpectedCompensation)
+                    .inkSwitchOnPhone()
 
                 if viewModel.showExpectedCompensation {
                     HStack {
-                        TextField("Expected Base Min", text: $viewModel.expectedSalaryMinString)
+                        TextField("Expected base min", text: $viewModel.expectedSalaryMinString)
                             #if os(iOS)
                             .keyboardType(.numberPad)
                             #endif
 
                         Text("to")
-                            .foregroundColor(.secondary)
+                            .foregroundColor(DesignSystem.Colors.ink2)
 
-                        TextField("Expected Base Max", text: $viewModel.expectedSalaryMaxString)
+                        TextField("Expected base max", text: $viewModel.expectedSalaryMaxString)
                             #if os(iOS)
                             .keyboardType(.numberPad)
                             #endif
                     }
 
                     HStack {
-                        TextField("Expected Bonus", text: $viewModel.expectedBonusString)
+                        TextField("Expected bonus", text: $viewModel.expectedBonusString)
                             #if os(iOS)
                             .keyboardType(.numberPad)
                             #endif
 
-                        TextField("Expected Equity", text: $viewModel.expectedEquityString)
+                        TextField("Expected equity", text: $viewModel.expectedEquityString)
                             #if os(iOS)
                             .keyboardType(.numberPad)
                             #endif
                     }
                 }
 
-                Toggle("Track Final Offer Compensation", isOn: $viewModel.showOfferCompensation)
+                Toggle("Track final offer compensation", isOn: $viewModel.showOfferCompensation)
+                    .inkSwitchOnPhone()
 
                 if viewModel.showOfferCompensation {
                     HStack {
-                        TextField("Offer Base", text: $viewModel.offerBaseString)
+                        TextField("Offer base", text: $viewModel.offerBaseString)
                             #if os(iOS)
                             .keyboardType(.numberPad)
                             #endif
 
-                        TextField("Offer Bonus", text: $viewModel.offerBonusString)
+                        TextField("Offer bonus", text: $viewModel.offerBonusString)
                             #if os(iOS)
                             .keyboardType(.numberPad)
                             #endif
@@ -604,40 +603,41 @@ struct ManualEntryFormView: View {
                     TextField("PTO", text: $viewModel.offerPTOText)
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("PTO Score")
-                            .foregroundColor(.secondary)
-                        StarRating(rating: scoreBinding($viewModel.offerPTOScoreString), minRating: 0, size: 18)
+                        Text("PTO score")
+                            .foregroundColor(DesignSystem.Colors.ink2)
+                        ScoreSegments(rating: scoreBinding($viewModel.offerPTOScoreString), minRating: 0, size: 18)
                     }
 
-                    TextField("Remote Policy", text: $viewModel.offerRemotePolicyText)
+                    TextField("Remote policy", text: $viewModel.offerRemotePolicyText)
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Remote Policy Score")
-                            .foregroundColor(.secondary)
-                        StarRating(rating: scoreBinding($viewModel.offerRemotePolicyScoreString), minRating: 0, size: 18)
+                        Text("Remote policy score")
+                            .foregroundColor(DesignSystem.Colors.ink2)
+                        ScoreSegments(rating: scoreBinding($viewModel.offerRemotePolicyScoreString), minRating: 0, size: 18)
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Growth Score")
-                            .foregroundColor(.secondary)
-                        StarRating(rating: scoreBinding($viewModel.offerGrowthScoreString), minRating: 0, size: 18)
+                        Text("Growth score")
+                            .foregroundColor(DesignSystem.Colors.ink2)
+                        ScoreSegments(rating: scoreBinding($viewModel.offerGrowthScoreString), minRating: 0, size: 18)
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Team/Culture Fit")
-                            .foregroundColor(.secondary)
-                        StarRating(rating: scoreBinding($viewModel.offerTeamCultureFitScoreString), minRating: 0, size: 18)
+                            .foregroundColor(DesignSystem.Colors.ink2)
+                        ScoreSegments(rating: scoreBinding($viewModel.offerTeamCultureFitScoreString), minRating: 0, size: 18)
                     }
                 }
             }
 
             // Dates Section
             Section("Dates") {
-                Toggle("Applied Date", isOn: $viewModel.hasAppliedDate)
+                Toggle("Applied date", isOn: $viewModel.hasAppliedDate)
+                    .inkSwitchOnPhone()
 
                 if viewModel.hasAppliedDate {
                     DatePicker(
-                        "Applied On",
+                        "Applied on",
                         selection: Binding(
                             get: { viewModel.appliedDate ?? Date() },
                             set: { viewModel.appliedDate = $0 }
@@ -646,7 +646,8 @@ struct ManualEntryFormView: View {
                     )
                 }
 
-                Toggle("Follow-up Reminder", isOn: $viewModel.hasFollowUpDate)
+                Toggle("Follow-up reminder", isOn: $viewModel.hasFollowUpDate)
+                    .inkSwitchOnPhone()
 
                 if viewModel.hasFollowUpDate {
                     DatePicker(
@@ -659,11 +660,12 @@ struct ManualEntryFormView: View {
                     )
                 }
 
-                Toggle("Posted Date", isOn: $viewModel.hasPostedAt)
+                Toggle("Posted date", isOn: $viewModel.hasPostedAt)
+                    .inkSwitchOnPhone()
 
                 if viewModel.hasPostedAt {
                     DatePicker(
-                        "Posted On",
+                        "Posted on",
                         selection: Binding(
                             get: { viewModel.postedAt ?? Date() },
                             set: { viewModel.postedAt = $0 }
@@ -672,7 +674,8 @@ struct ManualEntryFormView: View {
                     )
                 }
 
-                Toggle("Application Deadline", isOn: $viewModel.hasApplicationDeadline)
+                Toggle("Application deadline", isOn: $viewModel.hasApplicationDeadline)
+                    .inkSwitchOnPhone()
 
                 if viewModel.hasApplicationDeadline {
                     DatePicker(
@@ -685,12 +688,13 @@ struct ManualEntryFormView: View {
                     )
                 }
 
-                Toggle("Add to Apply Queue", isOn: $viewModel.isInApplyQueue)
+                Toggle("Add to apply queue", isOn: $viewModel.isInApplyQueue)
+                    .inkSwitchOnPhone()
                     .disabled(viewModel.status != .saved)
             }
 
             // Description Section
-            Section("Job Description") {
+            Section("Job description") {
                 TextEditor(text: $viewModel.jobDescription)
                     .frame(minHeight: 100)
             }
@@ -700,7 +704,7 @@ struct ManualEntryFormView: View {
                 Section {
                     ForEach(viewModel.validationErrors, id: \.self) { error in
                         Label(error, systemImage: "exclamationmark.triangle")
-                            .foregroundColor(.red)
+                            .foregroundColor(DesignSystem.Colors.destructive)
                     }
                 }
             }
@@ -709,7 +713,7 @@ struct ManualEntryFormView: View {
         .sheet(isPresented: $showingAddCustomStatus) {
             NavigationStack {
                 AddCustomValuePopover(
-                    title: "Add Custom Status",
+                    title: "Add custom status",
                     placeholder: "On Hold",
                     text: $customStatusText,
                     onCancel: { showingAddCustomStatus = false },
@@ -729,7 +733,7 @@ struct ManualEntryFormView: View {
         .sheet(isPresented: $showingAddCustomSource) {
             NavigationStack {
                 AddCustomValuePopover(
-                    title: "Add Custom Source",
+                    title: "Add custom source",
                     placeholder: "Recruiter",
                     text: $customSourceText,
                     onCancel: { showingAddCustomSource = false },
@@ -749,7 +753,7 @@ struct ManualEntryFormView: View {
         .sheet(isPresented: $showingAddCustomInterviewStage) {
             NavigationStack {
                 AddCustomValuePopover(
-                    title: "Add Interview Stage",
+                    title: "Add interview stage",
                     placeholder: "Onsite",
                     text: $customInterviewStageText,
                     onCancel: { showingAddCustomInterviewStage = false },
@@ -793,9 +797,9 @@ struct ManualEntryFormView: View {
     private func scoreField(label: String, rating: Binding<Int>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(label)
-                .font(.caption)
-                .foregroundColor(.secondary)
-            StarRating(rating: rating, minRating: 0, size: 16)
+                .typography(.caption)
+                .foregroundColor(DesignSystem.Colors.ink2)
+            ScoreSegments(rating: rating, minRating: 0, size: 16)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -804,9 +808,9 @@ struct ManualEntryFormView: View {
     private func qualitativeScoreRow(title: String, rating: Binding<Int>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-            StarRating(rating: rating, minRating: 0, size: 18)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
+            ScoreSegments(rating: rating, minRating: 0, size: 18)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -824,15 +828,15 @@ private struct AddCustomValuePopover: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(title)
-                    .font(.headline)
+                    .typography(.headline)
                 Spacer()
                 Button {
                     onCancel()
                 } label: {
-                    Image(systemName: "xmark")
-                        .foregroundColor(.secondary)
+                    Icon(.close, size: 16)
+                        .foregroundColor(DesignSystem.Colors.ink2)
                         .frame(width: 28, height: 28)
-                        .background(DesignSystem.Colors.surfaceElevated(colorScheme))
+                        .background(DesignSystem.Colors.inset)
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -844,13 +848,12 @@ private struct AddCustomValuePopover: View {
 
             HStack {
                 Button("Cancel") { onCancel() }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.quiet)
 
                 Spacer()
 
                 Button("Add") { onAdd() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(DesignSystem.Colors.accent)
+                    .buttonStyle(.ink)
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
@@ -883,8 +886,8 @@ private struct LabeledTextField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(label)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
 
             TextField("", text: $text, prompt: Text(placeholder))
                 .textFieldStyle(.plain)
@@ -907,8 +910,8 @@ private struct LabeledPicker<SelectionValue: Hashable, Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(label)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
 
             Picker("", selection: $selection) { content() }
                 .labelsHidden()
@@ -932,8 +935,8 @@ private struct LabeledOptionalPicker<SelectionValue: Hashable, Content: View>: V
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(label)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
 
             Picker("", selection: $selection) { content() }
                 .labelsHidden()
@@ -959,8 +962,8 @@ private struct OptionalDateField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(label)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
 
             Button {
                 if !isEnabled {
@@ -973,12 +976,12 @@ private struct OptionalDateField: View {
             } label: {
                 HStack(spacing: 8) {
                     Text(formattedValue)
-                        .foregroundColor(isEnabled ? .primary : DesignSystem.Colors.placeholder(colorScheme))
+                        .foregroundColor(isEnabled ? .primary : DesignSystem.Colors.ink3)
 
                     Spacer()
 
-                    Image(systemName: "calendar")
-                        .foregroundColor(.secondary)
+                    Icon(.today, size: 16)
+                        .foregroundColor(DesignSystem.Colors.ink2)
                 }
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
@@ -990,18 +993,17 @@ private struct OptionalDateField: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         Text(label)
-                            .font(.headline)
+                            .typography(.headline)
 
                         Spacer()
 
                         Button {
                             showingPicker = false
                         } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.secondary)
+                            Icon(.close, size: 12)
+                                .foregroundColor(DesignSystem.Colors.ink2)
                                 .frame(width: 28, height: 28)
-                                .background(DesignSystem.Colors.surfaceElevated(colorScheme))
+                                .background(DesignSystem.Colors.inset)
                                 .clipShape(Circle())
                         }
                         .buttonStyle(.plain)
@@ -1009,8 +1011,8 @@ private struct OptionalDateField: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Quick picks")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                            .typography(.caption)
+                            .foregroundColor(DesignSystem.Colors.ink2)
 
                         HStack(spacing: 8) {
                             QuickDateButton(title: "Tomorrow") {
@@ -1048,11 +1050,11 @@ private struct OptionalDateField: View {
                     .frame(maxWidth: .infinity)
                     .background(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
+                            .fill(DesignSystem.Colors.inset)
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
+                            .stroke(DesignSystem.Colors.line, lineWidth: 1)
                     )
 
                     HStack {
@@ -1061,13 +1063,12 @@ private struct OptionalDateField: View {
                             isEnabled = false
                             showingPicker = false
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.quiet)
 
                         Spacer()
 
                         Button("Done") { showingPicker = false }
-                            .buttonStyle(.borderedProminent)
-                            .tint(DesignSystem.Colors.accent)
+                            .buttonStyle(.ink)
                     }
                 }
                 .padding(16)
@@ -1120,7 +1121,7 @@ private struct FollowUpCalendarView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(monthTitle)
-                    .font(.title2.weight(.semibold))
+                    .typography(.title).fontWeight(.semibold)
 
                 Spacer()
 
@@ -1128,27 +1129,25 @@ private struct FollowUpCalendarView: View {
                     Button {
                         displayedMonth = calendar.date(byAdding: .month, value: -1, to: displayedMonth) ?? displayedMonth
                     } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 11, weight: .semibold))
+                        Icon(.back, size: 11)
                     }
                     .buttonStyle(.plain)
 
                     Button {
                         displayedMonth = calendar.date(byAdding: .month, value: 1, to: displayedMonth) ?? displayedMonth
                     } label: {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
+                        Icon(.forward, size: 11)
                     }
                     .buttonStyle(.plain)
                 }
-                .foregroundColor(.secondary)
+                .foregroundColor(DesignSystem.Colors.ink2)
             }
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 7), spacing: 8) {
                 ForEach(weekdaySymbols, id: \.self) { symbol in
                     Text(symbol)
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(.secondary)
+                        .typography(.caption).fontWeight(.semibold)
+                        .foregroundColor(DesignSystem.Colors.ink2)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -1167,12 +1166,12 @@ private struct FollowUpCalendarView: View {
                             onDateSelected()
                         } label: {
                             Text(String(calendar.component(.day, from: day)))
-                                .font(.headline.weight(.medium))
-                                .foregroundColor(isSelected ? .white : (inMonth ? .primary : .secondary.opacity(0.55)))
+                                .typography(.headline).fontWeight(.medium)
+                                .foregroundColor(isSelected ? DesignSystem.Colors.onInk : (inMonth ? .primary : DesignSystem.Colors.ink2.opacity(0.55)))
                                 .frame(maxWidth: .infinity, minHeight: cellHeight)
                                 .background(
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(isSelected ? DesignSystem.Colors.accent : .clear)
+                                        .fill(isSelected ? DesignSystem.Colors.ink : .clear)
                                 )
                         }
                         .buttonStyle(.plain)
@@ -1189,9 +1188,9 @@ private struct QuickDateButton: View {
 
     var body: some View {
         Button(title) { action() }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
             .controlSize(.regular)
-            .font(.subheadline.weight(.semibold))
+            .typography(.body).fontWeight(.semibold)
             .frame(minHeight: 34)
     }
 }

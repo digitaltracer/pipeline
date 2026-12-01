@@ -28,98 +28,48 @@ struct AIParseFormView: View {
     }
 
     private var configuredState: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    DesignSystem.Colors.accent,
-                                    DesignSystem.Colors.accent.opacity(0.70)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(.white)
-                }
-                .frame(width: 40, height: 40)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Smart Parse")
-                        .font(.headline)
-
-                    Text("Paste one or more job URLs and let AI extract the details")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer(minLength: 0)
-            }
-
-            HStack(spacing: 8) {
-                Image(systemName: aiViewModel.parseProvider.icon)
-                    .foregroundColor(DesignSystem.Colors.accent)
-
-                Text(providerSummary)
-                    .font(.caption.weight(.medium))
-                    .foregroundColor(.secondary)
-            }
-
+        VStack(alignment: .leading, spacing: 12) {
             if let pending = aiViewModel.pendingBrowserImport {
                 pendingBrowserImportBanner(pending)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Image(systemName: "link")
-                        .foregroundColor(.secondary)
+            Text("Job link")
+                .typography(.caption)
+                .foregroundStyle(DesignSystem.Colors.ink3)
 
-                    Text("Job URL input")
-                        .font(.caption.weight(.medium))
-                        .foregroundColor(.secondary)
-
-                    Spacer()
-
-                    Text("One URL per line")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
-
-                TextEditor(text: $aiViewModel.jobURL)
-                    .font(.body)
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 76, maxHeight: 118)
-                    .padding(8)
-                    .background(DesignSystem.Colors.surface(colorScheme))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-                    )
-            }
-
-            Button(action: triggerParse) {
-                HStack(spacing: 8) {
-                    if aiViewModel.isLoading {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: "sparkles")
-                    }
-
+            HStack(alignment: .center, spacing: 8) {
+                Icon(.link, size: 16).foregroundStyle(DesignSystem.Colors.ink3)
+                TextField("Paste one or more job links", text: $aiViewModel.jobURL, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .typography(.body)
+                    .lineLimit(1...4)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    #endif
+                    .accessibilityIdentifier("job-link")
+                Button(action: triggerParse) {
                     Text(parseButtonTitle)
                 }
-                .frame(maxWidth: .infinity)
+                .buttonStyle(.ink)
+                .controlSize(.small)
+                .disabled(cannotParse)
+                .accessibilityIdentifier("read-link")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DesignSystem.Colors.accent)
-            .controlSize(.large)
-            .disabled(cannotParse)
+            .padding(.leading, 12)
+            .padding(.trailing, 6)
+            .padding(.vertical, 6)
+            .frame(minHeight: DesignSystem.dense(44, mac: 32))
+            .background(DesignSystem.Colors.inset, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.field, style: .continuous))
+
+            Text("Paste a link and the fields below fill themselves. Or skip it and type. One link per line reads several at once.")
+                .typography(.footnote)
+                .foregroundStyle(DesignSystem.Colors.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Reads with \(providerSummary)")
+                .typography(.caption)
+                .foregroundStyle(DesignSystem.Colors.ink3)
 
             if let error = aiViewModel.error {
                 errorBanner(error)
@@ -131,93 +81,76 @@ struct AIParseFormView: View {
 
             if aiViewModel.isLoading {
                 loadingRow
-            } else if let data = aiViewModel.parsedData {
-                parsedPreview(data)
             }
 
             if !aiViewModel.batchResults.isEmpty {
                 batchResultsView
             }
-
-            Spacer(minLength: 0)
         }
-        .padding(22)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .appCard(cornerRadius: 18, elevated: true, shadow: false)
+        .padding(DesignSystem.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
     }
 
     private var notConfiguredState: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Job link")
+                .typography(.caption)
+                .foregroundStyle(DesignSystem.Colors.ink3)
+
             HStack(alignment: .top, spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color.orange.opacity(colorScheme == .dark ? 0.18 : 0.12))
-
-                    Image(systemName: "key.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(.orange)
-                }
-                .frame(width: 40, height: 40)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("AI Parse needs setup")
-                        .font(.headline)
-
-                    Text("Add a provider API key in Settings before parsing a job URL.")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                Icon(.apiKey).foregroundStyle(DesignSystem.Colors.warning)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Reading links needs an AI provider")
+                        .typography(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(DesignSystem.Colors.ink)
+                    Text("Add a provider key in Settings, then paste a link here. Or skip it and type the details below.")
+                        .typography(.footnote)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            #if os(macOS)
-            if let onOpenSettings {
-                Button("Open AI Settings") {
-                    onOpenSettings()
+            HStack(spacing: DesignSystem.Spacing.sm) {
+                #if os(macOS)
+                if let onOpenSettings {
+                    Button("Open AI settings") { onOpenSettings() }
+                        .buttonStyle(.quiet)
+                        .controlSize(.small)
+                } else {
+                    SettingsLink { Text("Open AI settings") }
+                        .buttonStyle(.quiet)
+                        .controlSize(.small)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
-            } else {
-                SettingsLink {
-                    Text("Open AI Settings")
+                #else
+                if let onOpenSettings {
+                    Button("Open AI settings") { onOpenSettings() }
+                        .buttonStyle(.quiet)
+                        .controlSize(.small)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
+                #endif
+                if let onReplayOnboarding {
+                    Button("See the guided tour again", action: onReplayOnboarding)
+                        .buttonStyle(.ghost)
+                        .controlSize(.small)
+                }
             }
-            #else
-            Text("Open Settings to add an API key.")
-                .font(.caption)
-                .foregroundColor(.secondary)
-            #endif
-
-            VStack(alignment: .leading, spacing: 6) {
-                Label("Add a provider key", systemImage: "key.fill")
-                Label("Return here to parse job links", systemImage: "wand.and.stars")
-                Label("Review the draft before saving", systemImage: "checkmark.shield")
-            }
-            .font(.caption)
-            .foregroundColor(.secondary)
-
-            if let onReplayOnboarding {
-                Button("See Guided Tour Again", action: onReplayOnboarding)
-                    .buttonStyle(.bordered)
-            }
-
-            Spacer(minLength: 0)
         }
-        .padding(22)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .appCard(cornerRadius: 18, elevated: true, shadow: false)
+        .padding(DesignSystem.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
     }
 
     private var loadingRow: some View {
         HStack(spacing: 10) {
             ProgressView()
                 .controlSize(.small)
-                .tint(DesignSystem.Colors.accent)
+                .tint(DesignSystem.Colors.ink)
 
             Text("Fetching the page and extracting fields...")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2)
         }
         .padding(.horizontal, 2)
     }
@@ -225,11 +158,11 @@ struct AIParseFormView: View {
     private func pendingBrowserImportBanner(_ pending: PendingJobImport) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Browser capture ready", systemImage: "puzzlepiece.extension.fill")
-                .font(.subheadline.weight(.semibold))
+                .typography(.body).fontWeight(.semibold)
 
             Text(browserImportSummary(pending))
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .typography(.caption)
+                .foregroundColor(DesignSystem.Colors.ink2)
                 .fixedSize(horizontal: false, vertical: true)
 
             if !pending.capturedPage.attachments.isEmpty {
@@ -239,21 +172,20 @@ struct AIParseFormView: View {
             if aiViewModel.waitingImportCount > 1 {
                 let moreCount = aiViewModel.waitingImportCount - 1
                 Text("\(moreCount) more capture\(moreCount == 1 ? "" : "s") waiting")
-                    .font(.caption.weight(.medium))
-                    .foregroundColor(.secondary)
+                    .typography(.caption).fontWeight(.medium)
+                    .foregroundColor(DesignSystem.Colors.ink2)
             }
 
             Button {
                 Task { await aiViewModel.parsePendingBrowserImport() }
             } label: {
-                Label("Review with AI in Pipeline", systemImage: "sparkles")
+                AppLabel("Review with AI in Pipeline", icon: .ai)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DesignSystem.Colors.accent)
+            .buttonStyle(.ink)
             .disabled(aiViewModel.isLoading)
         }
         .padding(12)
-        .background(DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.16 : 0.08))
+        .background(DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.16 : 0.08))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
@@ -262,19 +194,19 @@ struct AIParseFormView: View {
             ForEach(attachments) { attachment in
                 HStack(spacing: 6) {
                     Image(systemName: attachmentSymbol(for: attachment.mimeType))
-                        .foregroundColor(DesignSystem.Colors.accent)
+                        .foregroundColor(DesignSystem.Colors.ink)
                     Text(attachment.filename)
-                        .font(.caption)
+                        .typography(.caption)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if let extracted = attachment.extractedText, !extracted.isEmpty {
                         Text("\u{2022} \(extracted.count.formatted()) chars")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
+                            .typography(.caption)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                     } else {
                         Text("\u{2022} no text extracted")
-                            .font(.caption2)
-                            .foregroundColor(.orange)
+                            .typography(.caption)
+                            .foregroundColor(DesignSystem.Colors.warning)
                     }
                     Spacer(minLength: 0)
                 }
@@ -300,11 +232,11 @@ struct AIParseFormView: View {
                 aiViewModel.waitingForBrowserCapture ? "Waiting for browser capture" : "Open this page in your browser",
                 systemImage: "safari"
             )
-            .font(.subheadline.weight(.semibold))
+            .typography(.body).fontWeight(.semibold)
 
             Text("Pipeline could not read enough content directly. Open the page in your browser, sign in if needed, then use the Pipeline extension to capture it.")
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .typography(.caption)
+                .foregroundColor(DesignSystem.Colors.ink2)
                 .fixedSize(horizontal: false, vertical: true)
 
             if let urlString = aiViewModel.browserHandoffURL,
@@ -313,104 +245,52 @@ struct AIParseFormView: View {
                     aiViewModel.beginBrowserHandoff()
                     openURL(url)
                 } label: {
-                    Label("Open in Browser", systemImage: "arrow.up.forward.app")
+                    AppLabel("Open in Browser", icon: .openExternal)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
             }
         }
         .padding(12)
-        .background(Color.orange.opacity(colorScheme == .dark ? 0.16 : 0.10))
+        .background(DesignSystem.Colors.warning.opacity(colorScheme == .dark ? 0.16 : 0.10))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    private func parsedPreview(_ data: ParsedJobData) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Parsed Preview")
-                    .font(.subheadline.weight(.semibold))
-
-                Spacer()
-
-                Text("\(extractedFieldCount(from: data)) fields found")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
-                ParsedFieldRow(label: "Company", value: data.companyName)
-                ParsedFieldRow(label: "Role", value: data.role)
-                ParsedFieldRow(label: "Location", value: data.location)
-
-                if let salary = parsedSalaryText(from: data) {
-                    ParsedFieldRow(label: "Salary", value: salary)
-                }
-
-                if !data.jobDescription.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Description")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-
-                        Text(data.jobDescription)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .lineLimit(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-
-            Text("Use Apply & Continue below to move this into Manual Entry before saving.")
-                .font(.caption)
-                .foregroundColor(.secondary)
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(DesignSystem.Colors.surface(colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-        )
     }
 
     private func errorBanner(_ message: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundColor(.red)
+            Icon(.warning, size: 16)
+                .foregroundColor(DesignSystem.Colors.destructive)
 
             Text(message)
-                .font(.caption)
-                .foregroundColor(.red)
+                .typography(.caption)
+                .foregroundColor(DesignSystem.Colors.destructive)
                 .fixedSize(horizontal: false, vertical: true)
 
             Spacer()
         }
         .padding(12)
-        .background(Color.red.opacity(colorScheme == .dark ? 0.14 : 0.08))
+        .background(DesignSystem.Colors.destructive.opacity(colorScheme == .dark ? 0.14 : 0.08))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.red.opacity(colorScheme == .dark ? 0.24 : 0.14), lineWidth: 1)
+                .stroke(DesignSystem.Colors.destructive.opacity(colorScheme == .dark ? 0.24 : 0.14), lineWidth: 1)
         )
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var batchResultsView: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Batch Results")
-                .font(.subheadline.weight(.semibold))
+            Text("Batch results")
+                .typography(.body).fontWeight(.semibold)
 
             ForEach(aiViewModel.batchResults) { result in
                 batchResultRow(result)
             }
         }
         .padding(14)
-        .background(DesignSystem.Colors.surface(colorScheme))
+        .background(DesignSystem.Colors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
+                .stroke(DesignSystem.Colors.line, lineWidth: 1)
         )
     }
 
@@ -422,12 +302,12 @@ struct AIParseFormView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(result.url)
-                    .font(.caption.weight(.medium))
+                    .typography(.caption).fontWeight(.medium)
                     .lineLimit(1)
 
                 Text(batchSubtitle(for: result))
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
+                    .typography(.caption)
+                    .foregroundColor(DesignSystem.Colors.ink2)
                     .lineLimit(2)
             }
 
@@ -437,7 +317,7 @@ struct AIParseFormView: View {
                 Button("Review") {
                     aiViewModel.selectBatchResult(result)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
                 .controlSize(.small)
             } else if case .needsBrowser = result.state,
                       let url = URL(string: result.url) {
@@ -446,9 +326,9 @@ struct AIParseFormView: View {
                     aiViewModel.beginBrowserHandoff()
                     openURL(url)
                 } label: {
-                    Image(systemName: "arrow.up.forward.app")
+                    Icon(.openExternal, size: 16)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.quiet)
                 .controlSize(.small)
             }
         }
@@ -463,15 +343,8 @@ struct AIParseFormView: View {
     }
 
     private var parseButtonTitle: String {
-        if aiViewModel.isLoading {
-            return "Parsing Job URL"
-        }
-
-        if aiViewModel.pendingBrowserImport != nil {
-            return "Parse Pasted URL Instead"
-        }
-
-        return aiViewModel.jobURL.contains("\n") ? "Parse Job URLs" : "Parse Job URL"
+        if aiViewModel.isLoading { return "Reading…" }
+        return aiViewModel.jobURL.trimmingCharacters(in: .whitespacesAndNewlines).contains("\n") ? "Read all" : "Read"
     }
 
     private var cannotParse: Bool {
@@ -505,10 +378,10 @@ struct AIParseFormView: View {
 
     private func batchColor(for result: AIParsingViewModel.BatchParseResult) -> Color {
         switch result.state {
-        case .pending, .parsing: return .secondary
-        case .parsed: return .green
-        case .needsBrowser: return .orange
-        case .failed: return .red
+        case .pending, .parsing: return DesignSystem.Colors.ink2
+        case .parsed: return DesignSystem.Colors.ink
+        case .needsBrowser: return DesignSystem.Colors.warning
+        case .failed: return DesignSystem.Colors.destructive
         }
     }
 
@@ -527,55 +400,5 @@ struct AIParseFormView: View {
         }
     }
 
-    private func parsedSalaryText(from data: ParsedJobData) -> String? {
-        if let min = data.salaryMin, let max = data.salaryMax {
-            return data.currency.formatRange(min: min, max: max)
-        }
-
-        if let min = data.salaryMin {
-            return "\(data.currency.format(min))+"
-        }
-
-        return nil
-    }
-
-    private func extractedFieldCount(from data: ParsedJobData) -> Int {
-        var count = 0
-
-        if !data.companyName.isEmpty { count += 1 }
-        if !data.role.isEmpty { count += 1 }
-        if !data.location.isEmpty { count += 1 }
-        if data.salaryMin != nil || data.salaryMax != nil { count += 1 }
-        if !data.jobDescription.isEmpty { count += 1 }
-
-        return count
-    }
 }
 
-private struct ParsedFieldRow: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(label)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .frame(width: 70, alignment: .leading)
-
-            Text(value.isEmpty ? "Not found" : value)
-                .font(.subheadline)
-                .foregroundColor(value.isEmpty ? .secondary : .primary)
-
-            Spacer(minLength: 0)
-        }
-    }
-}
-
-#Preview {
-    AIParseFormView(
-        aiViewModel: AIParsingViewModel(),
-        onOpenSettings: nil,
-        onReplayOnboarding: nil
-    )
-}

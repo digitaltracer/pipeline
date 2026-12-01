@@ -2,6 +2,8 @@ import SwiftUI
 import SwiftData
 import PipelineKit
 
+private typealias DS = DesignSystem
+
 /// Watchlist section for weekly AI company suggestions; approving goes through the same confirmation as adding by URL.
 struct DiscoverySuggestionsSection: View {
     @Environment(\.modelContext) private var modelContext
@@ -16,9 +18,10 @@ struct DiscoverySuggestionsSection: View {
                 get: { coordinator.suggestionsEnabled },
                 set: { coordinator.suggestionsEnabled = $0 }
             ))
+                .inkSwitchOnPhone()
 
             HStack {
-                Button("Suggest Companies Now") {
+                Button("Suggest companies now") {
                     Task {
                         await coordinator.suggestCompaniesIfDue(
                             sharedContext: modelContext,
@@ -27,6 +30,8 @@ struct DiscoverySuggestionsSection: View {
                         )
                     }
                 }
+                .buttonStyle(.quiet)
+                .controlSize(.small)
                 .disabled(coordinator.isSuggesting)
 
                 if coordinator.isSuggesting {
@@ -38,15 +43,15 @@ struct DiscoverySuggestionsSection: View {
 
                 if let lastRun = coordinator.suggestionsLastRunAt {
                     Text("Last run \(lastRun.formatted(.relative(presentation: .named)))")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .typography(.caption)
+                        .foregroundStyle(DS.Colors.ink3)
                 }
             }
 
             if let message = coordinator.suggestionMessage {
                 Text(message)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DS.Colors.ink2)
             }
 
             ForEach(coordinator.suggestions) { suggestion in
@@ -69,13 +74,15 @@ struct DiscoverySuggestionsSection: View {
         return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
+                    .typography(.body)
+                    .foregroundStyle(DS.Colors.ink)
                 Text("\(reference.provider.displayName) · \(reference.slug) · \(validation.jobCount) open posting\(validation.jobCount == 1 ? "" : "s")")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DS.Colors.ink3)
                 if !validation.sampleTitles.isEmpty {
                     Text(validation.sampleTitles.prefix(3).joined(separator: " · "))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .typography(.caption)
+                        .foregroundStyle(DS.Colors.ink3)
                         .lineLimit(2)
                 }
             }
@@ -83,9 +90,15 @@ struct DiscoverySuggestionsSection: View {
             Button("Approve") {
                 onApprove(suggestion)
             }
+            .buttonStyle(.ink)
+            .controlSize(.small)
             Button("Reject", role: .destructive) {
                 coordinator.rejectSuggestion(suggestion)
             }
+            .buttonStyle(.plain)
+            .typography(.footnote)
+            .fontWeight(.semibold)
+            .foregroundStyle(DS.Colors.destructive)
         }
     }
 }

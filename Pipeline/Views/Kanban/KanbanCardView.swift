@@ -9,40 +9,47 @@ struct KanbanCardView: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
+    @State private var isHovering = false
+    private let scoring = ApplicationListViewModel()
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                CompanyAvatar(companyName: application.companyName, logoURL: application.googleS2FaviconURL(size: 64)?.absoluteString, size: 32)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(application.role)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .lineLimit(1)
-
-                    Text(application.companyName)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 4)
-
-                PriorityFlag(priority: application.priority, size: 12)
+        let summary = PipelineRowSummary(application)
+        let score = scoring.freshMatchScore(for: application, currentResumeRevisionID: currentResumeRevisionID, preferences: matchPreferences)
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(application.role)
+                    .typography(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(DesignSystem.Colors.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text([application.companyName, application.location].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+                    .lineLimit(1)
             }
-
-            JobMatchBadge(
-                application: application,
-                currentResumeRevisionID: currentResumeRevisionID,
-                matchPreferences: matchPreferences
-            )
+            HStack(spacing: 8) {
+                Text(summary.label)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink3)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let score {
+                    MatchRing(score: score, size: .small)
+                }
+            }
         }
-        .padding(10)
-        .appCard(cornerRadius: 10, elevated: isSelected, shadow: isSelected)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DesignSystem.Colors.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(isSelected ? DesignSystem.Colors.accent : .clear, lineWidth: 2)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(isSelected ? DesignSystem.Colors.ink : (isHovering ? DesignSystem.Colors.line2 : DesignSystem.Colors.line), lineWidth: isSelected ? 2 : 1)
         )
+        .shadow(color: DesignSystem.Colors.shadowNear, radius: 1, y: 1)
+        .offset(y: isHovering ? -1 : 0)
+        .animation(DesignSystem.Motion.ease(0.2), value: isHovering)
+        .onHover { isHovering = $0 }
+        .accessibilityElement(children: .combine)
         .onDrag {
             NSItemProvider(object: application.id.uuidString as NSString)
         }

@@ -2,8 +2,11 @@ import SwiftUI
 import SwiftData
 import PipelineKit
 
+private typealias DS = DesignSystem
+
 struct OfferComparisonWorkspaceView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Query(sort: \JobApplication.updatedAt, order: .reverse) private var applications: [JobApplication]
     @Query(sort: \OfferComparisonWorksheet.updatedAt, order: .reverse) private var worksheets: [OfferComparisonWorksheet]
@@ -46,6 +49,10 @@ struct OfferComparisonWorkspaceView: View {
     }
 
     private var aiReady: Bool {
+        #if DEBUG
+        // The tour runs without an API key; it still shows the worksheet so the screen can be checked.
+        if UITestSupport.usesIsolatedStore { return true }
+        #endif
         guard !aiModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         guard AICompletionClient.supportsWebSearch(provider: aiProvider, model: aiModel) else { return false }
         return (try? settingsViewModel.apiKeys(for: aiProvider).isEmpty == false) ?? false
@@ -68,393 +75,287 @@ struct OfferComparisonWorkspaceView: View {
     }
 
     var body: some View {
+        content
+            .task(id: offeredSignature) {
+                await loadWorksheetIfNeeded()
+            }
+            .alert("Compare offers", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "Something went wrong.")
+            }
+            .alert("Add a factor", isPresented: $showingAddFactorAlert) {
+                TextField("Factor name", text: $customFactorTitle)
+                Button("Cancel", role: .cancel) { customFactorTitle = "" }
+                Button("Add") { addCustomFactor() }
+            } message: {
+                Text("For example commute, visa sponsorship or learning.")
+            }
+            #if os(macOS)
+            .fileExporter(
+                isPresented: $showingPDFExporter,
+                document: pdfDocument,
+                contentType: .pdf,
+                defaultFilename: "Offer Comparison"
+            ) { result in
+                if case .failure(let error) = result {
+                    errorMessage = error.localizedDescription
+                }
+            }
+            #endif
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        #if os(macOS)
+        HStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    macHeader
+                    mainContent
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let worksheet, offeredApplications.count >= 2, aiReady {
+                Rectangle().fill(DS.Colors.line).frame(width: 1)
+                ScrollView {
+                    OfferAIPanel(worksheet: worksheet, isGenerating: isGeneratingAI)
+                        .padding(24)
+                }
+                .frame(width: 330)
+            }
+        }
+        .background(DS.Colors.surface)
+        #else
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                header
-
-                if offeredApplications.count < 2 {
-                    emptyStateCard(
-                        title: "Need at least two offered applications",
-                        message: "Move two or more applications into Offered status to unlock native offer comparison."
-                    )
-                } else if !aiReady {
-                    emptyStateCard(
-                        title: "AI setup required",
-                        message: "Configure an AI provider with web-search support in Settings to enable the offer comparison worksheet."
-                    )
-                } else if isLoadingWorksheet && worksheet == nil {
-                    ProgressView("Loading offer comparison…")
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.top, 40)
-                } else if let worksheet {
-                    selectionCard(worksheet)
-                    worksheetCard(worksheet)
-                    recommendationCard(worksheet)
-                    aiAnalysisCard(worksheet)
-                    negotiationCard(worksheet)
-                }
+            VStack(alignment: .leading, spacing: DS.Spacing.lg) {
+                phoneHeader
+                mainContent
             }
-            .padding(20)
+            .padding(.horizontal, DS.Spacing.margin)
+            .padding(.top, DS.Spacing.sm)
+            .padding(.bottom, DS.Spacing.lg)
         }
-        .background(DesignSystem.Colors.contentBackground(colorScheme))
-        .task(id: offeredSignature) {
-            await loadWorksheetIfNeeded()
-        }
-        .alert("Offer Comparison", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "An unknown error occurred.")
-        }
-        .alert("Add Custom Factor", isPresented: $showingAddFactorAlert) {
-            TextField("Factor name", text: $customFactorTitle)
-            Button("Cancel", role: .cancel) {
-                customFactorTitle = ""
-            }
-            Button("Add") {
-                addCustomFactor()
-            }
-        } message: {
-            Text("Add a factor like commute, visa sponsorship, or learning opportunities.")
-        }
-#if os(macOS)
-        .fileExporter(
-            isPresented: $showingPDFExporter,
-            document: pdfDocument,
-            contentType: .pdf,
-            defaultFilename: "Offer Comparison"
-        ) { result in
-            if case .failure(let error) = result {
-                errorMessage = error.localizedDescription
-            }
-        }
-#endif
+        .scrollDismissesKeyboard(.interactively)
+        .background(DS.Colors.ground.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        #endif
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Compare Offers")
-                        .font(.title2.weight(.semibold))
-                    Text("Evaluate current offers side by side with weighted scoring, AI analysis, and negotiation support.")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer()
-
-                HStack(spacing: 10) {
-                    Button("Add Custom Factor") {
-                        showingAddFactorAlert = true
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(worksheet == nil)
-
-                    Button(isGeneratingAI ? "Generating…" : "Refresh AI Analysis") {
-                        Task { await runAIAnalysis() }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(DesignSystem.Colors.accent)
-                    .disabled(worksheet == nil || isGeneratingAI || !aiReady)
-
-#if os(macOS)
-                    Button(isExportingPDF ? "Exporting…" : "Export PDF") {
-                        exportPDF()
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(worksheet == nil || selectedApplications.isEmpty || isExportingPDF)
-#endif
-                }
-            }
-
-            if let evaluation {
-                HStack(spacing: 16) {
-                    metricPill(title: "Selected Offers", value: "\(selectedApplications.count)")
-                    metricPill(title: "Active Factors", value: "\(evaluation.activeFactorCount)")
-                    metricPill(title: "Missing Scores", value: "\(evaluation.missingScoreCount)")
-                }
-            }
-
-#if os(iOS)
-            Text("PDF export is available on macOS.")
-                .font(.caption)
-                .foregroundColor(.secondary)
-#endif
+    @ViewBuilder
+    private var mainContent: some View {
+        if offeredApplications.count < 2 {
+            OfferEmptyState(title: "Needs two offers", message: offeredApplications.count == 1
+                ? "You have one offer. Move a second application to Offered to compare them."
+                : "Move two or more applications to Offered to compare them side by side.")
+        } else if !aiReady {
+            OfferEmptyState(title: "Set up an AI provider", message: "Compare offers needs a provider and model with web search, and an API key, in Settings.")
+        } else if isLoadingWorksheet && worksheet == nil {
+            ProgressView("Loading the worksheet…").frame(maxWidth: .infinity).padding(.top, 40)
+        } else if let worksheet {
+            includedChips(worksheet)
+            OfferRecommendation(evaluation: evaluation, offerCount: selectedApplications.count)
+            #if os(macOS)
+            macWorksheet(worksheet)
+            #else
+            phoneWorksheet(worksheet)
+            addFactorButton
+            SettingsFootnote("For example commute, visa sponsorship or learning. Factors you add can be renamed and deleted.")
+            Hairline()
+            OfferAIPanel(worksheet: worksheet, isGenerating: isGeneratingAI)
+            refreshButton.frame(maxWidth: .infinity)
+            Text("Run it again after you change a weight or a score. PDF export is on the Mac.")
+                .typography(.caption)
+                .foregroundStyle(DS.Colors.ink3)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+            #endif
         }
     }
 
-    private func selectionCard(_ worksheet: OfferComparisonWorksheet) -> some View {
-        card(title: "Offer Scope", subtitle: "Start from all offered applications, then remove or re-add offers as needed.") {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
+    private var countsLine: String {
+        guard let evaluation else { return "" }
+        let offers = selectedApplications.count == 1 ? "1 offer" : "\(selectedApplications.count) offers"
+        let factors = evaluation.activeFactorCount == 1 ? "1 factor" : "\(evaluation.activeFactorCount) factors"
+        let missing = evaluation.missingScoreCount == 0 ? "no scores missing"
+            : (evaluation.missingScoreCount == 1 ? "1 score missing" : "\(evaluation.missingScoreCount) scores missing")
+        return "\(offers) · \(factors) · \(missing)"
+    }
+
+    #if os(iOS)
+    private var phoneHeader: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            IconButton(icon: .back, label: "Back") { dismiss() }
+            VStack(alignment: .leading, spacing: 2) {
+                if !countsLine.isEmpty {
+                    Text(countsLine).typography(.caption).foregroundStyle(DS.Colors.ink3)
+                }
+                Text("Compare offers").typography(.title).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
+            }
+        }
+    }
+    #endif
+
+    #if os(macOS)
+    private var macHeader: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Compare offers").typography(.title).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
+            Spacer()
+            addFactorButton
+            Button(isExportingPDF ? "Exporting…" : "Export PDF", action: exportPDF)
+                .buttonStyle(.quiet)
+                .controlSize(.small)
+                .disabled(worksheet == nil || selectedApplications.isEmpty || isExportingPDF)
+            refreshButton
+        }
+    }
+    #endif
+
+    private var addFactorButton: some View {
+        Button { showingAddFactorAlert = true } label: {
+            HStack(spacing: 6) {
+                Icon(.add, size: 14)
+                Text(DS.dense("Add a factor", mac: "Add factor"))
+            }
+        }
+        .buttonStyle(.quiet)
+        .controlSize(.small)
+        .disabled(worksheet == nil)
+    }
+
+    private var refreshButton: some View {
+        Button { Task { await runAIAnalysis() } } label: {
+            HStack(spacing: 6) {
+                if isGeneratingAI { ProgressView().controlSize(.small) } else { Icon(DS.dense(.refresh, mac: .ai), size: 14) }
+                Text(isGeneratingAI ? "Analysing…" : "Refresh AI analysis")
+            }
+            .frame(maxWidth: DS.dense(CGFloat?.some(.infinity), mac: nil))
+        }
+        .buttonStyle(DS.dense(PipelineButtonStyle.quiet, mac: PipelineButtonStyle.ink))
+        .controlSize(DS.dense(ControlSize.large, mac: .small))
+        .disabled(worksheet == nil || isGeneratingAI || !aiReady)
+    }
+
+    private func includedChips(_ worksheet: OfferComparisonWorksheet) -> some View {
+        HStack(alignment: .center, spacing: DS.Spacing.sm) {
+            Text(DS.dense("Included", mac: "Comparing")).typography(.caption).foregroundStyle(DS.Colors.ink2)
+            WrappingHStack(spacing: DS.Spacing.sm) {
                 ForEach(knownApplications) { application in
-                    Toggle(isOn: selectionBinding(for: application, worksheet: worksheet)) {
-                        VStack(alignment: .leading, spacing: 4) {
+                    let binding = selectionBinding(for: application, worksheet: worksheet)
+                    Button { binding.wrappedValue.toggle() } label: {
+                        HStack(spacing: 6) {
+                            if binding.wrappedValue { Icon(.check, size: 12) }
                             Text(application.companyName)
-                                .font(.subheadline.weight(.semibold))
-                            Text(application.role)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            Text(application.status.displayName)
-                                .font(.caption2)
-                                .foregroundColor(application.status == .offered ? .green : .secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .toggleStyle(.switch)
-                    .padding(12)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
-                    )
-                }
-            }
-        }
-    }
-
-    private func worksheetCard(_ worksheet: OfferComparisonWorksheet) -> some View {
-        card(
-            title: "Worksheet",
-            subtitle: "Values are shown side by side. Compensation rows use manual scores; PTO, remote policy, and qualitative factors can be adjusted inline."
-        ) {
-            ScrollView(.horizontal) {
-                Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 14) {
-                    GridRow {
-                        tableHeaderCell("Factor")
-                        ForEach(selectedApplications) { application in
-                            tableHeaderCell(application.companyName)
+                            #if os(macOS)
+                            Text(application.role).fontWeight(.regular).opacity(0.75)
+                            #endif
                         }
                     }
-
-                    ForEach(worksheet.sortedFactors) { factor in
-                        if factor.isEnabled {
-                            GridRow {
-                                factorHeaderCell(factor)
-                                ForEach(selectedApplications) { application in
-                                    factorValueCell(factor: factor, application: application)
-                                }
-                            }
-                            Divider()
-                                .gridCellColumns(selectedApplications.count + 1)
-                        }
-                    }
+                    .buttonStyle(ChipButtonStyle(isOn: binding.wrappedValue))
+                    .accessibilityAddTraits(binding.wrappedValue ? .isSelected : [])
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            #if os(macOS)
+            Text(countsLine).typography(.caption).foregroundStyle(DS.Colors.ink2).fixedSize()
+            #endif
         }
     }
 
-    private func recommendationCard(_ worksheet: OfferComparisonWorksheet) -> some View {
-        card(
-            title: "Calculated Recommendation",
-            subtitle: "Deterministic weighted scoring based on the factors and scores in this worksheet."
-        ) {
-            if let evaluation {
-                if evaluation.isComplete, let top = evaluation.results.first {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("\(top.companyName) ranks highest overall.")
-                            .font(.headline)
-                        Text("\(top.role) scored \(String(format: "%.2f", top.weightedAverage))/5 based on your current weights.")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-
-                        ForEach(evaluation.results) { result in
-                            HStack {
-                                Text(result.companyName)
-                                Spacer()
-                                Text(String(format: "%.2f / 5", result.weightedAverage))
-                                    .font(.subheadline.weight(.semibold))
-                            }
-                            .padding(.vertical, 2)
-                        }
-                    }
-                } else {
-                    Text("Complete every active score cell before Pipeline calculates a final recommendation.")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-            }
-        }
-    }
-
-    private func aiAnalysisCard(_ worksheet: OfferComparisonWorksheet) -> some View {
-        card(
-            title: "AI Recommendation",
-            subtitle: "Uses your current worksheet priorities to explain the strongest option and the main tradeoffs."
-        ) {
-            if isGeneratingAI && (worksheet.recommendationText == nil) {
-                ProgressView("Generating recommendation…")
-            } else {
-                Text(worksheet.recommendationText ?? "Run AI analysis to generate a recommendation summary.")
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    private func negotiationCard(_ worksheet: OfferComparisonWorksheet) -> some View {
-        card(
-            title: "Negotiation Helper",
-            subtitle: "Grounded web research plus your worksheet data to suggest negotiation angles and scripts."
-        ) {
-            VStack(alignment: .leading, spacing: 12) {
-                if isGeneratingAI && (worksheet.negotiationText == nil) {
-                    ProgressView("Generating negotiation guidance…")
-                } else {
-                    Text(worksheet.negotiationText ?? "Run AI analysis to generate negotiation guidance.")
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                if !worksheet.negotiationCitations.isEmpty {
-                    Divider()
-                    Text("Citations")
-                        .font(.subheadline.weight(.semibold))
-
-                    ForEach(Array(worksheet.negotiationCitations.enumerated()), id: \.offset) { _, citation in
-                        Link(destination: URL(string: citation.urlString) ?? URL(string: "https://example.com")!) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(citation.title)
-                                    .font(.subheadline.weight(.medium))
-                                Text(citation.urlString)
-                                    .font(.caption)
-                                    .foregroundColor(DesignSystem.Colors.accent)
-                                if let snippet = citation.snippet {
-                                    Text(snippet)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                        .lineLimit(3)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(10)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-    }
-
-    private func factorHeaderCell(_ factor: OfferComparisonFactor) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if factor.kind == .custom {
-                TextField("Factor", text: factorTitleBinding(factor))
-                    .textFieldStyle(.roundedBorder)
-            } else {
-                Text(factor.title)
-                    .font(.subheadline.weight(.semibold))
-            }
-
-            Stepper(value: factorWeightBinding(factor), in: 1...10) {
-                Text("Weight \(factor.weight)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            if factor.kind == .custom {
-                Button("Delete", role: .destructive) {
-                    deleteCustomFactor(factor)
-                }
-                .buttonStyle(.plain)
-                .font(.caption)
-            }
-        }
-        .frame(width: 220, alignment: .leading)
-    }
-
-    private func factorValueCell(
-        factor: OfferComparisonFactor,
-        application: JobApplication
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func cells(_ factor: OfferComparisonFactor) -> [OfferCellModel] {
+        selectedApplications.map { application in
             switch factor.kind {
             case .baseSalary, .equity4Year, .signingBonus, .totalCompYear1:
-                let display = scoringService.displayValue(for: factor, application: application)
-                Text(display.text)
-                    .font(.subheadline)
-                StarRating(rating: factorScoreBinding(factor, application: application), minRating: 0, size: 16)
+                OfferCellModel(application: application, text: scoringService.displayValue(for: factor, application: application).text,
+                               field: nil, score: factorScoreBinding(factor, application: application))
             case .pto:
-                TextField("PTO", text: offerPTOTextBinding(for: application))
-                    .textFieldStyle(.roundedBorder)
-                StarRating(rating: offerPTOScoreBinding(for: application), minRating: 0, size: 16)
+                OfferCellModel(application: application, text: nil, field: offerPTOTextBinding(for: application), score: offerPTOScoreBinding(for: application))
             case .remotePolicy:
-                TextField("Remote", text: offerRemotePolicyTextBinding(for: application))
-                    .textFieldStyle(.roundedBorder)
-                StarRating(rating: offerRemotePolicyScoreBinding(for: application), minRating: 0, size: 16)
+                OfferCellModel(application: application, text: nil, field: offerRemotePolicyTextBinding(for: application), score: offerRemotePolicyScoreBinding(for: application))
             case .growthScore:
-                StarRating(rating: offerGrowthScoreBinding(for: application), minRating: 0, size: 16)
-                Text(scoringService.starText(for: application.offerGrowthScore))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                OfferCellModel(application: application, text: OfferCellModel.outOfFive(application.offerGrowthScore),
+                               field: nil, score: offerGrowthScoreBinding(for: application))
             case .teamCultureFit:
-                StarRating(rating: offerTeamCultureFitBinding(for: application), minRating: 0, size: 16)
-                Text(scoringService.starText(for: application.offerTeamCultureFitScore))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                OfferCellModel(application: application, text: OfferCellModel.outOfFive(application.offerTeamCultureFitScore),
+                               field: nil, score: offerTeamCultureFitBinding(for: application))
             case .custom:
-                TextField("Value", text: customValueTextBinding(factor: factor, application: application))
-                    .textFieldStyle(.roundedBorder)
-                StarRating(rating: factorScoreBinding(factor, application: application), minRating: 0, size: 16)
+                OfferCellModel(application: application, text: nil, field: customValueTextBinding(factor: factor, application: application),
+                               score: factorScoreBinding(factor, application: application))
             }
         }
-        .frame(width: 220, alignment: .leading)
     }
 
-    private func card<Content: View>(
-        title: String,
-        subtitle: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.headline)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            content()
-        }
-        .padding(18)
-        .appCard(cornerRadius: 16, elevated: true, shadow: false)
-    }
-
-    private func emptyStateCard(title: String, message: String) -> some View {
-        card(title: title, subtitle: "") {
-            Text(message)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+    /// The built-in factors under their sentence-case names; custom factors keep what the user typed.
+    private static func displayTitle(_ factor: OfferComparisonFactor) -> String {
+        switch factor.kind {
+        case .baseSalary: "Base salary"
+        case .equity4Year: "Equity, 4 year estimate"
+        case .signingBonus: "Signing bonus"
+        case .totalCompYear1: "Total comp, year 1"
+        case .pto: "PTO"
+        case .remotePolicy: "Remote policy"
+        case .growthScore: "Growth"
+        case .teamCultureFit: "Team and culture fit"
+        case .custom: factor.title
         }
     }
 
-    private func metricPill(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.caption)
-                .foregroundColor(.secondary)
-            Text(value)
-                .font(.subheadline.weight(.semibold))
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(
-            Capsule(style: .continuous)
-                .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
+    private func factorTitle(_ factor: OfferComparisonFactor) -> OfferFactorTitle {
+        OfferFactorTitle(
+            title: Self.displayTitle(factor),
+            customTitle: factor.kind == .custom ? factorTitleBinding(factor) : nil,
+            weight: factorWeightBinding(factor),
+            onDelete: factor.kind == .custom ? { deleteCustomFactor(factor) } : nil
         )
     }
 
-    private func tableHeaderCell(_ title: String) -> some View {
-        Text(title)
-            .font(.subheadline.weight(.semibold))
-            .frame(width: 220, alignment: .leading)
+    #if os(iOS)
+    private func phoneWorksheet(_ worksheet: OfferComparisonWorksheet) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Worksheet").typography(.headline).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text("Weight 1 to 10 · score 0 to 5").typography(.caption).foregroundStyle(DS.Colors.ink2)
+            }
+            .padding(.bottom, DS.Spacing.sm)
+            ForEach(worksheet.sortedFactors.filter(\.isEnabled)) { factor in
+                OfferFactorBlock(title: factorTitle(factor), cells: cells(factor))
+                Hairline()
+            }
+        }
     }
+    #endif
+
+    #if os(macOS)
+    private func macWorksheet(_ worksheet: OfferComparisonWorksheet) -> some View {
+        VStack(spacing: 0) {
+            OfferTableHeader(applications: selectedApplications)
+            Hairline()
+            ForEach(worksheet.sortedFactors.filter(\.isEnabled)) { factor in
+                OfferTableRow(title: factorTitle(factor), cells: cells(factor))
+                Hairline()
+            }
+            Button { showingAddFactorAlert = true } label: {
+                HStack(spacing: 8) {
+                    Icon(.add, size: 14)
+                    Text("Add a factor")
+                }
+                .typography(.body)
+                .foregroundStyle(DS.Colors.ink2)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Rectangle().fill(DS.Colors.line2).frame(height: 1)
+            OfferTableTotals(applications: selectedApplications, evaluation: evaluation)
+        }
+    }
+    #endif
 
     private func loadWorksheetIfNeeded() async {
         guard aiReady, offeredApplications.count >= 2 else { return }

@@ -6,7 +6,7 @@ import PipelineKit
 @Observable
 final class ApplicationListViewModel {
     var searchText: String = ""
-    var selectedFilter: SidebarFilter = .all
+    var selectedFilter: PipelineFilter = .all
     var sortOrder: SortOrder = .updatedAt
     var matchScoreFilter: MatchScoreFilter = .all
 
@@ -65,10 +65,10 @@ final class ApplicationListViewModel {
         var filtered = applications
 
         // Apply status filter
-        if selectedFilter == .all {
-            filtered = filtered.filter(includeInAllApplications)
-        } else if let status = selectedFilter.status {
+        if let status = selectedFilter.status {
             filtered = filtered.filter { $0.status == status }
+        } else {
+            filtered = filtered.filter(includeInAllApplications)
         }
 
         // Apply search filter
@@ -140,18 +140,45 @@ final class ApplicationListViewModel {
     func statusCounts(
         from applications: [JobApplication],
         includeInAllApplications: (JobApplication) -> Bool = { _ in true }
-    ) -> [SidebarFilter: Int] {
-        var counts: [SidebarFilter: Int] = [:]
-
-        counts[.all] = applications.filter(includeInAllApplications).count
-
-        for filter in SidebarFilter.allCases {
-            if let status = filter.status {
-                counts[filter] = applications.filter { $0.status == status }.count
-            }
+    ) -> [PipelineFilter: Int] {
+        var counts: [PipelineFilter: Int] = [.all: applications.filter(includeInAllApplications).count]
+        for application in applications {
+            counts[.status(application.status), default: 0] += 1
         }
-
         return counts
+    }
+
+    /// Statuses beyond the five stages that get their own chip: Archived, then custom statuses in use or defined.
+    func extraStatuses(in applications: [JobApplication]) -> [ApplicationStatus] {
+        let custom = Set(CustomValuesStore.customStatuses().map { ApplicationStatus(rawValue: $0) })
+            .union(applications.map(\.status).filter { if case .custom = $0 { return true } else { return false } })
+            .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
+        return [.archived] + custom
+    }
+
+    /// Scores out of date for the current resume or preferences.
+    func staleScoreCount(
+        in applications: [JobApplication],
+        currentResumeRevisionID: UUID?,
+        preferences: JobMatchPreferences
+    ) -> Int {
+        applications.filter { application in
+            guard let assessment = application.matchAssessment else { return false }
+            return JobMatchScoringService.isStale(
+                assessment,
+                application: application,
+                currentResumeRevisionID: currentResumeRevisionID,
+                preferences: preferences
+            )
+        }.count
+    }
+
+    func freshMatchScore(
+        for application: JobApplication,
+        currentResumeRevisionID: UUID?,
+        preferences: JobMatchPreferences
+    ) -> Int? {
+        freshScore(for: application, currentResumeRevisionID: currentResumeRevisionID, preferences: preferences)
     }
 
     private func matchesScoreFilter(

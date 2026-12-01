@@ -54,82 +54,88 @@ struct AppLockRootView<Content: View>: View {
     }
 }
 
+/// Pipeline is locked: the mark, one line, the unlock button and the result line, per PhoneLock.
 private struct AppLockOverlayView: View {
     @Environment(AppLockCoordinator.self) private var appLockCoordinator
-    @Environment(\.colorScheme) private var colorScheme
 
-    private var iconName: String {
-        let description = appLockCoordinator.availability.mechanismDescription.lowercased()
-        if description.contains("face id") {
-            return "faceid"
-        }
-        if description.contains("touch id") {
-            return "touchid"
-        }
-        return "lock.fill"
+    private var mechanism: String { appLockCoordinator.availability.mechanismDescription.lowercased() }
+
+    private var icon: AppIcon {
+        if mechanism.contains("face id") { return .faceID }
+        if mechanism.contains("touch id") { return .touchID }
+        return .lock
+    }
+
+    private var buttonTitle: String {
+        if mechanism.contains("face id") { return "Unlock with Face ID" }
+        if mechanism.contains("touch id") { return "Unlock with Touch ID" }
+        if mechanism.contains("optic id") { return "Unlock with Optic ID" }
+        return "Unlock with passcode"
+    }
+
+    /// The error if there is one, otherwise what unlocking uses or why it can't.
+    private var statusLine: String {
+        appLockCoordinator.errorMessage ?? appLockCoordinator.availability.supportSummary
     }
 
     var body: some View {
         ZStack {
-            DesignSystem.Colors.contentBackground(colorScheme)
-                .ignoresSafeArea()
+            DesignSystem.Colors.ground.ignoresSafeArea()
 
-            VStack(spacing: 20) {
-                Image(systemName: iconName)
-                    .font(.system(size: 32, weight: .semibold))
-                    .foregroundStyle(DesignSystem.Colors.accent)
-                    .frame(width: 72, height: 72)
-                    .background(
-                        Circle()
-                            .fill(DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.18 : 0.10))
-                    )
-
-                VStack(spacing: 8) {
-                    Text("Pipeline Is Locked")
-                        .font(.title2.weight(.semibold))
-
-                    Text("Unlock to view your job search data.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-
-                    Text(appLockCoordinator.availability.supportSummary)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-
-                if let errorMessage = appLockCoordinator.errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
-                }
+            VStack(spacing: 0) {
+                AppMark(side: 72)
+                Text("Pipeline is locked")
+                    .typography(.title)
+                    .foregroundStyle(DesignSystem.Colors.ink)
+                    .padding(.top, 24)
+                Text("Unlock to see your job search.")
+                    .typography(.body)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+                    .padding(.top, 6)
 
                 Button {
-                    Task {
-                        await appLockCoordinator.authenticateIfNeeded()
-                    }
+                    Task { await appLockCoordinator.authenticateIfNeeded() }
                 } label: {
-                    if appLockCoordinator.isAuthenticating {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                    } else {
-                        Label("Unlock Pipeline", systemImage: iconName)
-                            .frame(maxWidth: .infinity)
+                    HStack(spacing: 10) {
+                        if appLockCoordinator.isAuthenticating {
+                            ProgressView().controlSize(.small).tint(DesignSystem.Colors.onInk)
+                        } else {
+                            Icon(icon, size: 22)
+                        }
+                        Text(buttonTitle)
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .tint(DesignSystem.Colors.accent)
+                .buttonStyle(LockButtonStyle())
                 .disabled(appLockCoordinator.isAuthenticating || !appLockCoordinator.availability.isAvailable)
-                .frame(maxWidth: 280)
+                .padding(.top, 28)
+
+                Text(statusLine)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink3)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 300)
+                    .padding(.top, 14)
+                    .accessibilityAddTraits(.updatesFrequently)
             }
-            .padding(32)
-            .frame(maxWidth: 420)
-            .appCard(cornerRadius: 24, elevated: true, shadow: false)
-            .padding(24)
+            .padding(.horizontal, 20)
+            .padding(.bottom, DesignSystem.dense(100, mac: 40))
         }
+    }
+}
+
+/// The board's 52pt ink button, 18pt radius, sized to its label.
+private struct LockButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: DesignSystem.dense(17, mac: 14), weight: .semibold))
+            .foregroundStyle(DesignSystem.Colors.onInk)
+            .padding(.horizontal, DesignSystem.dense(26, mac: 20))
+            .frame(minHeight: DesignSystem.dense(52, mac: 36))
+            .background(DesignSystem.Colors.ink, in: RoundedRectangle(cornerRadius: DesignSystem.dense(18, mac: 10), style: .continuous))
+            .opacity(isEnabled ? 1 : 0.45)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
 }

@@ -2,6 +2,8 @@ import SwiftUI
 import SwiftData
 import PipelineKit
 
+private typealias DS = DesignSystem
+
 struct DiscoveryWatchlistView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -66,6 +68,8 @@ struct DiscoveryWatchlistView: View {
                 watchedSection
             }
             .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .background(DS.Colors.ground.ignoresSafeArea())
             .navigationTitle("Watchlist")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -93,7 +97,8 @@ struct DiscoveryWatchlistView: View {
 
     private var addByURLSection: some View {
         Section {
-            TextField("https://jobs.lever.co/company", text: $urlText)
+            // Verbatim, so the example link isn't styled as a link.
+            TextField("", text: $urlText, prompt: Text(verbatim: "https://jobs.lever.co/company").foregroundColor(DS.Colors.ink3))
                 .onSubmit(checkURL)
 
             if needsGreenhouseBoardName {
@@ -104,19 +109,21 @@ struct DiscoveryWatchlistView: View {
             HStack {
                 if let inputMessage {
                     Text(inputMessage)
-                        .font(.caption)
-                        .foregroundColor(.orange)
+                        .typography(.caption)
+                        .foregroundStyle(DS.Colors.warning)
                 }
                 Spacer()
                 if isCheckingURL {
                     ProgressView()
                         .controlSize(.small)
                 }
-                Button("Check Board", action: checkURL)
+                Button("Check board", action: checkURL)
+                    .buttonStyle(.quiet)
+                    .controlSize(.small)
                     .disabled(urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || validatingKey != nil)
             }
         } header: {
-            Text("Add by URL")
+            Text("Add by link")
         } footer: {
             Text("Paste a careers page or posting link from boards.greenhouse.io, job-boards.greenhouse.io, jobs.lever.co, jobs.ashbyhq.com, apply.workable.com, jobs.smartrecruiters.com or careers.smartrecruiters.com. Pages with a gh_jid link need the Greenhouse board name.")
         }
@@ -131,9 +138,11 @@ struct DiscoveryWatchlistView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(candidate.companyName)
+                                .typography(.body)
+                                .foregroundStyle(DS.Colors.ink)
                             Text("\(candidate.reference.provider.displayName) · \(candidate.reference.slug)")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                                .typography(.caption)
+                                .foregroundStyle(DS.Colors.ink3)
                         }
                         Spacer()
                         if validatingKey == candidate.id {
@@ -143,12 +152,14 @@ struct DiscoveryWatchlistView: View {
                             Button("Check") {
                                 validate(candidate.reference, suggestedCompanyName: candidate.companyName)
                             }
+                            .buttonStyle(.quiet)
+                            .controlSize(.small)
                             .disabled(validatingKey != nil)
                         }
                     }
                 }
             } header: {
-                Text("From Your Tracker")
+                Text("From your tracker")
             } footer: {
                 Text("Job boards found in your saved applications, including browser captures.")
             }
@@ -159,17 +170,20 @@ struct DiscoveryWatchlistView: View {
         Section {
             if watchedCompanies.isEmpty {
                 Text("No companies watched yet.")
-                    .foregroundColor(.secondary)
+                    .typography(.body)
+                    .foregroundStyle(DS.Colors.ink2)
             }
 
             ForEach(watchedCompanies) { company in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(company.name)
+                            .typography(.body)
+                            .foregroundStyle(DS.Colors.ink)
                         if let reference = company.jobBoardReference {
                             Text("\(reference.provider.displayName) · \(reference.slug)")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                                .typography(.caption)
+                                .foregroundStyle(DS.Colors.ink3)
                             scanStatusText(for: reference.key)
                         }
                     }
@@ -177,10 +191,14 @@ struct DiscoveryWatchlistView: View {
                     Button("Unwatch", role: .destructive) {
                         unwatch(company)
                     }
+                    .buttonStyle(.plain)
+                    .typography(.footnote)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(DS.Colors.destructive)
                 }
             }
         } header: {
-            Text("Watched Companies")
+            Text("Watched companies")
         }
     }
 
@@ -189,17 +207,17 @@ struct DiscoveryWatchlistView: View {
         if let state = scanStates[boardKey] {
             if let error = state.lastErrorMessage {
                 Text("Last check failed: \(error)")
-                    .font(.caption)
-                    .foregroundColor(.orange)
+                    .typography(.caption)
+                    .foregroundStyle(DS.Colors.warning)
             } else if let lastScan = state.lastCompleteScanAt ?? state.lastAttemptAt {
                 Text("Checked \(lastScan.formatted(.relative(presentation: .named)))")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .typography(.caption)
+                    .foregroundStyle(DS.Colors.ink3)
             }
         } else {
             Text("Not checked yet")
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .typography(.caption)
+                .foregroundStyle(DS.Colors.ink3)
         }
     }
 
@@ -333,10 +351,10 @@ private struct DiscoveryBoardConfirmationView: View {
                     if pending.validation.sampleTitles.isEmpty {
                         if reference.provider.reportsUnknownBoards {
                             Text("No open postings right now. The board is valid and will be checked on each refresh.")
-                                .foregroundColor(.secondary)
+                                .foregroundStyle(DS.Colors.ink2)
                         } else {
                             Text("\(reference.provider.displayName) shows no open postings for “\(reference.slug)”. It can't tell an unknown company ID from one with no openings, so check the ID matches the company's careers page.")
-                                .foregroundColor(.orange)
+                                .foregroundStyle(DS.Colors.warning)
                         }
                     } else {
                         ForEach(pending.validation.sampleTitles, id: \.self) { title in
@@ -348,7 +366,9 @@ private struct DiscoveryBoardConfirmationView: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("Watch This Board?")
+            .scrollContentBackground(.hidden)
+            .background(DS.Colors.ground.ignoresSafeArea())
+            .navigationTitle("Watch this board?")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

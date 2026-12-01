@@ -14,119 +14,6 @@ extension Color {
     static let pipelineRed = Color(red: 0.863, green: 0.157, blue: 0.157)     // HSL(0, 72%, 51%)
 }
 
-// MARK: - Design System
-
-enum DesignSystem {
-    enum Radius {
-        static let card: CGFloat = 12       // rounded-lg, cards & modals
-        static let cardSmall: CGFloat = 10  // rounded-md, compact panels
-        static let input: CGFloat = 10      // rounded-md, buttons & inputs
-        static let badge: CGFloat = 8       // rounded-sm, badges & small elements
-        static let pill: CGFloat = 999      // rounded-full, capsules
-    }
-
-    enum Spacing {
-        static let xs: CGFloat = 4    // tight inline spacing
-        static let sm: CGFloat = 8    // badge spacing, compact rows
-        static let md: CGFloat = 16   // card padding, section gaps
-        static let lg: CGFloat = 24   // major section spacing
-        static let xl: CGFloat = 32   // page margins, modal padding
-    }
-
-    enum Colors {
-        // MARK: Accent / Primary
-        static let accent = Color.pipelineBlue
-
-        private static var darkPalette: DarkThemePalette { DarkThemeStyle.current.palette }
-        private static var lightPalette: LightThemePalette { LightThemeStyle.current.palette }
-
-        static func primary(_ scheme: ColorScheme) -> Color {
-            scheme == .dark ? darkPalette.primary.color : lightPalette.primary.color
-        }
-
-        // MARK: Surfaces
-        static func windowGradient(_ scheme: ColorScheme) -> LinearGradient {
-            let top: Color
-            let bottom: Color
-            if scheme == .dark {
-                top = darkPalette.windowGradientTop.color
-                bottom = darkPalette.windowGradientBottom.color
-            } else {
-                top = lightPalette.windowGradientTop.color
-                bottom = lightPalette.windowGradientBottom.color
-            }
-            return LinearGradient(
-                colors: [top, bottom],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-
-        static func sidebarBackground(_ scheme: ColorScheme) -> Color {
-            scheme == .dark ? darkPalette.sidebarBackground.color : lightPalette.sidebarBackground.color
-        }
-
-        static func contentBackground(_ scheme: ColorScheme) -> Color {
-            scheme == .dark ? darkPalette.contentBackground.color : lightPalette.contentBackground.color
-        }
-
-        static func surface(_ scheme: ColorScheme) -> Color {
-            scheme == .dark ? darkPalette.surface.color : lightPalette.surface.color
-        }
-
-        static func surfaceElevated(_ scheme: ColorScheme) -> Color {
-            scheme == .dark ? darkPalette.surfaceElevated.color : lightPalette.surfaceElevated.color
-        }
-
-        static func inputBackground(_ scheme: ColorScheme) -> Color {
-            scheme == .dark ? darkPalette.inputBackground.color : lightPalette.inputBackground.color
-        }
-
-        // MARK: Utility
-        static func stroke(_ scheme: ColorScheme) -> Color {
-            scheme == .dark ? darkPalette.stroke.color : lightPalette.stroke.color
-        }
-
-        static func divider(_ scheme: ColorScheme) -> Color {
-            scheme == .dark ? darkPalette.divider.color : lightPalette.divider.color
-        }
-
-        static func shadow(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color.black.opacity(darkPalette.shadowOpacity)
-                : Color(red: 0.08, green: 0.093, blue: 0.12).opacity(lightPalette.shadowOpacity)
-        }
-
-        static func placeholder(_ scheme: ColorScheme) -> Color {
-            scheme == .dark ? darkPalette.placeholder.color : lightPalette.placeholder.color
-        }
-
-        // MARK: Destructive
-        static func destructive(_ scheme: ColorScheme) -> Color {
-            scheme == .dark ? darkPalette.destructive.color : lightPalette.destructive.color
-        }
-
-        // MARK: Glass Effect
-        static func glassBackground(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? darkPalette.surface.color.opacity(darkPalette.glassBackgroundOpacity)
-                : lightPalette.surface.color.opacity(lightPalette.glassBackgroundOpacity)
-        }
-
-        static func glassBorder(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color.white.opacity(darkPalette.glassBorderOpacity)
-                : Color.white.opacity(lightPalette.glassBorderOpacity)
-        }
-
-        static func glassShadow(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color.black.opacity(darkPalette.shadowOpacity)
-                : Color(red: 0.08, green: 0.093, blue: 0.12).opacity(lightPalette.shadowOpacity)
-        }
-    }
-}
-
 // MARK: - UI Constants (kept here for SwiftUI views)
 
 extension Constants {
@@ -184,16 +71,14 @@ extension Constants {
 // MARK: - View Styles
 
 private struct WindowBackgroundModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-
     func body(content: Content) -> some View {
         content
-            .background(DesignSystem.Colors.windowGradient(colorScheme).ignoresSafeArea())
+            .background(DesignSystem.Colors.ground.ignoresSafeArea())
     }
 }
 
+/// Card on surface, or an inset panel when elevated. The shadow is iPhone-only; Mac cards keep just the hairline.
 private struct AppCardModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
     let cornerRadius: CGFloat
     let elevated: Bool
     let showShadow: Bool
@@ -203,17 +88,18 @@ private struct AppCardModifier: ViewModifier {
         content
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(elevated ? DesignSystem.Colors.surfaceElevated(colorScheme) : DesignSystem.Colors.surface(colorScheme))
+                    .fill(elevated ? DesignSystem.Colors.inset : DesignSystem.Colors.surface)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(showStroke ? DesignSystem.Colors.stroke(colorScheme) : .clear, lineWidth: showStroke ? 1 : 0)
+                    .stroke(showStroke ? DesignSystem.Colors.line : .clear, lineWidth: showStroke ? 1 : 0)
             )
-            .shadow(
-                color: showShadow ? DesignSystem.Colors.shadow(colorScheme) : .clear,
-                radius: showShadow ? 6 : 0,
-                y: showShadow ? 2 : 0
-            )
+            .shadow(color: hasShadow ? DesignSystem.Colors.shadowNear : .clear, radius: hasShadow ? 1 : 0, y: hasShadow ? 1 : 0)
+            .shadow(color: hasShadow ? DesignSystem.Colors.shadow.opacity(0.6) : .clear, radius: hasShadow ? 14 : 0, y: hasShadow ? 10 : 0)
+    }
+
+    private var hasShadow: Bool {
+        DesignSystem.dense(showShadow, mac: false)
     }
 }
 
@@ -246,42 +132,29 @@ struct FullWidthDisclosureStyle: DisclosureGroupStyle {
 }
 
 private struct AppInputModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                    .fill(DesignSystem.Colors.inputBackground(colorScheme))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                    .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.field, style: .continuous)
+                    .fill(DesignSystem.Colors.inset)
             )
     }
 }
 
 private struct AppGlassModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
     let cornerRadius: CGFloat
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
-            .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(.ultraThinMaterial)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(DesignSystem.Colors.glassBorder(colorScheme), lineWidth: 1)
-            )
-            .shadow(
-                color: DesignSystem.Colors.glassShadow(colorScheme),
-                radius: 12,
-                y: 4
-            )
+            .background {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(DesignSystem.Colors.glass)
+            }
+            .overlay(shape.stroke(DesignSystem.Colors.line, lineWidth: 1))
+            .shadow(color: DesignSystem.Colors.shadow.opacity(0.7), radius: 16, y: 10)
     }
 }
 

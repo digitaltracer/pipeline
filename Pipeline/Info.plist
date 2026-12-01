@@ -45,6 +45,14 @@
 	<string>public.app-category.productivity</string>
 	<key>NSAccentColorName</key>
 	<string>AccentColor</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Pipeline uses Face ID to unlock your job search data when App Lock is on.</string>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UIStatusBarStyle</key>

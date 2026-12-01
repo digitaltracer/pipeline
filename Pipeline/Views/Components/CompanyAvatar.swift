@@ -16,10 +16,10 @@ struct CompanyAvatar: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(DesignSystem.Colors.inputBackground(colorScheme))
+                .fill(DesignSystem.Colors.inset)
                 .overlay(
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
+                        .stroke(DesignSystem.Colors.line, lineWidth: 1)
                 )
 
             if let logoURL, let url = URL(string: logoURL) {

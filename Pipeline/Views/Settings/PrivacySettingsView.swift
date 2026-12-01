@@ -1,174 +1,167 @@
 import SwiftUI
 import PipelineKit
 
-struct SecuritySettingsView: View {
+private typealias DS = DesignSystem
+
+/// Privacy and sync: app lock, iCloud sync and the privacy policy; on iPhone it also holds what About held.
+struct PrivacySettingsView: View {
     @Bindable var viewModel: SettingsViewModel
+    var onReplayOnboarding: (() -> Void)?
+    var onboardingGuidanceMuted: Binding<Bool>?
     @Environment(AppLockCoordinator.self) private var appLockCoordinator
+    @State private var showingPolicy = false
 
     var body: some View {
-        Form {
+        SettingsPage(title: "Privacy and sync", subtitle: DS.dense(String?.none, mac: "App lock, iCloud sync and the privacy policy")) {
             appLockSection
-            privacySection
-        }
-        .formStyle(.grouped)
-        .navigationTitle("Security")
-        .task {
-            appLockCoordinator.refreshAvailability()
-        }
-        .alert("App Lock", isPresented: errorAlertBinding) {
-            Button("OK", role: .cancel) {
-                appLockCoordinator.dismissError()
+            CloudSyncSection(viewModel: viewModel)
+            SettingsSection("Privacy") {
+                #if os(iOS)
+                NavigationLink { PrivacyPolicyView() } label: { policyRow }
+                    .buttonStyle(.plain)
+                #else
+                Button { showingPolicy = true } label: { policyRow }
+                    .buttonStyle(.plain)
+                #endif
             }
+            #if os(iOS)
+            AboutRows(onReplayOnboarding: onReplayOnboarding, onboardingGuidanceMuted: onboardingGuidanceMuted)
+            #endif
+        }
+        .task { appLockCoordinator.refreshAvailability() }
+        .alert("App lock", isPresented: errorAlertBinding) {
+            Button("OK", role: .cancel) { appLockCoordinator.dismissError() }
         } message: {
             Text(appLockCoordinator.errorMessage ?? "")
         }
+        #if os(macOS)
+        .sheet(isPresented: $showingPolicy) {
+            VStack(spacing: 0) {
+                PrivacyPolicyView().frame(minWidth: 560, minHeight: 520)
+                Hairline()
+                HStack {
+                    Spacer()
+                    Button("Done") { showingPolicy = false }.buttonStyle(.ink).keyboardShortcut(.defaultAction)
+                }
+                .padding(14)
+            }
+        }
+        #endif
     }
 
     private var appLockSection: some View {
-        Section {
-            Toggle("Require device authentication", isOn: appLockBinding)
-
-            Label(
-                viewModel.appLockEnabled ? "App lock is on" : "App lock is off",
-                systemImage: viewModel.appLockEnabled ? "lock.fill" : "lock.open"
-            )
-            .foregroundColor(viewModel.appLockEnabled ? .green : .secondary)
-
-            Label(
-                appLockCoordinator.availability.supportSummary,
-                systemImage: appLockCoordinator.availability.isAvailable ? "checkmark.shield.fill" : "exclamationmark.shield.fill"
-            )
-            .foregroundColor(appLockCoordinator.availability.isAvailable ? .secondary : .orange)
-        } footer: {
-            Text("When enabled, Pipeline locks as soon as the app leaves the foreground and requires Face ID, Touch ID, or your device passcode before showing job-search data again.")
+        let availability = appLockCoordinator.availability
+        return VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            SettingsSection("App lock") {
+                SettingsToggleRow(title: DS.dense("Require Face ID or passcode", mac: "Require Touch ID or password"), isOn: appLockBinding)
+            }
+            if availability.isAvailable {
+                SettingsFootnote("Pipeline locks as soon as you leave the app. \(availability.supportSummary)")
+            } else {
+                SettingsFootnote(availability.supportSummary, tone: .warning)
+            }
         }
     }
 
-    private var privacySection: some View {
-        Section {
-            NavigationLink {
-                PrivacyPolicyView()
-            } label: {
-                Label("Review Privacy Policy", systemImage: "hand.raised.fill")
-            }
-        } header: {
-            Text("Privacy Policy")
-        } footer: {
-            Text("The policy is bundled with the app so it is always available offline.")
+    private var policyRow: some View {
+        SettingsRow {
+            SettingsLabel(title: "Privacy policy", subtitle: "Kept in the app, so it opens offline")
+            Icon(.forward, size: 16).foregroundStyle(DS.Colors.ink3)
         }
+        .contentShape(Rectangle())
     }
 
     private var appLockBinding: Binding<Bool> {
         Binding(
             get: { viewModel.appLockEnabled },
-            set: { isEnabled in
-                Task {
-                    await appLockCoordinator.setAppLockEnabled(isEnabled)
-                }
-            }
+            set: { isEnabled in Task { await appLockCoordinator.setAppLockEnabled(isEnabled) } }
         )
     }
 
     private var errorAlertBinding: Binding<Bool> {
         Binding(
             get: { appLockCoordinator.errorMessage != nil },
-            set: { isPresented in
-                if !isPresented {
-                    appLockCoordinator.dismissError()
-                }
-            }
+            set: { isPresented in if !isPresented { appLockCoordinator.dismissError() } }
         )
     }
 }
 
-struct SecuritySettingsContent: View {
+private struct CloudSyncSection: View {
     @Bindable var viewModel: SettingsViewModel
-    @Environment(AppLockCoordinator.self) private var appLockCoordinator
-    @State private var showingPrivacyPolicy = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SettingsFormSectionCard(
-                title: "App Lock",
-                subtitle: "Require Face ID, Touch ID, or your device passcode before Pipeline shows job-search data after the app leaves the foreground.",
-                icon: "lock.shield.fill"
-            ) {
-                Toggle("Require device authentication", isOn: appLockBinding)
-                    .tint(DesignSystem.Colors.accent)
-
-                Label(
-                    viewModel.appLockEnabled ? "App lock is on." : "App lock is off.",
-                    systemImage: viewModel.appLockEnabled ? "lock.fill" : "lock.open"
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            SettingsSection("iCloud sync") {
+                SettingsToggleRow(title: "Sync with iCloud", isOn: $viewModel.cloudSyncEnabled)
+                    .disabled(!viewModel.cloudSyncSupported)
+                Hairline()
+                SettingsValueRow(title: "Current mode", value: viewModel.cloudSyncEnabledAtLaunch ? "iCloud sync is active" : "Stored on this device only")
+            }
+            if !viewModel.cloudSyncSupported {
+                SettingsFootnote("iCloud sync is unavailable in this build.", tone: .warning)
+            } else {
+                SettingsFootnote("Applications sync through your iCloud account. A change here takes effect after you restart Pipeline.")
+            }
+            if viewModel.cloudSyncNeedsRestart {
+                ApplicationStateLine(
+                    text: viewModel.cloudSyncEnabled ? "Restart Pipeline to turn sync on." : "Restart Pipeline to turn sync off. Existing data is not deleted.",
+                    tone: .warning
                 )
-                .foregroundColor(viewModel.appLockEnabled ? .green : .secondary)
-
-                Label(
-                    appLockCoordinator.availability.supportSummary,
-                    systemImage: appLockCoordinator.availability.isAvailable ? "checkmark.shield.fill" : "exclamationmark.shield.fill"
-                )
-                .foregroundColor(appLockCoordinator.availability.isAvailable ? .secondary : .orange)
+                .padding(.horizontal, 4)
             }
-
-            SettingsFormSectionCard(
-                title: "Privacy Policy",
-                subtitle: "Review how Pipeline stores, syncs, and shares your data with AI providers you configure.",
-                icon: "hand.raised.fill"
-            ) {
-                Button("Open Privacy Policy") {
-                    showingPrivacyPolicy = true
+            if viewModel.cloudSyncFailedToStartAtLaunch, let startupError = viewModel.cloudSyncStartupError {
+                VStack(alignment: .leading, spacing: 6) {
+                    ApplicationStateLine(text: "Pipeline could not start iCloud sync on this launch, so it is storing data on this device.", tone: .warning)
+                    Text(startupError)
+                        .typography(.caption)
+                        .foregroundStyle(DS.Colors.ink3)
+                        .textSelection(.enabled)
+                    SettingsFootnote("Your sync choice is kept. Check the iCloud capability, CloudKit container, signing profile and iCloud account, then restart.")
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
+                .padding(.horizontal, 4)
             }
         }
-        .task {
-            appLockCoordinator.refreshAvailability()
-        }
-        .sheet(isPresented: $showingPrivacyPolicy) {
-            NavigationStack {
-                PrivacyPolicyView()
-                    #if os(macOS)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") {
-                                showingPrivacyPolicy = false
-                            }
-                        }
-                    }
-                    #endif
-            }
-        }
-        .alert("App Lock", isPresented: errorAlertBinding) {
-            Button("OK", role: .cancel) {
-                appLockCoordinator.dismissError()
-            }
-        } message: {
-            Text(appLockCoordinator.errorMessage ?? "")
-        }
-    }
-
-    private var appLockBinding: Binding<Bool> {
-        Binding(
-            get: { viewModel.appLockEnabled },
-            set: { isEnabled in
-                Task {
-                    await appLockCoordinator.setAppLockEnabled(isEnabled)
-                }
-            }
-        )
-    }
-
-    private var errorAlertBinding: Binding<Bool> {
-        Binding(
-            get: { appLockCoordinator.errorMessage != nil },
-            set: { isPresented in
-                if !isPresented {
-                    appLockCoordinator.dismissError()
-                }
-            }
-        )
     }
 }
+
+/// Replay the tour, setup guidance, report an issue and the version.
+struct AboutRows: View {
+    var onReplayOnboarding: (() -> Void)?
+    var onboardingGuidanceMuted: Binding<Bool>?
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            SettingsSection("About") {
+                if let onReplayOnboarding {
+                    SettingsActionRow(title: "Replay the guided tour", action: onReplayOnboarding)
+                    Hairline()
+                }
+                if let onboardingGuidanceMuted {
+                    SettingsToggleRow(title: "Hide setup guidance", subtitle: DS.dense(String?.none, mac: "Mutes the setup cards until you turn them back on"), isOn: onboardingGuidanceMuted)
+                    Hairline()
+                }
+                if let supportURL = URL(string: Constants.URLs.support) {
+                    SettingsActionRow(title: "Report an issue", kind: .external) { openURL(supportURL) }
+                }
+            }
+            SettingsFootnote("Pipeline \(Constants.App.version) · build \(Constants.App.build)")
+        }
+    }
+}
+
+#if os(macOS)
+struct AboutSettingsView: View {
+    var onReplayOnboarding: (() -> Void)?
+    var onboardingGuidanceMuted: Binding<Bool>?
+
+    var body: some View {
+        SettingsPage(title: "About", subtitle: "Getting started, support and version") {
+            AboutRows(onReplayOnboarding: onReplayOnboarding, onboardingGuidanceMuted: onboardingGuidanceMuted)
+        }
+    }
+}
+#endif
 
 struct PrivacyPolicyView: View {
     @Environment(\.colorScheme) private var colorScheme
@@ -182,15 +175,15 @@ struct PrivacyPolicyView: View {
                     privacyPolicyContent(content)
                 case .failure(let error):
                     Text(errorMessage(for: error))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .padding(24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(DesignSystem.Colors.contentBackground(colorScheme))
-        .navigationTitle("Privacy Policy")
+        .background(DesignSystem.Colors.ground)
+        .navigationTitle("Privacy policy")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -201,32 +194,32 @@ struct PrivacyPolicyView: View {
         VStack(alignment: .leading, spacing: 20) {
             if let updatedAt = document.lastUpdated {
                 HStack(spacing: 8) {
-                    Image(systemName: "calendar")
-                        .foregroundStyle(DesignSystem.Colors.accent)
+                    Icon(.today, size: 16)
+                        .foregroundStyle(DesignSystem.Colors.ink)
                     Text(updatedAt)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .typography(.body).fontWeight(.medium)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .background(
                     Capsule(style: .continuous)
-                        .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
+                        .fill(DesignSystem.Colors.inset)
                 )
             }
 
             ForEach(Array(document.sections.enumerated()), id: \.offset) { _, section in
                 VStack(alignment: .leading, spacing: 12) {
                     Text(section.title)
-                        .font(.title3.weight(.semibold))
+                        .typography(.headline).fontWeight(.semibold)
                         .foregroundStyle(.primary)
 
                     ForEach(Array(section.blocks.enumerated()), id: \.offset) { _, block in
                         switch block {
                         case .paragraph(let text):
                             Text(text)
-                                .font(.body)
-                                .foregroundStyle(.secondary)
+                                .typography(.body)
+                                .foregroundStyle(DesignSystem.Colors.ink2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
 
@@ -235,13 +228,13 @@ struct PrivacyPolicyView: View {
                                 ForEach(items, id: \.self) { item in
                                     HStack(alignment: .top, spacing: 10) {
                                         Circle()
-                                            .fill(DesignSystem.Colors.accent)
+                                            .fill(DesignSystem.Colors.ink)
                                             .frame(width: 6, height: 6)
                                             .padding(.top, 7)
 
                                         Text(item)
-                                            .font(.body)
-                                            .foregroundStyle(.secondary)
+                                            .typography(.body)
+                                            .foregroundStyle(DesignSystem.Colors.ink2)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .textSelection(.enabled)
                                     }
@@ -250,7 +243,7 @@ struct PrivacyPolicyView: View {
                             .padding(16)
                             .background(
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
+                                    .fill(DesignSystem.Colors.inset)
                             )
                         }
                     }

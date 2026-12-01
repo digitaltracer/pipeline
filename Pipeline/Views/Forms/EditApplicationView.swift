@@ -23,8 +23,8 @@ struct EditApplicationView: View {
             #if os(macOS)
             VStack(spacing: 0) {
                 HStack {
-                    Text("Edit Application")
-                        .font(.title3)
+                    Text("Edit application")
+                        .typography(.headline)
                         .fontWeight(.semibold)
 
                     Spacer()
@@ -32,11 +32,10 @@ struct EditApplicationView: View {
                     Button {
                         dismiss()
                     } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 13, weight: .semibold))
+                        Icon(.close, size: 13)
                             .frame(width: 28, height: 28)
-                            .foregroundColor(.secondary)
-                            .background(DesignSystem.Colors.surfaceElevated(colorScheme))
+                            .foregroundColor(DesignSystem.Colors.ink2)
+                            .background(DesignSystem.Colors.inset)
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -44,38 +43,37 @@ struct EditApplicationView: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 16)
 
-                Divider().overlay(DesignSystem.Colors.divider(colorScheme))
+                Divider().overlay(DesignSystem.Colors.line)
 
                 ScrollView {
                     ManualEntryFormView(viewModel: viewModel)
                         .padding(24)
                 }
 
-                Divider().overlay(DesignSystem.Colors.divider(colorScheme))
+                Divider().overlay(DesignSystem.Colors.line)
 
                 HStack(spacing: 12) {
                     Spacer()
 
                     Button("Cancel") { dismiss() }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.quiet)
 
-                    Button("Save Changes") {
+                    Button("Save changes") {
                         saveChanges()
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(DesignSystem.Colors.accent)
+                    .buttonStyle(.ink)
                     .disabled(!viewModel.isValid)
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 16)
-                .background(DesignSystem.Colors.surfaceElevated(colorScheme))
+                .background(DesignSystem.Colors.inset)
             }
             .frame(width: 760, height: 620)
-            .background(DesignSystem.Colors.contentBackground(colorScheme))
+            .background(DesignSystem.Colors.ground)
             #else
             NavigationStack {
                 ManualEntryFormView(viewModel: viewModel)
-                    .navigationTitle("Edit Application")
+                    .navigationTitle("Edit application")
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Cancel") { dismiss() }
@@ -88,7 +86,6 @@ struct EditApplicationView: View {
                             .disabled(!viewModel.isValid)
                         }
                     }
-                    .frame(minWidth: 500, minHeight: 600)
             }
             #endif
         }

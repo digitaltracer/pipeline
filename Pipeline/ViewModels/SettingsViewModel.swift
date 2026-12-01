@@ -27,6 +27,7 @@ final class SettingsViewModel {
         static let lightThemeStyle = LightThemeStyle.userDefaultsKey
         static let selectedAIProvider = "selectedAIProvider"
         static let selectedAIModel = "selectedAIModel"
+        static let customAIProviderDomain = Constants.UserDefaultsKeys.customAIProviderDomain
         static let cloudSyncEnabled = Constants.UserDefaultsKeys.cloudSyncEnabled
         static let cloudSyncStartupError = Constants.UserDefaultsKeys.cloudSyncStartupError
         static let appLockEnabled = Constants.UserDefaultsKeys.appLockEnabled
@@ -99,6 +100,21 @@ final class SettingsViewModel {
     var selectedAIModel: String {
         didSet {
             SettingsSyncCoordinator.shared.setSyncable(selectedAIModel, forKey: StorageKeys.selectedAIModel)
+        }
+    }
+
+    /// Domain of the Custom provider. Requests read it through `AICustomEndpoint`.
+    var customAIDomain: String {
+        didSet {
+            guard customAIDomain != oldValue else { return }
+            SettingsSyncCoordinator.shared.setSyncable(customAIDomain, forKey: StorageKeys.customAIProviderDomain)
+            // Models listed by the previous domain no longer apply.
+            let providerID = AIProvider.custom.providerID
+            cachedModelsByProviderID[providerID] = nil
+            modelRefreshTimestampsByProviderID[providerID] = nil
+            if selectedAIProvider == .custom {
+                ensureSelectedAIModelIsValid()
+            }
         }
     }
 
@@ -318,7 +334,7 @@ final class SettingsViewModel {
     /// Reads the Keychain, so call it when a run starts rather than from a view body.
     var adzunaSearchSource: AdzunaSearchSource? {
         guard discoveryAdzunaEnabled else { return nil }
-        return AdzunaSearchSource(credentials: AdzunaCredentialStore.load(), countryCode: discoveryAdzunaCountry)
+        return AdzunaSearchSource(credentials: Self.usesKeychain ? AdzunaCredentialStore.load() : nil, countryCode: discoveryAdzunaCountry)
     }
 
     var discoverySettingsSnapshot: DiscoverySettingsSnapshot {
@@ -339,11 +355,13 @@ final class SettingsViewModel {
     }
 
     func saveAdzunaCredentials(appID: String, appKey: String) throws {
+        guard Self.usesKeychain else { return }
         try AdzunaCredentialStore.save(AdzunaCredentials(appID: appID, appKey: appKey))
         hasAdzunaCredentials = AdzunaCredentialStore.load() != nil
     }
 
     func clearAdzunaCredentials() throws {
+        guard Self.usesKeychain else { return }
         try AdzunaCredentialStore.clear()
         hasAdzunaCredentials = false
     }
@@ -425,6 +443,7 @@ final class SettingsViewModel {
         }
 
         self.selectedAIModel = UserDefaults.standard.string(forKey: StorageKeys.selectedAIModel) ?? ""
+        self.customAIDomain = UserDefaults.standard.string(forKey: StorageKeys.customAIProviderDomain) ?? ""
         self.hiddenStatusesInAllApplications = UserDefaults.standard.stringArray(
             forKey: StorageKeys.hiddenStatusesInAllApplications
         ) ?? []
@@ -500,7 +519,7 @@ final class SettingsViewModel {
         self.discoveryAdzunaEnabled = UserDefaults.standard.bool(forKey: StorageKeys.discoveryAdzunaEnabled)
         self.discoveryAdzunaCountry = UserDefaults.standard.string(forKey: StorageKeys.discoveryAdzunaCountry)
             ?? AdzunaSearchSource.defaultCountryCode
-        self.hasAdzunaCredentials = AdzunaCredentialStore.load() != nil
+        self.hasAdzunaCredentials = Self.usesKeychain && AdzunaCredentialStore.load() != nil
 
         self.appLockEnabled = UserDefaults.standard.bool(forKey: StorageKeys.appLockEnabled)
 
@@ -566,6 +585,10 @@ final class SettingsViewModel {
         if changedKeys.contains(StorageKeys.selectedAIModel) {
             let remote = UserDefaults.standard.string(forKey: StorageKeys.selectedAIModel) ?? ""
             if selectedAIModel != remote { selectedAIModel = remote }
+        }
+        if changedKeys.contains(StorageKeys.customAIProviderDomain) {
+            let remote = UserDefaults.standard.string(forKey: StorageKeys.customAIProviderDomain) ?? ""
+            if customAIDomain != remote { customAIDomain = remote }
         }
         if changedKeys.contains(StorageKeys.customModelsByProviderID) {
             let remote = Self.loadStringArrayDictionary(forKey: StorageKeys.customModelsByProviderID)
@@ -825,19 +848,25 @@ final class SettingsViewModel {
         !hiddenStatusLookup.contains(normalizedStatusKey(application.status.rawValue))
     }
 
+    /// The UI tour's isolated store must not read or write real keys, so it behaves as if none are saved.
+    static var usesKeychain: Bool { !UITestSupport.usesIsolatedStore }
+
     func hasAPIKey(for provider: AIProvider) -> Bool {
-        KeychainService.shared.hasAPIKey(for: provider)
+        Self.usesKeychain && KeychainService.shared.hasAPIKey(for: provider)
     }
 
     func apiKeys(for provider: AIProvider) throws -> [String] {
-        try KeychainService.shared.getAPIKeys(for: provider)
+        guard Self.usesKeychain else { return [] }
+        return try KeychainService.shared.getAPIKeys(for: provider)
     }
 
     func removeAPIKey(_ apiKey: String, for provider: AIProvider) throws {
+        guard Self.usesKeychain else { return }
         try KeychainService.shared.removeAPIKey(apiKey, for: provider)
     }
 
     func setAPIKeys(_ apiKeys: [String], for provider: AIProvider) throws {
+        guard Self.usesKeychain else { return }
         try KeychainService.shared.setAPIKeys(apiKeys, for: provider)
     }
 
@@ -938,7 +967,7 @@ final class SettingsViewModel {
             throw APIKeyValidationError.noCompatibleModels
         }
 
-        try KeychainService.shared.addAPIKey(apiKey, for: provider)
+        if Self.usesKeychain { try KeychainService.shared.addAPIKey(apiKey, for: provider) }
 
         cachedModelsByProviderID[provider.providerID] = normalizedModels
         modelRefreshTimestampsByProviderID[provider.providerID] = Date().timeIntervalSince1970

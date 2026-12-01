@@ -1,744 +1,79 @@
 import SwiftUI
+import SwiftData
+import PipelineKit
 
+private typealias DS = DesignSystem
+
+/// The guided tour: seven full screens on iPhone, one centred panel on Mac.
 struct OnboardingFlowView: View {
     let progress: OnboardingProgress
     let onAction: (OnboardingAction) -> Void
     let onComplete: () -> Void
     let onSkip: () -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var selectedStep: OnboardingStep = .welcome
+    @State private var index = 0
+    @State private var forward = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let steps = OnboardingStep.allCases
+    private var step: OnboardingStep { steps[index] }
 
     var body: some View {
+        #if os(iOS)
         VStack(spacing: 0) {
-            header
-
-            Divider()
-                .overlay(DesignSystem.Colors.divider(colorScheme))
-
-            Group {
-                switch selectedStep {
-                case .welcome:
-                    welcomeStep
-                case .pipeline:
-                    pipelineStep
-                case .focus:
-                    focusStep
-                case .ai:
-                    aiStep
-                case .googleCalendar:
-                    googleCalendarStep
-                case .linkedInImport:
-                    linkedInImportStep
-                case .launch:
-                    launchStep
-                }
-            }
-
-            Divider()
-                .overlay(DesignSystem.Colors.divider(colorScheme))
-
-            footer
+            page
+            OnboardingFooter(index: index, count: steps.count, onNext: next, onBack: back, onSkip: onSkip)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 14)
         }
-        .frame(maxWidth: 1120, maxHeight: 760)
-        .background(
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            DesignSystem.Colors.surfaceElevated(colorScheme),
-                            DesignSystem.Colors.surface(colorScheme)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.12), radius: 30, y: 18)
-        .padding(24)
+        .background(DS.Colors.ground.ignoresSafeArea())
+        #else
+        VStack(spacing: 0) {
+            page
+            Hairline()
+            OnboardingFooter(index: index, count: steps.count, onNext: next, onBack: back, onSkip: onSkip)
+                .padding(.horizontal, 28)
+                .padding(.vertical, 16)
+        }
+        .frame(width: 560, height: 660)
+        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).stroke(DS.Colors.line, lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 30, y: 16)
+        #endif
     }
 
-    private var header: some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(selectedStep.title)
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-
-                Text(selectedStep.subtitle)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer()
-
-            HStack(spacing: 8) {
-                ForEach(steps) { step in
-                    Capsule(style: .continuous)
-                        .fill(step == selectedStep ? DesignSystem.Colors.accent : Color.secondary.opacity(0.18))
-                        .frame(width: step == selectedStep ? 28 : 10, height: 10)
-                }
-            }
-
-            Button("Skip Tour", action: onSkip)
-                .buttonStyle(.bordered)
+    private var page: some View {
+        ScrollView {
+            OnboardingStepPage(step: step, progress: progress, onAction: completeAndRun)
+                .padding(.horizontal, DS.dense(20, mac: 32))
+                .padding(.top, DS.dense(92, mac: 36))
+                .padding(.bottom, DS.Spacing.lg)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .id(step)
+                .transition(pageTransition)
         }
-        .padding(.horizontal, 28)
-        .padding(.vertical, 22)
+        .scrollBounceBehavior(.basedOnSize)
     }
 
-    private var footer: some View {
-        HStack(spacing: 12) {
-            Button("Back") {
-                move(-1)
-            }
-            .buttonStyle(.bordered)
-            .disabled(selectedStep == steps.first)
-
-            Spacer()
-
-            if selectedStep == .launch {
-                Button("Finish Tour", action: onComplete)
-                    .buttonStyle(.borderedProminent)
-                    .tint(DesignSystem.Colors.accent)
-            } else {
-                Button("Next") {
-                    move(1)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
-            }
-        }
-        .padding(.horizontal, 28)
-        .padding(.vertical, 18)
-    }
-
-    private var welcomeStep: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            HStack(alignment: .top, spacing: 20) {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("Pipeline is built for a real job search, not a demo checklist.")
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
-
-                    Text("Use one workspace to capture jobs, prioritize where to spend time, tailor resumes, and keep momentum visible without juggling tabs and spreadsheets.")
-                        .font(.title3)
-                        .foregroundColor(.secondary)
-                        .frame(maxWidth: 540, alignment: .leading)
-
-                    HStack(spacing: 12) {
-                        introMetric(title: "Capture", subtitle: "Applications, contacts, timelines")
-                        introMetric(title: "Focus", subtitle: "Dashboard, kanban, follow-ups")
-                        introMetric(title: "Tailor", subtitle: "AI parse, ATS, resume revisions")
-                    }
-                }
-
-                Spacer(minLength: 0)
-
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(OnboardingDemoData.metrics) { metric in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(metric.title)
-                                .font(.caption.weight(.semibold))
-                                .foregroundColor(.secondary)
-                            Text(metric.value)
-                                .font(.title.weight(.bold))
-                            Text(metric.change)
-                                .font(.caption.weight(.semibold))
-                                .foregroundColor(DesignSystem.Colors.accent)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(16)
-                        .background(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(DesignSystem.Colors.surface(colorScheme))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-                        )
-                    }
-                }
-                .frame(width: 280)
-            }
-
-            Spacer()
-        }
-        .padding(28)
-    }
-
-    private var pipelineStep: some View {
-        HStack(alignment: .top, spacing: 22) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Every application becomes a structured record.")
-                    .font(.title.weight(.bold))
-
-                Text("Start with manual entry or AI parse. Once a job is in the system, Pipeline can track status changes, reminders, match scoring, and notes around a single source of truth.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-
-                VStack(spacing: 12) {
-                    ForEach(OnboardingDemoData.applications) { application in
-                        demoApplicationCard(application)
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 12) {
-                demoPanelTitle("What gets better immediately")
-
-                bullet("Grid and detail views stay in sync around one application record.")
-                bullet("Status changes feed kanban, dashboards, and follow-up workflows.")
-                bullet("You can start small. One real application is enough to light up the workspace.")
-
-                Spacer()
-            }
-            .frame(width: 320, alignment: .topLeading)
-        }
-        .padding(28)
-    }
-
-    private var focusStep: some View {
-        HStack(alignment: .top, spacing: 22) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Move between list, kanban, and executive overview without re-entering data.")
-                    .font(.title.weight(.bold))
-
-                Text("The same application pipeline powers visual status lanes, cadence tracking, goal progress, and follow-up prioritization.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(OnboardingDemoData.kanbanColumns) { column in
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text(column.title)
-                                    .font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text("\(column.count)")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundColor(.secondary)
-                            }
-
-                            ForEach(column.companies, id: \.self) { company in
-                                Text(company)
-                                    .font(.caption)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 8)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .fill(DesignSystem.Colors.surface(colorScheme))
-                                    )
-                            }
-
-                            Spacer()
-                        }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, minHeight: 240, alignment: .topLeading)
-                        .background(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-                        )
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 14) {
-                demoPanelTitle("Dashboard highlights")
-
-                ForEach(OnboardingDemoData.metrics) { metric in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(metric.title)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            Text(metric.value)
-                                .font(.headline.weight(.semibold))
-                        }
-
-                        Spacer()
-
-                        Text(metric.change)
-                            .font(.caption.weight(.semibold))
-                            .foregroundColor(.green)
-                    }
-                    .padding(14)
-                    .background(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(DesignSystem.Colors.surface(colorScheme))
-                    )
-                }
-
-                Spacer()
-            }
-            .frame(width: 300, alignment: .topLeading)
-        }
-        .padding(28)
-    }
-
-    private var aiStep: some View {
-        HStack(alignment: .top, spacing: 22) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("AI features stay reviewable and optional.")
-                    .font(.title.weight(.bold))
-
-                Text("Configure a provider once, then use AI to extract job fields, tailor your resume, and support high-stakes comparisons without turning the workspace into a black box.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(OnboardingDemoData.sampleParseURL)
-                        .font(.caption.monospaced())
-                        .foregroundColor(.secondary)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(DesignSystem.Colors.surface(colorScheme))
-                        )
-
-                    ForEach(OnboardingDemoData.sampleParseFields, id: \.label) { field in
-                        HStack {
-                            Text(field.label)
-                                .font(.caption.weight(.semibold))
-                                .foregroundColor(.secondary)
-                                .frame(width: 80, alignment: .leading)
-                            Text(field.value)
-                                .font(.subheadline)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(DesignSystem.Colors.surface(colorScheme).opacity(colorScheme == .dark ? 0.84 : 0.98))
-                        )
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 14) {
-                demoPanelTitle("Resume workspace")
-
-                Text(OnboardingDemoData.sampleResumeJSON)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundColor(.secondary)
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(DesignSystem.Colors.surface(colorScheme))
-                    )
-
-                ForEach(OnboardingDemoData.resumeHighlights) { item in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title)
-                            .font(.subheadline.weight(.semibold))
-                        Text(item.detail)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
-
-                Spacer()
-            }
-            .frame(width: 360, alignment: .topLeading)
-        }
-        .padding(28)
-    }
-
-    private var launchStep: some View {
-        HStack(alignment: .top, spacing: 22) {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("You do not need to configure everything on day one.")
-                    .font(.title.weight(.bold))
-
-                Text("The essentials are simple: add one real application, connect AI when you want parsing or tailoring, and save one master resume revision. Everything else can come later.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-
-                OnboardingChecklistCard(
-                    title: "Core setup checklist",
-                    progress: progress,
-                    onAction: completeAndRun,
-                    showsReplayAction: false
-                )
-            }
-
-            VStack(alignment: .leading, spacing: 12) {
-                demoPanelTitle("Jump straight into the live app")
-
-                quickActionButton(
-                    title: "Add First Application",
-                    subtitle: "Open the real add-application flow now.",
-                    icon: "plus.circle.fill",
-                    action: .addApplication
-                )
-
-                quickActionButton(
-                    title: "Configure AI",
-                    subtitle: "Open the provider setup screen for parsing and tailoring.",
-                    icon: "brain.head.profile",
-                    action: .openAISettings
-                )
-
-                quickActionButton(
-                    title: "Open Resume Workspace",
-                    subtitle: "Import or draft the master resume that tailoring builds from.",
-                    icon: "doc.badge.plus",
-                    action: .openResumeWorkspace
-                )
-
-                quickActionButton(
-                    title: "Review Integrations",
-                    subtitle: "See browser and workflow tools when you are ready.",
-                    icon: "puzzlepiece.extension",
-                    action: .openIntegrations
-                )
-
-                Spacer()
-            }
-            .frame(width: 320, alignment: .topLeading)
-        }
-        .padding(28)
-    }
-
-    private var googleCalendarStep: some View {
-        HStack(alignment: .top, spacing: 22) {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Google Calendar helps when interviews start living outside Pipeline.")
-                    .font(.title.weight(.bold))
-
-                Text("On macOS, you can connect one Google account, choose exactly which calendars Pipeline reads, and pick one calendar for Pipeline-managed interview events. External changes still stop in a review queue before they affect your timeline.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-
-                VStack(spacing: 12) {
-                    ForEach(OnboardingDemoData.googleCalendarSources) { source in
-                        HStack(alignment: .center, spacing: 12) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 8) {
-                                    Text(source.title)
-                                        .font(.subheadline.weight(.semibold))
-
-                                    if source.isWriteTarget {
-                                        integrationTag("Write target", tint: .green)
-                                    } else if source.isSelected {
-                                        integrationTag("Read", tint: DesignSystem.Colors.accent)
-                                    }
-                                }
-
-                                Text(source.detail)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-
-                            Spacer()
-
-                            Image(systemName: source.isSelected ? "checkmark.circle.fill" : "circle")
-                                .foregroundColor(source.isSelected ? DesignSystem.Colors.accent : .secondary)
-                        }
-                        .padding(14)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(DesignSystem.Colors.surface(colorScheme))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-                        )
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 14) {
-                demoPanelTitle("What it unlocks")
-
-                bullet("Interview holds from selected calendars can show up as reviewable Pipeline activity instead of getting lost in your inbox.")
-                bullet("One writable calendar keeps Pipeline-managed interviews and prep events visible wherever you already plan your week.")
-                bullet("The review queue gives you a manual checkpoint before new, changed, or cancelled events touch your application timeline.")
-
-                demoPanelTitle("Sample review queue")
-                    .padding(.top, 6)
-
-                VStack(spacing: 10) {
-                    ForEach(OnboardingDemoData.googleCalendarReviewItems) { item in
-                        HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: item.status == "Needs review" ? "tray.and.arrow.down.fill" : "arrow.triangle.2.circlepath")
-                                .foregroundColor(item.status == "Needs review" ? .orange : DesignSystem.Colors.accent)
-                                .frame(width: 18)
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("\(item.company) • \(item.title)")
-                                    .font(.subheadline.weight(.semibold))
-                                Text(item.timing)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-
-                            Spacer()
-
-                            integrationTag(item.status, tint: item.status == "Needs review" ? .orange : DesignSystem.Colors.accent)
-                        }
-                        .padding(14)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(DesignSystem.Colors.surface(colorScheme))
-                        )
-                    }
-                }
-
-                Spacer()
-            }
-            .frame(width: 360, alignment: .topLeading)
-        }
-        .padding(28)
-    }
-
-    private var linkedInImportStep: some View {
-        HStack(alignment: .top, spacing: 22) {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("LinkedIn Import is for building a usable referral layer, not a giant contact dump.")
-                    .font(.title.weight(.bold))
-
-                Text("Export your first-degree connections from LinkedIn, import the CSV into Pipeline, and let the app match companies against your active applications. The imported network stays separate until you choose which people to promote into saved contacts.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-
-                VStack(spacing: 12) {
-                    ForEach(Array(OnboardingDemoData.linkedInImportSteps.enumerated()), id: \.offset) { index, step in
-                        HStack(alignment: .top, spacing: 12) {
-                            Text("\(index + 1)")
-                                .font(.caption.weight(.bold))
-                                .foregroundColor(DesignSystem.Colors.accent)
-                                .frame(width: 24, height: 24)
-                                .background(
-                                    Circle()
-                                        .fill(DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.24 : 0.12))
-                                )
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(step.title)
-                                    .font(.subheadline.weight(.semibold))
-                                Text(step.detail)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-
-                            Spacer()
-                        }
-                        .padding(14)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(DesignSystem.Colors.surface(colorScheme))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-                        )
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 14) {
-                demoPanelTitle("Example network matches")
-
-                VStack(spacing: 10) {
-                    ForEach(OnboardingDemoData.linkedInConnections) { connection in
-                        HStack(alignment: .top, spacing: 12) {
-                            ZStack {
-                                Circle()
-                                    .fill(DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.24 : 0.12))
-                                Text(String(connection.name.prefix(1)))
-                                    .font(.subheadline.weight(.bold))
-                                    .foregroundColor(DesignSystem.Colors.accent)
-                            }
-                            .frame(width: 34, height: 34)
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(connection.name)
-                                    .font(.subheadline.weight(.semibold))
-                                Text("\(connection.title) at \(connection.company)")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-
-                            Spacer()
-
-                            integrationTag(connection.relationship, tint: .green)
-                        }
-                        .padding(14)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(DesignSystem.Colors.surface(colorScheme))
-                        )
-                    }
-                }
-
-                demoPanelTitle("What it is for")
-                    .padding(.top, 6)
-
-                ForEach(OnboardingDemoData.linkedInImportHighlights) { item in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title)
-                            .font(.subheadline.weight(.semibold))
-                        Text(item.detail)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
-
-                Spacer()
-            }
-            .frame(width: 360, alignment: .topLeading)
-        }
-        .padding(28)
-    }
-
-    private func introMetric(title: String, subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.headline)
-            Text(subtitle)
-                .font(.caption)
-                .foregroundColor(.secondary)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(DesignSystem.Colors.surface(colorScheme))
+    private var pageTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        let edge: Edge = forward ? .trailing : .leading
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(x: edge == .trailing ? 24 : -24)),
+            removal: .opacity
         )
     }
 
-    private func demoApplicationCard(_ application: OnboardingDemoData.DemoApplication) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(application.role)
-                        .font(.headline)
-                    Text("\(application.company) • \(application.location)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer()
-
-                Text("\(application.score)")
-                    .font(.headline.weight(.bold))
-                    .foregroundColor(DesignSystem.Colors.accent)
-            }
-
-            HStack {
-                Text(application.status)
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.18 : 0.10))
-                    )
-                Spacer()
-                Text("Match score")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-        )
+    private func next() {
+        guard index < steps.count - 1 else { return onComplete() }
+        forward = true
+        withAnimation(DS.Motion.standard(0.35, reduceMotion: reduceMotion)) { index += 1 }
     }
 
-    private func quickActionButton(
-        title: String,
-        subtitle: String,
-        icon: String,
-        action: OnboardingAction
-    ) -> some View {
-        Button {
-            completeAndRun(action)
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: icon)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(DesignSystem.Colors.accent)
-                    .frame(width: 22)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.primary)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.leading)
-                }
-
-                Spacer()
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(DesignSystem.Colors.surface(colorScheme))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func demoPanelTitle(_ value: String) -> some View {
-        Text(value)
-            .font(.caption.weight(.semibold))
-            .foregroundColor(.secondary)
-            .textCase(.uppercase)
-    }
-
-    private func bullet(_ value: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundColor(DesignSystem.Colors.accent)
-                .padding(.top, 1)
-            Text(value)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-        }
-    }
-
-    private func integrationTag(_ value: String, tint: Color) -> some View {
-        Text(value)
-            .font(.caption2.weight(.semibold))
-            .foregroundColor(tint)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(tint.opacity(colorScheme == .dark ? 0.18 : 0.10))
-            )
-    }
-
-    private func move(_ delta: Int) {
-        guard let currentIndex = steps.firstIndex(of: selectedStep) else { return }
-        let nextIndex = min(max(currentIndex + delta, 0), steps.count - 1)
-        selectedStep = steps[nextIndex]
+    private func back() {
+        guard index > 0 else { return }
+        forward = false
+        withAnimation(DS.Motion.standard(0.35, reduceMotion: reduceMotion)) { index -= 1 }
     }
 
     private func completeAndRun(_ action: OnboardingAction) {
@@ -747,14 +82,473 @@ struct OnboardingFlowView: View {
     }
 }
 
-#Preview {
-    ZStack {
-        Color.black.opacity(0.2).ignoresSafeArea()
-        OnboardingFlowView(
-            progress: .preview,
-            onAction: { _ in },
-            onComplete: {},
-            onSkip: {}
-        )
+/// Seven segments, then Next or Finish, then Back and Skip tour.
+private struct OnboardingFooter: View {
+    let index: Int
+    let count: Int
+    let onNext: () -> Void
+    let onBack: () -> Void
+    let onSkip: () -> Void
+
+    private var isFirst: Bool { index == 0 }
+    private var isLast: Bool { index == count - 1 }
+
+    var body: some View {
+        #if os(iOS)
+        VStack(spacing: 0) {
+            indicator.padding(.bottom, 18)
+            Button(isLast ? "Finish" : "Next", action: onNext)
+                .buttonStyle(OnboardingPrimaryStyle())
+            HStack {
+                if !isFirst { Button("Back", action: onBack) }
+                if !isFirst && !isLast { Spacer() }
+                if !isLast { skip }
+            }
+            .buttonStyle(.ghost)
+            .foregroundStyle(DS.Colors.ink2)
+            .padding(.top, 4)
+        }
+        #else
+        HStack(spacing: DS.Spacing.ms) {
+            indicator
+            Spacer()
+            if !isLast { skip.buttonStyle(.ghost) }
+            if !isFirst { Button("Back", action: onBack).buttonStyle(.quiet) }
+            Button(isLast ? "Finish" : "Next", action: onNext)
+                .buttonStyle(.ink)
+                .keyboardShortcut(.defaultAction)
+        }
+        #endif
     }
+
+    private var skip: some View {
+        Button("Skip tour", action: onSkip).accessibilityIdentifier("Skip Tour")
+    }
+
+    private var indicator: some View {
+        HStack(spacing: 5) {
+            ForEach(0..<count, id: \.self) { segment in
+                Capsule()
+                    .fill(segment <= index ? DS.Colors.ink : DS.Colors.line2)
+                    .frame(width: DS.dense(22, mac: 16), height: 4)
+            }
+        }
+        .animation(DS.Motion.ease(0.3), value: index)
+        .accessibilityElement()
+        .accessibilityLabel("Step \(index + 1) of \(count)")
+    }
+}
+
+/// The board's 52pt ink button with an 18pt radius.
+private struct OnboardingPrimaryStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(DS.Colors.onInk)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(DS.Colors.ink, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(DS.Motion.ease(0.15), value: configuration.isPressed)
+    }
+}
+
+/// One step: a heading and one real piece of the app with sample data.
+private struct OnboardingStepPage: View {
+    let step: OnboardingStep
+    let progress: OnboardingProgress
+    let onAction: (OnboardingAction) -> Void
+
+    var body: some View {
+        switch step {
+        case .welcome: OnboardingWelcome()
+        case .pipeline: OnboardingStep2()
+        case .focus: OnboardingStep3()
+        case .ai: OnboardingStep4()
+        case .googleCalendar: OnboardingStep5()
+        case .linkedInImport: OnboardingStep6()
+        case .launch: OnboardingSetup(progress: progress, onAction: onAction)
+        }
+    }
+}
+
+// MARK: - Steps
+
+private enum OnboardingSample {
+    static let flow: [FlowBar.Segment] = [
+        .init(stage: .saved, count: 6), .init(stage: .applied, count: 9), .init(stage: .interview, count: 3),
+        .init(stage: .offer, count: 1), .init(stage: .reject, count: 4)
+    ]
+
+    /// The coming Thursday at 10:30, so the sample reads naturally in any locale.
+    static var interviewDate: Date {
+        let calendar = Calendar.current
+        let thursday = calendar.nextDate(after: .now, matching: DateComponents(hour: 10, minute: 30, weekday: 5), matchingPolicy: .nextTime)
+        return thursday ?? .now
+    }
+}
+
+private struct OnboardingWelcome: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 32) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: DS.Spacing.ms) {
+                    AppMark(side: 44)
+                    Text("Pipeline").typography(.headline).foregroundStyle(DS.Colors.ink)
+                }
+                Text("Every application, what it needs next, and how the search is going.")
+                    .typography(.title)
+                    .foregroundStyle(DS.Colors.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                OnboardingCaption("One application and where it stands")
+                WelcomeApplicationCard()
+            }
+            VStack(alignment: .leading, spacing: DS.Spacing.ms) {
+                OnboardingCaption("The whole search at a glance")
+                FlowBar(segments: OnboardingSample.flow)
+                HStack(alignment: .top) {
+                    ForEach(OnboardingSample.flow) { segment in
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 6) {
+                                StageDot(stage: segment.stage)
+                                Text("\(segment.count)").typography(.headline).monospacedDigit().foregroundStyle(DS.Colors.ink)
+                            }
+                            Text(segment.stage.title).typography(.caption).foregroundStyle(DS.Colors.ink3).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        if segment.stage != .reject { Spacer(minLength: 4) }
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+private struct WelcomeApplicationCard: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.md) {
+            HStack(spacing: DS.Spacing.ms) {
+                Avatar(name: "Northwind")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Senior Backend Engineer").typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                    Text("Northwind · Remote").typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                }
+            }
+            StageTrack(stage: .interview, progress: 0.6)
+            Hairline()
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("Next").typography(.caption).foregroundStyle(DS.Colors.ink3)
+                Text("Tech round 2 on \(OnboardingSample.interviewDate.formatted(.dateTime.weekday(.wide).hour().minute()))")
+                    .typography(.footnote).fontWeight(.semibold).foregroundStyle(DS.Colors.ink).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, DS.Spacing.md)
+        .padding(.bottom, 14)
+        .appCard(cornerRadius: DS.Radius.card, shadow: true)
+    }
+}
+
+private struct OnboardingStep2: View {
+    var body: some View {
+        OnboardingStepLayout(number: 2, title: "Track everything", detail: "Every job becomes a record with its stage, people and history.") {
+            SampleRow(initial: "Tailspin", title: "Backend Lead", subtitle: "Tailspin · Austin", stage: .interview)
+            SampleRow(initial: "Initech", title: "Platform Engineer", subtitle: "Initech · Berlin", stage: .saved)
+            SampleRow(initial: "Fabrikam", title: "Staff Engineer", subtitle: "Fabrikam · Remote", stage: .applied)
+        }
+    }
+}
+
+private struct SampleRow: View {
+    let initial: String
+    let title: String
+    let subtitle: String
+    let stage: DesignSystem.Stage
+
+    var body: some View {
+        HStack(alignment: .top, spacing: DS.Spacing.ms) {
+            Avatar(name: initial)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                Text(subtitle).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                HStack(spacing: DS.Spacing.sm) {
+                    StageRail(stage: stage)
+                    Text(stage.title).typography(.footnote).fontWeight(.semibold).foregroundStyle(stage.text)
+                }
+                .padding(.top, 4)
+            }
+        }
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { Hairline() }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct OnboardingStep3: View {
+    var body: some View {
+        OnboardingStepLayout(number: 3, title: "See momentum", detail: "One bar shows where the whole search stands and what is moving.") {
+            VStack(alignment: .leading, spacing: 10) {
+                FlowBar(segments: OnboardingSample.flow)
+                Text("23 applications, by stage").typography(.caption).foregroundStyle(DS.Colors.ink3)
+            }
+            .padding(.vertical, DS.Spacing.md)
+            .overlay(alignment: .bottom) { Hairline() }
+            SampleFigureRow(label: "Submitted this month", value: "14")
+            SampleFigureRow(label: "Interviews", value: "3")
+            SampleFigureRow(label: "Offers", value: "1")
+        }
+    }
+}
+
+private struct SampleFigureRow: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label).typography(.body).foregroundStyle(DS.Colors.ink2)
+            Spacer()
+            Text(value).typography(.headline).monospacedDigit().foregroundStyle(DS.Colors.ink)
+        }
+        .padding(.vertical, 14)
+        .overlay(alignment: .bottom) { Hairline() }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct OnboardingStep4: View {
+    var body: some View {
+        OnboardingStepLayout(number: 4, title: "Use AI deliberately", detail: "AI fills things in. You check them before they count, and it stays optional.", topRule: false) {
+            HStack(spacing: DS.Spacing.sm) {
+                Icon(.link, size: 16).foregroundStyle(DS.Colors.ink3)
+                Text(verbatim: "jobs.lever.co/northwind").typography(.body).foregroundStyle(DS.Colors.ink).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, DS.Spacing.ms)
+            .frame(minHeight: 44)
+            .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous))
+            .padding(.bottom, 4)
+            SampleReadRow(label: "Company", value: "Northwind")
+            SampleReadRow(label: "Location", value: "Remote")
+            SampleReadRow(label: "Pay", value: nil)
+        }
+    }
+}
+
+private struct SampleReadRow: View {
+    let label: String
+    let value: String?
+
+    var body: some View {
+        HStack(spacing: DS.Spacing.sm) {
+            Text(label).typography(.caption).foregroundStyle(DS.Colors.ink3).frame(width: 84, alignment: .leading)
+            if let value {
+                Text(value).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                Spacer()
+                Icon(.ai, size: 18).foregroundStyle(DS.Colors.ink2)
+            } else {
+                ShimmerBar(width: 120)
+                Spacer()
+            }
+        }
+        .frame(minHeight: 44)
+        .overlay(alignment: .bottom) { Hairline() }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(value.map { "\(label), \($0), filled from the link" } ?? "\(label), reading")
+    }
+}
+
+private struct OnboardingStep5: View {
+    var body: some View {
+        OnboardingStepLayout(number: 5, title: "Sync interview timing", detail: "Connect Google Calendar and interviews find their application.") {
+            HStack(alignment: .top, spacing: DS.Spacing.ms) {
+                Icon(.today, size: 22).foregroundStyle(DS.Colors.ink).frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Northwind interview").typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                    Text(OnboardingSample.interviewDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))
+                        .typography(.footnote).monospacedDigit().foregroundStyle(DS.Colors.ink2)
+                }
+            }
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottom) { Hairline() }
+            VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+                Text("Matched to").typography(.caption).foregroundStyle(DS.Colors.ink3)
+                HStack(alignment: .top, spacing: DS.Spacing.ms) {
+                    Avatar(name: "Northwind")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Northwind").typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                        HStack(spacing: 6) {
+                            StageDot(stage: .interview)
+                            Text("Tech round 2").typography(.footnote).fontWeight(.semibold).foregroundStyle(DesignSystem.Stage.interview.text)
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottom) { Hairline() }
+        }
+    }
+}
+
+private struct OnboardingStep6: View {
+    var body: some View {
+        OnboardingStepLayout(number: 6, title: "Unlock referrals", detail: "Import your LinkedIn connections to see who can open a door.") {
+            VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+                Text("At Northwind, you know").typography(.caption).foregroundStyle(DS.Colors.ink3)
+                HStack(alignment: .top, spacing: DS.Spacing.ms) {
+                    ContactInitials(initials: "DO")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Dana Okafor").typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                        Text("Former colleague").typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                    }
+                }
+            }
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottom) { Hairline() }
+            Text("Ask for a referral")
+                .font(.system(size: DS.dense(15, mac: 13), weight: .semibold))
+                .foregroundStyle(DS.Colors.ink)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+                .padding(.vertical, 14)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Step N, the title, one sentence, then the sample between hairlines.
+private struct OnboardingStepLayout<Content: View>: View {
+    let number: Int
+    let title: String
+    let detail: String
+    var topRule = true
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Step \(number)").typography(.caption).foregroundStyle(DS.Colors.ink3)
+                Text(title).typography(.largeTitle).foregroundStyle(DS.Colors.ink)
+                Text(detail).typography(.body).foregroundStyle(DS.Colors.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                if topRule { Hairline() }
+                content
+            }
+        }
+    }
+}
+
+private struct OnboardingCaption: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).typography(.section).foregroundStyle(DS.Colors.ink3)
+    }
+}
+
+/// The app's mark: the kanban glyph on an ink tile.
+struct AppMark: View {
+    let side: CGFloat
+
+    var body: some View {
+        Icon(.pipeline, size: side * 0.53, filled: true)
+            .foregroundStyle(DS.Colors.onInk)
+            .frame(width: side, height: side)
+            .background(DS.Colors.ink, in: RoundedRectangle(cornerRadius: side * 0.295, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Setup
+
+/// Launch your workspace: four rows that open the real screens.
+private struct OnboardingSetup: View {
+    let progress: OnboardingProgress
+    let onAction: (OnboardingAction) -> Void
+    @Query private var calendarAccounts: [GoogleCalendarAccount]
+    @Query private var networkImports: [NetworkImportBatch]
+
+    private var hasIntegration: Bool {
+        calendarAccounts.contains(where: \.isConnected) || !networkImports.isEmpty
+    }
+
+    private var rows: [OnboardingSetupRow.Item] {
+        [
+            .init(title: "Add your first application", detail: "Everything else builds on a real one.", isDone: progress.hasApplication, action: .addApplication),
+            .init(title: "Set up AI", detail: "Add a key so job links fill themselves in.", isDone: progress.hasConfiguredAI, action: .openAISettings),
+            .init(title: "Add your resume", detail: "Tailoring and match scores start from it.", isDone: progress.hasSavedResume, action: .openResumeWorkspace),
+            .init(title: "Review integrations", detail: "Sync your calendar and import LinkedIn.", isDone: hasIntegration, action: .openIntegrations)
+        ]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Launch your workspace").typography(.largeTitle).foregroundStyle(DS.Colors.ink)
+                Text("Four things get the app working for you. Each one opens the real screen.")
+                    .typography(.body).foregroundStyle(DS.Colors.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Core setup").typography(.headline).foregroundStyle(DS.Colors.ink)
+                    Spacer()
+                    Text("\(rows.filter(\.isDone).count) of \(rows.count) done").typography(.caption).monospacedDigit().foregroundStyle(DS.Colors.ink3)
+                }
+                ForEach(rows) { item in
+                    OnboardingSetupRow(item: item) { onAction(item.action) }
+                }
+                Text("You do not need to do all of this today.")
+                    .typography(.footnote).foregroundStyle(DS.Colors.ink2).padding(.top, DS.Spacing.ms)
+            }
+        }
+    }
+}
+
+/// A check, the title (struck through once done), one line and a caret.
+struct OnboardingSetupRow: View {
+    struct Item: Identifiable {
+        let title: String
+        let detail: String
+        let isDone: Bool
+        let action: OnboardingAction
+        var id: String { title }
+    }
+
+    let item: Item
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: DS.Spacing.ms) {
+                CheckCircle(isOn: item.isDone)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title)
+                        .typography(.body).fontWeight(.semibold)
+                        .foregroundStyle(item.isDone ? DS.Colors.ink3 : DS.Colors.ink)
+                        .drawnStrike(item.isDone)
+                    Text(item.detail).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Icon(.forward, size: 16).foregroundStyle(DS.Colors.ink2)
+            }
+            .padding(.vertical, DS.dense(12, mac: 10))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) { Hairline() }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.title)
+        .accessibilityValue(item.isDone ? "Done" : "Not done yet")
+    }
+}
+
+#Preview {
+    OnboardingFlowView(progress: .preview, onAction: { _ in }, onComplete: {}, onSkip: {})
 }

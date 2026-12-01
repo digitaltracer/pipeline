@@ -1,13 +1,16 @@
 import SwiftUI
 
+private typealias DS = DesignSystem
+
 struct OnboardingCardAction: Identifiable, Hashable {
     let id: String
     let title: String
-    let systemImage: String
+    var icon: AppIcon?
     let action: OnboardingAction
     var isProminent = false
 }
 
+/// Setup guidance: the core steps as check rows, the next step and the tour.
 struct OnboardingChecklistCard: View {
     let title: String
     let progress: OnboardingProgress
@@ -16,277 +19,134 @@ struct OnboardingChecklistCard: View {
     var includeOptional = true
     var showsReplayAction = true
 
-    @Environment(\.colorScheme) private var colorScheme
+    private var items: [OnboardingChecklistItem] {
+        progress.requiredItems + (includeOptional ? progress.optionalItems : [])
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.88 : 1.0),
-                                    Color.green.opacity(colorScheme == .dark ? 0.55 : 0.78)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
+        VStack(alignment: .leading, spacing: DS.Spacing.ms) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).typography(.headline).foregroundStyle(DS.Colors.ink)
+                    Spacer()
+                    Text("\(progress.completedRequiredCount) of \(progress.totalRequiredCount) done")
+                        .typography(.caption).monospacedDigit().foregroundStyle(DS.Colors.ink3)
+                }
+                Text(progress.summary).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            VStack(spacing: 0) {
+                ForEach(items) { item in
+                    OnboardingSetupRow(
+                        item: .init(
+                            title: item.isRequired ? item.title : "\(item.title) (optional)",
+                            detail: item.detail,
+                            isDone: item.isComplete,
+                            action: item.action
                         )
-
-                    Image(systemName: "checklist.checked")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(.white)
-                }
-                .frame(width: 46, height: 46)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.headline)
-                    Text(progress.summary)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer()
-
-                Text(progress.progressLabel)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(DesignSystem.Colors.accent)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.18 : 0.10))
-                    )
-            }
-
-            VStack(spacing: 10) {
-                ForEach(progress.requiredItems) { item in
-                    checklistRow(item)
-                }
-
-                if includeOptional {
-                    ForEach(progress.optionalItems) { item in
-                        checklistRow(item)
-                    }
+                    ) { onAction(item.action) }
                 }
             }
 
-            HStack(spacing: 10) {
-                Button {
-                    onAction(progress.nextRecommendedAction)
-                } label: {
-                    Label(primaryActionTitle, systemImage: primaryActionIcon)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
-
-                if showsReplayAction {
-                    Button {
-                        onAction(.replayTour)
-                    } label: {
-                        Label("Replay Tour", systemImage: "play.rectangle")
-                    }
-                    .buttonStyle(.bordered)
-                }
-
-                if let onMute {
-                    Button("Hide Guidance", action: onMute)
-                        .buttonStyle(.bordered)
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DS.Spacing.sm) { buttons }
+                VStack(alignment: .leading, spacing: DS.Spacing.sm) { buttons }
             }
         }
-        .padding(22)
+        .padding(DS.dense(20, mac: 18))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            DesignSystem.Colors.surfaceElevated(colorScheme),
-                            DesignSystem.Colors.surface(colorScheme)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-        )
+        .appCard(cornerRadius: DS.Radius.card, shadow: true)
     }
 
-    private func checklistRow(_ item: OnboardingChecklistItem) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: item.isComplete ? "checkmark.circle.fill" : (item.isRequired ? "circle.dotted" : "sparkles"))
-                .foregroundColor(item.isComplete ? .green : DesignSystem.Colors.accent)
-                .font(.system(size: 15, weight: .semibold))
-                .padding(.top, 2)
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text(item.title)
-                        .font(.subheadline.weight(.semibold))
-
-                    if !item.isRequired {
-                        Text("Optional")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundColor(.secondary)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(
-                                Capsule(style: .continuous)
-                                    .fill(Color.secondary.opacity(0.12))
-                            )
-                    }
-                }
-
-                Text(item.detail)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer(minLength: 0)
-
-            if !item.isComplete {
-                Button(actionTitle(for: item.action)) {
-                    onAction(item.action)
-                }
-                .buttonStyle(.borderless)
-                .font(.caption.weight(.semibold))
-            }
+    @ViewBuilder
+    private var buttons: some View {
+        Button(OnboardingActionTitle.title(for: progress.nextRecommendedAction)) {
+            onAction(progress.nextRecommendedAction)
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(DesignSystem.Colors.surface(colorScheme).opacity(colorScheme == .dark ? 0.78 : 0.95))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-        )
-    }
-
-    private var primaryActionTitle: String {
-        actionTitle(for: progress.nextRecommendedAction)
-    }
-
-    private var primaryActionIcon: String {
-        switch progress.nextRecommendedAction {
-        case .addApplication:
-            return "plus.circle.fill"
-        case .openAISettings:
-            return "brain.head.profile"
-        case .openResumeWorkspace:
-            return "doc.badge.plus"
-        case .openIntegrations:
-            return "puzzlepiece.extension"
-        case .openDashboard:
-            return "chart.bar.xaxis"
-        case .replayTour:
-            return "play.rectangle"
+        .buttonStyle(.ink)
+        .controlSize(.small)
+        if showsReplayAction {
+            Button("Replay the guided tour") { onAction(.replayTour) }
+                .buttonStyle(.quiet)
+                .controlSize(.small)
         }
-    }
-
-    private func actionTitle(for action: OnboardingAction) -> String {
-        switch action {
-        case .addApplication:
-            return "Add Application"
-        case .openAISettings:
-            return "Open AI Settings"
-        case .openResumeWorkspace:
-            return "Open Resume"
-        case .openIntegrations:
-            return "Review Integrations"
-        case .openDashboard:
-            return "Open Dashboard"
-        case .replayTour:
-            return "Replay Tour"
+        if let onMute {
+            Button("Hide guidance", action: onMute)
+                .buttonStyle(.ghost)
+                .controlSize(.small)
         }
     }
 }
 
+enum OnboardingActionTitle {
+    static func title(for action: OnboardingAction) -> String {
+        switch action {
+        case .addApplication: "Add application"
+        case .openAISettings: "Set up AI"
+        case .openResumeWorkspace: "Open resume"
+        case .openIntegrations: "Review integrations"
+        case .openDashboard: "Open Insights"
+        case .replayTour: "Replay the guided tour"
+        }
+    }
+}
+
+/// A short explanation for an empty section, with one or two ways forward.
 struct OnboardingFeatureCalloutCard: View {
     let title: String
     let message: String
-    let icon: String
+    let icon: AppIcon
     let actions: [OnboardingCardAction]
     let onAction: (OnboardingAction) -> Void
     var onMute: (() -> Void)? = nil
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(DesignSystem.Colors.accent.opacity(colorScheme == .dark ? 0.20 : 0.12))
-
-                    Image(systemName: icon)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(DesignSystem.Colors.accent)
-                }
-                .frame(width: 46, height: 46)
-
+        VStack(alignment: .leading, spacing: DS.Spacing.md) {
+            HStack(alignment: .top, spacing: DS.Spacing.ms) {
+                Icon(icon, size: 22)
+                    .foregroundStyle(DS.Colors.ink)
+                    .frame(width: DS.dense(44, mac: 36), height: DS.dense(44, mac: 36))
+                    .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.dense(13, mac: 10), style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.headline)
-                    Text(message)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                    Text(title).typography(.headline).foregroundStyle(DS.Colors.ink)
+                    Text(message).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            HStack(spacing: 10) {
-                ForEach(actions) { item in
-                    if item.isProminent {
-                        Button {
-                            onAction(item.action)
-                        } label: {
-                            Label(item.title, systemImage: item.systemImage)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(DesignSystem.Colors.accent)
-                    } else {
-                        Button {
-                            onAction(item.action)
-                        } label: {
-                            Label(item.title, systemImage: item.systemImage)
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                }
-
-                if let onMute {
-                    Button("Hide Guidance", action: onMute)
-                        .buttonStyle(.bordered)
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DS.Spacing.sm) { buttons }
+                VStack(alignment: .leading, spacing: DS.Spacing.sm) { buttons }
             }
         }
-        .padding(20)
+        .padding(DS.dense(20, mac: 18))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-        )
+        .appCard(cornerRadius: DS.Radius.card, shadow: true)
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        ForEach(actions) { item in
+            Button { onAction(item.action) } label: {
+                HStack(spacing: 6) {
+                    if let icon = item.icon { Icon(icon, size: 16) }
+                    Text(item.title)
+                }
+            }
+            .buttonStyle(item.isProminent ? .ink : .quiet)
+            .controlSize(.small)
+        }
+        if let onMute {
+            Button("Hide guidance", action: onMute)
+                .buttonStyle(.ghost)
+                .controlSize(.small)
+        }
     }
 }
 
 #Preview {
-    OnboardingChecklistCard(
-        title: "Finish Setup",
-        progress: .preview,
-        onAction: { _ in }
-    )
-    .padding()
-    .background(DesignSystem.Colors.contentBackground(.light))
+    OnboardingChecklistCard(title: "Finish setup", progress: .preview, onAction: { _ in })
+        .padding()
+        .background(DS.Colors.ground)
 }

@@ -51,7 +51,7 @@ struct ManageApplicationContactsView: View {
             Text(saveErrorMessage ?? "An unknown error occurred.")
         }
         .confirmationDialog(
-            "Unlink Contact",
+            "Unlink contact",
             isPresented: Binding(
                 get: { linkToUnlink != nil },
                 set: { if !$0 { linkToUnlink = nil } }
@@ -79,7 +79,7 @@ struct ManageApplicationContactsView: View {
         VStack(spacing: 0) {
             header
 
-            Divider().overlay(DesignSystem.Colors.divider(colorScheme))
+            Divider().overlay(DesignSystem.Colors.line)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
@@ -94,12 +94,12 @@ struct ManageApplicationContactsView: View {
                 .padding(DesignSystem.Spacing.lg)
             }
 
-            Divider().overlay(DesignSystem.Colors.divider(colorScheme))
+            Divider().overlay(DesignSystem.Colors.line)
 
             footer
         }
         .frame(width: 620, height: 520)
-        .background(DesignSystem.Colors.contentBackground(colorScheme))
+        .background(DesignSystem.Colors.ground)
     }
     #endif
 
@@ -119,7 +119,7 @@ struct ManageApplicationContactsView: View {
                 }
                 .padding(DesignSystem.Spacing.md)
             }
-            .navigationTitle("Manage Contacts")
+            .navigationTitle("Manage contacts")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -136,13 +136,13 @@ struct ManageApplicationContactsView: View {
     private var header: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Manage Contacts")
-                    .font(.title3)
+                Text("Manage contacts")
+                    .typography(.headline)
                     .fontWeight(.semibold)
 
                 Text("Link recruiters, interviewers, and referrals to this application.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                    .typography(.body)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
             }
 
             Spacer()
@@ -153,11 +153,10 @@ struct ManageApplicationContactsView: View {
                 Button {
                     dismiss()
                 } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .semibold))
+                    Icon(.close, size: 13)
                         .frame(width: 28, height: 28)
-                        .foregroundColor(.secondary)
-                        .background(DesignSystem.Colors.surfaceElevated(colorScheme))
+                        .foregroundStyle(DesignSystem.Colors.ink2)
+                        .background(DesignSystem.Colors.inset)
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -173,12 +172,11 @@ struct ManageApplicationContactsView: View {
         HStack {
             Spacer()
             Button("Done") { dismiss() }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
+                .buttonStyle(.ink)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 14)
-        .background(DesignSystem.Colors.surfaceElevated(colorScheme))
+        .background(DesignSystem.Colors.inset)
     }
 
     // MARK: - Add Menu
@@ -188,13 +186,13 @@ struct ManageApplicationContactsView: View {
             Button {
                 showingCreateContact = true
             } label: {
-                Label("Create New Contact", systemImage: "plus.circle")
+                Label("Create new contact", systemImage: "plus.circle")
             }
 
             if !availableContacts.isEmpty {
                 Divider()
 
-                Menu("Link Existing Contact") {
+                Menu("Link existing contact") {
                     ForEach(availableContacts) { contact in
                         Button {
                             linkContact(contact)
@@ -207,18 +205,17 @@ struct ManageApplicationContactsView: View {
                                     }
                                 }
                             } icon: {
-                                Image(systemName: "person.crop.circle")
+                                Icon(.profile, size: 16)
                             }
                         }
                     }
                 }
             }
         } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 13, weight: .semibold))
+            Icon(.add, size: 13)
                 .frame(width: 28, height: 28)
-                .foregroundColor(DesignSystem.Colors.accent)
-                .background(DesignSystem.Colors.accent.opacity(0.12))
+                .foregroundColor(DesignSystem.Colors.ink)
+                .background(DesignSystem.Colors.ink.opacity(0.12))
                 .clipShape(Circle())
         }
         .buttonStyle(.plain)
@@ -228,17 +225,16 @@ struct ManageApplicationContactsView: View {
 
     private var emptyState: some View {
         VStack(spacing: 12) {
-            Image(systemName: "person.crop.circle.badge.plus")
-                .font(.system(size: 36))
-                .foregroundColor(.secondary.opacity(0.4))
+            Icon(.addContact, size: 36)
+                .foregroundColor(DesignSystem.Colors.ink2.opacity(0.4))
 
             Text("No contacts linked")
-                .font(.headline)
-                .foregroundColor(.secondary)
+                .typography(.headline)
+                .foregroundStyle(DesignSystem.Colors.ink2)
 
             Text("Add recruiters, hiring managers, or referrals to keep track of who you're talking to.")
-                .font(.subheadline)
-                .foregroundColor(.secondary.opacity(0.8))
+                .typography(.body)
+                .foregroundColor(DesignSystem.Colors.ink2.opacity(0.8))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)
 
@@ -246,11 +242,10 @@ struct ManageApplicationContactsView: View {
                 Button {
                     showingCreateContact = true
                 } label: {
-                    Label("Create Contact", systemImage: "plus.circle")
-                        .font(.subheadline.weight(.medium))
+                    AppLabel("Create contact", icon: .add)
+                        .typography(.body).fontWeight(.medium)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
+                .buttonStyle(.ink)
 
                 if !availableContacts.isEmpty {
                     Menu {
@@ -260,10 +255,10 @@ struct ManageApplicationContactsView: View {
                             }
                         }
                     } label: {
-                        Label("Link Existing", systemImage: "link.badge.plus")
-                            .font(.subheadline.weight(.medium))
+                        AppLabel("Link existing", icon: .link)
+                            .typography(.body).fontWeight(.medium)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.quiet)
                 }
             }
             .padding(.top, 4)
@@ -291,19 +286,19 @@ struct ManageApplicationContactsView: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text(link.contact?.fullName ?? "Unknown Contact")
-                            .font(.subheadline)
+                        Text(link.contact?.fullName ?? "Unknown contact")
+                            .typography(.body)
                             .fontWeight(.semibold)
                             .foregroundColor(.primary)
 
                         if link.isPrimary {
                             Text("Primary")
-                                .font(.caption2)
+                                .typography(.caption)
                                 .fontWeight(.medium)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(DesignSystem.Colors.accent.opacity(0.12))
-                                .foregroundColor(DesignSystem.Colors.accent)
+                                .background(DesignSystem.Colors.ink.opacity(0.12))
+                                .foregroundColor(DesignSystem.Colors.ink)
                                 .clipShape(Capsule())
                         }
                     }
@@ -311,21 +306,21 @@ struct ManageApplicationContactsView: View {
                     HStack(spacing: 6) {
                         if let title = link.contact?.title, !title.isEmpty {
                             Text(title)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                                .typography(.caption)
+                                .foregroundStyle(DesignSystem.Colors.ink2)
                         }
 
                         if let title = link.contact?.title, !title.isEmpty,
                            let company = link.contact?.companyName, !company.isEmpty {
                             Text("·")
-                                .font(.caption)
-                                .foregroundColor(.secondary.opacity(0.5))
+                                .typography(.caption)
+                                .foregroundColor(DesignSystem.Colors.ink2.opacity(0.5))
                         }
 
                         if let company = link.contact?.companyName, !company.isEmpty {
                             Text(company)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                                .typography(.caption)
+                                .foregroundStyle(DesignSystem.Colors.ink2)
                         }
                     }
                 }
@@ -337,7 +332,7 @@ struct ManageApplicationContactsView: View {
                     Image(systemName: link.role.icon)
                         .font(.system(size: 10, weight: .semibold))
                     Text(link.role.displayName)
-                        .font(.caption2)
+                        .typography(.caption)
                         .fontWeight(.medium)
                 }
                 .foregroundColor(link.role.color)
@@ -357,19 +352,19 @@ struct ManageApplicationContactsView: View {
                     label: "Email",
                     value: link.contact?.email ?? "—",
                     icon: "envelope",
-                    iconColor: DesignSystem.Colors.accent
+                    iconColor: DesignSystem.Colors.ink
                 )
                 DetailInfoCard(
                     label: "Phone",
                     value: link.contact?.phone ?? "—",
                     icon: "phone",
-                    iconColor: DesignSystem.Colors.accent
+                    iconColor: DesignSystem.Colors.ink
                 )
                 DetailInfoCard(
                     label: "LinkedIn",
                     value: link.contact?.linkedInURL != nil ? "Profile" : "—",
                     icon: "link",
-                    iconColor: DesignSystem.Colors.accent
+                    iconColor: DesignSystem.Colors.ink
                 )
             }
             .padding(.horizontal, DesignSystem.Spacing.md)
@@ -382,7 +377,7 @@ struct ManageApplicationContactsView: View {
                 // Role picker
                 HStack(spacing: 6) {
                     Image(systemName: link.role.icon)
-                        .font(.caption)
+                        .typography(.caption)
                         .foregroundColor(link.role.color)
 
                     Picker("Role", selection: Binding(
@@ -408,9 +403,9 @@ struct ManageApplicationContactsView: View {
                 } label: {
                     Image(systemName: link.isPrimary ? "star.fill" : "star")
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(link.isPrimary ? .orange : .secondary)
+                        .foregroundColor(link.isPrimary ? DesignSystem.Colors.warning : DesignSystem.Colors.ink2)
                         .frame(width: 28, height: 28)
-                        .background(DesignSystem.Colors.surfaceElevated(colorScheme))
+                        .background(DesignSystem.Colors.inset)
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -421,11 +416,10 @@ struct ManageApplicationContactsView: View {
                 Button {
                     contactToEdit = link.contact
                 } label: {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.secondary)
+                    Icon(.edit, size: 13)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
                         .frame(width: 28, height: 28)
-                        .background(DesignSystem.Colors.surfaceElevated(colorScheme))
+                        .background(DesignSystem.Colors.inset)
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -436,11 +430,10 @@ struct ManageApplicationContactsView: View {
                 Button {
                     linkToUnlink = link
                 } label: {
-                    Image(systemName: "link.badge.minus")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.red.opacity(0.8))
+                    Icon(.link, size: 13)
+                        .foregroundColor(DesignSystem.Colors.destructive.opacity(0.8))
                         .frame(width: 28, height: 28)
-                        .background(DesignSystem.Colors.surfaceElevated(colorScheme))
+                        .background(DesignSystem.Colors.inset)
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
