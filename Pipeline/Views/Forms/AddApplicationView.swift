@@ -15,7 +15,6 @@ struct AddApplicationView: View {
     @State private var showingCaptureDismissChoice = false
     @State private var saveResultAwaitingSkipNotice: AddEditApplicationViewModel.SaveResult?
     @State private var skippedAttachmentCount = 0
-    @Environment(\.colorScheme) private var colorScheme
     let settingsViewModel: SettingsViewModel
     let onOpenSettings: (() -> Void)?
     let onReplayOnboarding: (() -> Void)?
