@@ -73,17 +73,20 @@ To enable data sync between devices:
 3. Add **iCloud**
 4. Check **CloudKit**
 5. Click the **+** under Containers and create: `iCloud.com.pipeline.app`
-   - Or use your own identifier matching the one in `Constants.swift`
+   - Or use your own identifier, and change it in the code as described in the next step
 
 ### 2. Update Container Identifier
 
-If using a different container ID, update `Pipeline/Utilities/Constants.swift`:
+If using a different container ID, update `PipelineKit/Sources/PipelineKit/Utilities/Constants.swift`:
 
 ```swift
-enum iCloud {
-    static let containerID = "iCloud.com.YOUR_CONTAINER_ID"
+public enum iCloud {
+    public static let containerID = "iCloud.com.YOUR_CONTAINER_ID"
+    // leave the other values as they are
 }
 ```
+
+The same ID is listed in `Pipeline/Pipeline.CloudKit.entitlements` (Mac) and `Pipeline/Pipeline.CloudKit.iOS.entitlements` (iPhone). Change it there too.
 
 ### 3. Turn on Sync in App Settings
 
@@ -235,7 +238,13 @@ cd Pipeline && xcodebuild -scheme Pipeline -destination 'platform=iOS Simulator,
 
 | Data | Location |
 |------|----------|
-| SwiftData store | `~/Library/Containers/com.pipeline.app/Data/Library/Application Support/` |
-| UserDefaults | `~/Library/Containers/com.pipeline.app/Data/Library/Preferences/` |
+| SwiftData store (Mac) | `~/Library/Group Containers/group.io.github.digitaltracer.pipeline/Pipeline.store` |
+| SwiftData store (iPhone simulator) | `Pipeline.store` in the App Group folder that `xcrun simctl get_app_container <simulator id> io.github.digitaltracer.pipeline groups` prints |
+| Discover postings | `Discovery.store`, in the same folder as `Pipeline.store` |
+| UserDefaults (Mac) | `~/Library/Containers/io.github.digitaltracer.pipeline/Data/Library/Preferences/` |
+| UserDefaults (iPhone simulator) | `Library/Preferences/` in the folder that `xcrun simctl get_app_container <simulator id> io.github.digitaltracer.pipeline data` prints |
+| Values shared with the extensions and the background check (queued captures, Discover settings) | `Library/Preferences/group.io.github.digitaltracer.pipeline.plist` in the App Group folder |
 | Keychain | System Keychain (secure) |
 | Logs | Console.app or `~/Library/Logs/` |
+
+If the App Group can't be reached, as in an unsigned build, both stores fall back to `Pipeline/` in the app's Application Support folder.

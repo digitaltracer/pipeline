@@ -19,7 +19,7 @@ flowchart LR
     User["User"] --> UI["SwiftUI Views"]
     UI --> VM["Observable ViewModels"]
 
-    VM --> SD[("SwiftData\nJobApplication and InterviewLog")]
+    VM --> SD[("SwiftData\nshared store and Discovery store")]
     VM --> UD[("UserDefaults\nappearance, filters, models, custom values")]
     VM --> KC[("Keychain\nprovider API keys")]
     VM --> NS["NotificationService"]
@@ -35,9 +35,11 @@ flowchart LR
 
 ### Lifecycle summary
 
-1. `PipelineApp` creates a `ModelContainer` with schema:
-   - `JobApplication`
-   - `InterviewLog`
+1. `PipelineApp` opens the shared store through `SharedContainer` in PipelineKit:
+   - the schema is the one model list in `PipelineKit/Sources/PipelineKit/SharedContainer.swift` (see "Data model relationship")
+   - the store file is `Pipeline.store` in the App Group `group.io.github.digitaltracer.pipeline`, so the app, the Safari extension and the native host read the same data
+   - before opening, a store left at the old default location is copied into the App Group (`migrateStoreIfNeeded`), and synced settings are pulled in (`SettingsSyncCoordinator`)
+   - after opening, three backfills run on every launch: old interview logs become activities, applications without a search cycle get one, and applications are linked to company profiles
 2. Cloud sync mode is read from the saved `cloudSyncEnabled` preference:
    - `true`: private CloudKit database with `iCloud.com.pipeline.app`
    - `false`: local-only store
@@ -69,7 +71,9 @@ flowchart TD
 - `ApplicationListViewModel` applies:
   - the status filter picked in Pipeline, on the flow bar or the chips under it (`PipelineFilters`)
   - text search on company/role/location
-  - sort order (updated, created, company, applied date, priority)
+  - the match score filter (all scores, 80 and above, 60 to 79, under 60, not scored, out of date)
+  - sort order (updated, created, company, applied date, priority, match score)
+- Sort and the match score filter are set in the Sort and filter sheet on iPhone and in the menus beside the search field on Mac.
 - The counts on the flow bar and chips are derived on the fly from current in-memory query results.
 - Selecting a row in Pipeline or Today, or a card on the Mac Board, opens the application screen (`JobDetailView`). Its tabs are Overview, Activity, Match, People and Docs. Status and priority changes, edit, archive and delete are on this screen.
 
@@ -108,7 +112,7 @@ The parsing path is provider-aware and resilient to inconsistent model output.
 
 1. `AIParsingViewModel` refreshes configured providers based on saved API keys.
 2. URL is normalized and validated (`http/https` only).
-3. API key is loaded from Keychain for the selected provider.
+3. The saved API keys for the parse provider are loaded from Keychain and tried in order, primary first (`SettingsViewModel.withAPIKeyWaterfall`). The parse provider is the selected provider, or the first provider with a key when the selected one has none. The next key is tried only after an unauthorized, rate-limit or key-related API error. Any other error ends the read.
 4. Provider service fetches HTML from the job URL, strips markup, truncates content, and sends a strict JSON extraction prompt.
 5. `AIResponseParser` repairs/normalizes model output and maps aliases into `ParsedJobData`.
 6. When the read finishes, `AddApplicationView` copies the result into the form's view model and marks the fields that were read. The user checks them before saving.
@@ -129,17 +133,22 @@ sequenceDiagram
 
     User->>ParseView: Paste a link and tap Read
     ParseView->>ParseVM: parseJobURL()
-    ParseVM->>Settings: refreshConfiguration()
+    ParseVM->>Settings: which providers have keys (refreshConfiguration)
     ParseVM->>ParseVM: normalize and validate URL
-    ParseVM->>Keychain: getAPIKey(parseProvider)
-    Keychain-->>ParseVM: API key
-    ParseVM->>Service: create provider service
-    Service->>Site: GET job posting page
-    Site-->>Service: HTML content
-    Service->>Provider: Structured extraction prompt
-    Provider-->>Service: JSON-like output
-    Service->>Parser: parseJobData(output)
-    Parser-->>ParseVM: ParsedJobData
+    ParseVM->>Settings: withAPIKeyWaterfall(parseProvider)
+    Settings->>Keychain: getAPIKeys(parseProvider)
+    Keychain-->>Settings: saved keys, primary first
+    loop each key, until one succeeds
+        Settings->>ParseVM: run the read with this key
+        ParseVM->>Service: create provider service
+        Service->>Site: GET job posting page
+        Site-->>Service: HTML content
+        Service->>Provider: Structured extraction prompt
+        Provider-->>Service: JSON-like output or error
+        Service->>Parser: parseJobData(output)
+        Parser-->>ParseVM: ParsedJobData
+        Note over Settings,ParseVM: next key only after an unauthorized, rate-limit or key-related error
+    end
     ParseVM-->>ParseView: parsedData or error
     ParseVM-->>Form: parsedData changed
     Form->>ParseVM: applyToViewModel(formVM)
@@ -329,9 +338,39 @@ sequenceDiagram
 
 ## Data model relationship
 
+The shared store's schema is the model list in `SharedContainer` (`PipelineKit/Sources/PipelineKit/SharedContainer.swift`). The models are in `PipelineKit/Sources/PipelineKit/Models/`. The diagram shows the main ones. Solid lines are SwiftData relationships. Dotted lines are links kept as a stored ID, with no relationship.
+
 ```mermaid
 erDiagram
-    JOB_APPLICATION ||--o{ INTERVIEW_LOG : has
+    JOB_SEARCH_CYCLE |o--o{ JOB_APPLICATION : groups
+    JOB_SEARCH_CYCLE |o--o{ SEARCH_GOAL : "has goals"
+    COMPANY_PROFILE |o--o{ JOB_APPLICATION : "employer of"
+
+    JOB_APPLICATION ||--o{ APPLICATION_ACTIVITY : "timeline"
+    APPLICATION_ACTIVITY ||--o| INTERVIEW_DEBRIEF : "interview debrief"
+    APPLICATION_ACTIVITY ||--o| REJECTION_LOG : "rejection log"
+    JOB_APPLICATION ||--o{ APPLICATION_CONTACT_LINK : has
+    CONTACT ||--o{ APPLICATION_CONTACT_LINK : has
+    CONTACT |o--o{ APPLICATION_ACTIVITY : "took part in"
+    JOB_APPLICATION ||--o{ APPLICATION_TASK : has
+    JOB_APPLICATION ||--o{ FOLLOW_UP_STEP : has
+
+    JOB_APPLICATION ||--o{ RESUME_JOB_SNAPSHOT : "tailored resumes"
+    RESUME_MASTER_REVISION |o..o{ RESUME_JOB_SNAPSHOT : "tailored from"
+    JOB_APPLICATION ||--o| JOB_MATCH_ASSESSMENT : "match score"
+    RESUME_MASTER_REVISION |o..o{ JOB_MATCH_ASSESSMENT : "scored against"
+
+    JOB_APPLICATION |o--o{ PREP_PLAN : "prep plans"
+    RESUME_MASTER_REVISION |o..o{ PREP_PLAN : "gaps measured against"
+    PREP_PLAN ||--o{ PREP_REQUIREMENT : has
+    PREP_REQUIREMENT ||--o{ PREP_STEP : has
+
+    WEEKLY_DIGEST_SNAPSHOT ||--o{ WEEKLY_DIGEST_INSIGHT : has
+    WEEKLY_DIGEST_SNAPSHOT ||--o{ WEEKLY_DIGEST_ACTION_ITEM : has
+
+    JOB_APPLICATION |o..o{ AI_USAGE_RECORD : "AI calls for"
+    JOB_APPLICATION |o..o| DISCOVERED_JOB : "saved from"
+    COMPANY_PROFILE |o..o{ DISCOVERED_JOB : "watched board of"
 
     JOB_APPLICATION {
         UUID id
@@ -347,19 +386,40 @@ erDiagram
         int salaryMax
         date appliedDate
         date nextFollowUpDate
+        string discoverySourceKey
         date createdAt
         date updatedAt
     }
 
-    INTERVIEW_LOG {
+    APPLICATION_ACTIVITY {
         UUID id
-        string interviewTypeRawValue
-        date date
-        string interviewerName
+        string kindRawValue
+        string interviewStageRawValue
+        date occurredAt
         int rating
         string notes
     }
+
+    DISCOVERED_JOB {
+        string sourceKey
+        string stateRawValue
+        int localScore
+        UUID watchedCompanyID
+        UUID savedApplicationID
+    }
 ```
+
+What the diagram leaves out or simplifies:
+
+- **Interviews.** An interview is an activity of kind interview, with its stage, time and rating. The other activity kinds are email, call, text, note, status change and follow-up. `InterviewLog` is the older interview model. It stays in the schema so its rows can be turned into activities at launch.
+- **Per application.** Also checklist suggestions, attachments (files, links and notes), one cover letter draft, an ATS assessment with its scan runs, referral attempts and Google Calendar import records.
+- **Per company.** Research snapshots with their sources and salary snapshots. Company aliases and dismissed alias suggestions are kept by name.
+- **Interview learning.** A debrief has question entries. `InterviewLearningSnapshot` and `RejectionLearningSnapshot` hold the summaries built from debriefs and rejection logs. `InterviewBriefSnapshot` holds the brief made before an interview, linked by application and activity ID.
+- **Network.** A LinkedIn import batch has imported connections. A connection can link to a contact and has referral attempts.
+- **Offers.** A comparison worksheet has factors, and each factor has values that point at an application by ID.
+- **Google Calendar.** The connected account, its calendar subscriptions, import records and the links between interviews and calendar events.
+- **AI spend.** `AIUsageRecord` is one row per AI call, with feature, provider, model, tokens and cost. `AIModelRate` holds the price per model.
+- **Discovery.** `DiscoveredJob` and `DiscoveryBoardScanState` are in the separate `Discovery.store` (see "Discover workflow"), not in the shared store. A saved posting and its application point at each other by ID and source key.
 
 ## Settings and persistence behavior
 

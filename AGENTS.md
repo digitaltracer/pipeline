@@ -2,12 +2,17 @@
 
 ## Project Structure & Module Organization
 
+- `PipelineKit/`: Swift package with the domain layer, imported by the app, the Safari extension and the native host.
+  - `Sources/PipelineKit/Models/`: every SwiftData `@Model` type and the enums (stored as raw values when needed).
+  - `Sources/PipelineKit/SharedContainer.swift`: the schema list and the App Group store. Register a new model here.
+  - `Sources/PipelineKit/Services/`: domain services. `Services/AI/` has the AI provider services, prompts and response parsing; Keychain, notifications, Discover, resume and Google Calendar services are here too.
+  - `Tests/PipelineKitTests/`: the automated tests.
 - `Pipeline/`: SwiftUI app source (Xcode project lives at `Pipeline/Pipeline.xcodeproj`).
-  - `Models/`: SwiftData `@Model` types and enums (stored as raw values when needed).
+  - `Models/`: app-only types (navigation destinations, resume tailoring modes) and preview sample data. No `@Model` types live here.
   - `ViewModels/`: `@Observable` view models (generally owned via `@State` in views).
   - `Views/`: SwiftUI screens/components. `Views/Main/MainView.swift` is the Mac shell; `Views/Shell/` has the iPhone dock, Today, Insights, the iPhone Toolkit hub and Pipeline's rows and filters.
   - `DesignSystem/`: colour, type and spacing tokens, button styles, icons and the stage views.
-  - `Services/`: business logic (AI providers, Keychain, logo fetch, notifications).
+  - `Services/`: app-side coordinators and helpers: match scoring, ATS and Discover coordinators, app lock, AI usage recording, resume and offer PDF export, and the web-view page loader for AI parsing. Files that only say a service moved to PipelineKit are stubs.
   - `Utilities/`: small helpers/constants (date formatters, URL helpers).
   - `Resources/`: assets (`Assets.xcassets`) and other bundled resources.
   - `PipelineUITests/`: the UI tour that screenshots the iPhone and Mac apps.
@@ -68,4 +73,4 @@ xcrun simctl list devices
 ## Security & Configuration Tips
 
 - Do not commit API keys. The app stores keys in Keychain; configuration is done via in-app Settings.
-- iCloud/CloudKit sync is optional; if changing container identifiers, update `Pipeline/PipelineApp.swift` and document it in the PR.
+- iCloud/CloudKit sync is optional; if changing container identifiers, update `Constants.iCloud.containerID` in `PipelineKit/Sources/PipelineKit/Utilities/Constants.swift` and both `Pipeline/Pipeline.CloudKit*.entitlements` files, and document it in the PR.
