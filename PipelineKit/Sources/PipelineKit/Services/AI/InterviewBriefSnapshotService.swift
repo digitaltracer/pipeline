@@ -29,6 +29,7 @@ public struct InterviewBriefSnapshotContent: Sendable {
 }
 
 public enum InterviewBriefSnapshotService {
+    @MainActor
     public static func generateSnapshot(
         provider: AIProvider,
         apiKey: String,

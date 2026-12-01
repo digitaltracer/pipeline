@@ -38,14 +38,27 @@ public final class NotificationService: NSObject {
     #if DEBUG
     /// Set by the app under the UI tour so no system notifications are scheduled, replaced or cleared.
     nonisolated(unsafe) public static var isSuppressed = false
-    private let notificationCenter = SuppressibleNotificationCenter()
+    private let notificationCenter: SuppressibleNotificationCenter
     #else
     private let notificationCenter = UNUserNotificationCenter.current()
     #endif
     private var pendingOpenRequest: NotificationOpenRequest?
     @MainActor private var openRequestHandler: ((NotificationOpenRequest) -> Void)?
 
+    #if DEBUG
+    private override init() {
+        notificationCenter = SuppressibleNotificationCenter()
+        super.init()
+    }
+
+    /// For tests: a service that never reaches the system centre.
+    init(testCenter: SuppressibleNotificationCenter) {
+        notificationCenter = testCenter
+        super.init()
+    }
+    #else
     private override init() {}
+    #endif
 
     private enum NotificationCategory {
         static let followUp = "FOLLOWUP_REMINDER"
@@ -97,8 +110,12 @@ public final class NotificationService: NSObject {
     }
 
     public func checkPermissionStatus() async -> UNAuthorizationStatus {
+        #if DEBUG
+        return await notificationCenter.authorizationStatus()
+        #else
         let settings = await notificationCenter.notificationSettings()
         return settings.authorizationStatus
+        #endif
     }
 
     public func authorizationStatusAfterPromptIfNeeded() async -> UNAuthorizationStatus {
@@ -272,6 +289,7 @@ public final class NotificationService: NSObject {
         }
     }
 
+    @MainActor
     public func scheduleInterviewPrepBriefReminder(
         for activityID: UUID,
         applicationID: UUID,
@@ -444,6 +462,7 @@ public final class NotificationService: NSObject {
         }
     }
 
+    @MainActor
     private func syncReminderState(
         for application: JobApplication,
         notificationsEnabled: Bool,
@@ -476,6 +495,7 @@ public final class NotificationService: NSObject {
         }
     }
 
+    @MainActor
     private func syncFollowUpReminder(
         for application: JobApplication,
         notificationsEnabled: Bool,
@@ -503,6 +523,7 @@ public final class NotificationService: NSObject {
         )
     }
 
+    @MainActor
     private func syncTaskReminder(
         for task: ApplicationTask,
         notificationsEnabled: Bool,
@@ -535,6 +556,7 @@ public final class NotificationService: NSObject {
         )
     }
 
+    @MainActor
     private func syncInterviewDebriefReminder(
         for activity: ApplicationActivity,
         notificationsEnabled: Bool
@@ -558,6 +580,7 @@ public final class NotificationService: NSObject {
         )
     }
 
+    @MainActor
     private func syncInterviewPrepBriefReminder(
         for activity: ApplicationActivity,
         application: JobApplication,
@@ -839,6 +862,7 @@ public final class NotificationService: NSObject {
         }
     }
 
+    @MainActor
     private func updateApplyQueueReminder(
         applications: [JobApplication],
         notificationsEnabled: Bool,
@@ -1103,7 +1127,13 @@ final class SuppressibleNotificationCenter {
     }
 
     func pendingNotificationRequests() async -> [UNNotificationRequest] {
-        await center.pendingNotificationRequests()
+        guard let center else { return [] }
+        return await center.pendingNotificationRequests()
+    }
+
+    func authorizationStatus() async -> UNAuthorizationStatus {
+        guard let center else { return .authorized }
+        return await center.notificationSettings().authorizationStatus
     }
 
     func setNotificationCategories(_ categories: Set<UNNotificationCategory>) {

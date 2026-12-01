@@ -91,6 +91,7 @@ public enum JobMatchScoringService {
     public static let scoringVersion = "job-match-v1"
     private static let responseMaxTokens = 20_000
 
+    @MainActor
     public static func score(
         provider: AIProvider,
         apiKey: String,
@@ -408,6 +409,7 @@ public enum JobMatchScoringService {
         return result
     }
 
+    @MainActor
     private static func computeSalaryScore(
         application: JobApplication,
         preferences: JobMatchPreferences,
