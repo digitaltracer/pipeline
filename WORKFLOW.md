@@ -27,9 +27,11 @@ flowchart LR
 
     VM --> AIS["AIServiceProtocol"]
     AIS --> WEB["Fetch Job URL HTML"]
-    AIS --> API{{"AI Provider APIs\nOpenAI, Anthropic, Gemini"}}
+    AIS --> API{{"AI Provider APIs\nOpenAI, Anthropic, Google Gemini, Custom"}}
     API --> AIS
 ```
+
+Custom is an OpenAI-compatible service at a domain the user supplies in Settings > AI provider. Requests to it go through `OpenAIService`, pointed at that domain.
 
 ## Startup and shell workflow
 

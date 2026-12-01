@@ -179,11 +179,26 @@ To switch: **Product > Scheme > Edit Scheme > Run > Build Configuration**
 
 ### SwiftData migration issues
 
-If you change the model schema during development:
+If you change the model schema during development and the app can no longer open its store, start again with an empty one. The store is in the App Group folder, not inside the app.
 
-1. Delete the app from simulator/device
-2. Clean build folder
-3. Rebuild and run
+On an iPhone or the simulator, delete the app. iOS removes the App Group folder, and the store with it, when the app is uninstalled:
+
+```bash
+xcrun simctl uninstall <simulator id> io.github.digitaltracer.pipeline
+```
+
+On Mac, deleting the app leaves the store in place. Quit Pipeline, then move the store files out of the App Group folder:
+
+```bash
+mkdir -p ~/Desktop/pipeline-store-backup
+mv ~/Library/Group\ Containers/group.io.github.digitaltracer.pipeline/Pipeline.store* ~/Desktop/pipeline-store-backup/
+# the store's companion folder for large attachments, if there is one
+mv ~/Library/Group\ Containers/group.io.github.digitaltracer.pipeline/.Pipeline_SUPPORT ~/Desktop/pipeline-store-backup/ 2>/dev/null
+```
+
+This removes all Pipeline data stored on this Mac: applications, contacts, resumes and the rest. Deleting the files instead of moving them loses that data for good, so keep the backup folder until you are sure you don't need it. If iCloud sync is on, the next launch brings the synced data back. For a change to the Discover models, move `Discovery.store*` from the same folder as well.
+
+Then rebuild and run.
 
 ### "Unable to load contents of file list"
 
