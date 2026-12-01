@@ -4,6 +4,8 @@ public enum AIProvider: String, CaseIterable, Identifiable, Sendable {
     case openAI = "OpenAI"
     case anthropic = "Anthropic"
     case gemini = "Google Gemini"
+    /// An OpenAI-compatible service at a domain the user supplies; see `AICustomEndpoint`.
+    case custom = "Custom"
 
     public var id: String { providerID }
 
@@ -94,6 +96,15 @@ public enum AIProviderRegistry {
                 "gemini-2.0-flash",
                 "gemini-2.0-flash-lite"
             ]
+        ),
+        AIProviderDescriptor(
+            provider: .custom,
+            providerID: "custom",
+            icon: "network",
+            keychainAccount: "com.pipeline.custom-api-key",
+            aboutText: "Any service that speaks the OpenAI chat completions API at a domain you supply, such as a proxy or a self-hosted gateway. Features that need live web search are unavailable.",
+            apiKeyURL: "",
+            defaultModels: []
         )
     ]
 

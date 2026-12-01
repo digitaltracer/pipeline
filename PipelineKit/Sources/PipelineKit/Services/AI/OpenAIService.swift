@@ -3,11 +3,22 @@ import Foundation
 public final class OpenAIService: AIServiceProtocol {
     private let apiKey: String
     private let contentProvider: WebContentProvider
-    private let baseURL = "https://api.openai.com/v1/chat/completions"
+    private let baseURL: String
+    private let requestTimeout: TimeInterval?
 
-    public init(apiKey: String, contentProvider: WebContentProvider = BasicWebContentProvider(serviceName: "OpenAIService")) {
+    public static let defaultChatCompletionsURL = "https://api.openai.com/v1/chat/completions"
+
+    /// Pass another `chatCompletionsURL` to parse through an OpenAI-compatible service.
+    public init(
+        apiKey: String,
+        contentProvider: WebContentProvider = BasicWebContentProvider(serviceName: "OpenAIService"),
+        chatCompletionsURL: String = OpenAIService.defaultChatCompletionsURL,
+        requestTimeout: TimeInterval? = nil
+    ) {
         self.apiKey = apiKey
         self.contentProvider = contentProvider
+        self.baseURL = chatCompletionsURL
+        self.requestTimeout = requestTimeout
     }
 
     public func parseJobPosting(from url: String, model: String) async throws -> ParsedJobData {
@@ -45,6 +56,9 @@ public final class OpenAIService: AIServiceProtocol {
 
         var request = URLRequest(url: requestURL)
         request.httpMethod = "POST"
+        if let requestTimeout {
+            request.timeoutInterval = requestTimeout
+        }
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)

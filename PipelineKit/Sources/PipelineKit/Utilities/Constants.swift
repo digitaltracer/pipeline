@@ -62,6 +62,7 @@ public enum Constants {
         public static let lightThemeStyle = "lightThemeStyle"
         public static let selectedAIProvider = "selectedAIProvider"
         public static let selectedAIModel = "selectedAIModel"
+        public static let customAIProviderDomain = "customAIProviderDomain"
         public static let customModelsByProviderID = "customModelsByProviderID"
         public static let cloudSyncEnabled = "cloudSyncEnabled"
         public static let cloudSyncStartupError = "cloudSyncStartupError"
@@ -126,6 +127,7 @@ public enum Constants {
             UserDefaultsKeys.lightThemeStyle,
             UserDefaultsKeys.selectedAIProvider,
             UserDefaultsKeys.selectedAIModel,
+            UserDefaultsKeys.customAIProviderDomain,
             UserDefaultsKeys.customModelsByProviderID,
             UserDefaultsKeys.notificationsEnabled,
             UserDefaultsKeys.reminderTiming,

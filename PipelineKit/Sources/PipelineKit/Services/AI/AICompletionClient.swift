@@ -117,6 +117,18 @@ public enum AICompletionClient {
                 maxTokens: maxTokens,
                 temperature: temperature
             )
+        case .custom:
+            return try await completeOpenAI(
+                apiKey: apiKey,
+                model: model,
+                systemPrompt: systemPrompt,
+                userPrompt: userPrompt,
+                maxTokens: maxTokens,
+                temperature: temperature,
+                url: try AICustomEndpoint.url(path: "/chat/completions").absoluteString,
+                providerName: "Custom",
+                timeout: AICustomEndpoint.requestTimeout
+            )
         }
     }
 
@@ -134,6 +146,8 @@ public enum AICompletionClient {
             return normalizedModel.contains("claude")
         case .gemini:
             return normalizedModel.contains("gemini")
+        case .custom:
+            return false
         }
     }
 
@@ -174,6 +188,8 @@ public enum AICompletionClient {
                 domains: domains,
                 maxTokens: maxTokens
             )
+        case .custom:
+            throw AIServiceError.apiError("Web search is not available with the Custom provider.")
         }
     }
 
@@ -185,7 +201,10 @@ public enum AICompletionClient {
         systemPrompt: String,
         userPrompt: String,
         maxTokens: Int,
-        temperature: Double
+        temperature: Double,
+        url: String = "https://api.openai.com/v1/chat/completions",
+        providerName: String = "OpenAI",
+        timeout: TimeInterval? = nil
     ) async throws -> AICompletionResponse {
         let requestBody: [String: Any] = [
             "model": model,
@@ -198,17 +217,29 @@ public enum AICompletionClient {
         ]
 
         let data = try await sendRequest(
-            url: "https://api.openai.com/v1/chat/completions",
+            url: url,
             headers: [
                 "Authorization": "Bearer \(apiKey)",
                 "Content-Type": "application/json"
             ],
             body: requestBody,
-            providerName: "OpenAI"
+            providerName: providerName,
+            timeout: timeout
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let choices = json["choices"] as? [[String: Any]],
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw AIServiceError.invalidResponse
+        }
+        return try chatCompletionResponse(from: json, model: model, providerName: providerName)
+    }
+
+    /// Reads an OpenAI-style chat completion, shared by OpenAI and the Custom provider.
+    static func chatCompletionResponse(
+        from json: [String: Any],
+        model: String,
+        providerName: String
+    ) throws -> AICompletionResponse {
+        guard let choices = json["choices"] as? [[String: Any]],
               let firstChoice = choices.first,
               let message = firstChoice["message"] as? [String: Any] else {
             throw AIServiceError.invalidResponse
@@ -223,7 +254,7 @@ public enum AICompletionClient {
         )
 
         AIParseDebugLogger.info(
-            "AICompletionClient(OpenAI): model=\(model) finish_reason=\(finishReason) prompt_tokens=\(tokenString(usage?["prompt_tokens"])) completion_tokens=\(tokenString(usage?["completion_tokens"])) total_tokens=\(tokenString(usage?["total_tokens"]))."
+            "AICompletionClient(\(providerName)): model=\(model) finish_reason=\(finishReason) prompt_tokens=\(tokenString(usage?["prompt_tokens"])) completion_tokens=\(tokenString(usage?["completion_tokens"])) total_tokens=\(tokenString(usage?["total_tokens"]))."
         )
 
         if let text = message["content"] as? String, !text.isEmpty {
@@ -242,6 +273,21 @@ public enum AICompletionClient {
             if !text.isEmpty {
                 return AICompletionResponse(text: text, usage: usageMetrics)
             }
+        }
+
+        // Empty content with reasoning present means the model was still thinking when it stopped.
+        // Reasoning is deliberation, not the answer, so it is only worth returning when it holds a JSON object.
+        let reasoning = ((message["reasoning_content"] as? String) ?? (message["reasoning"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if reasoning.contains("{"), reasoning.contains("}") {
+            return AICompletionResponse(text: reasoning, usage: usageMetrics)
+        }
+        if !reasoning.isEmpty {
+            throw AIServiceError.apiError(
+                "The model returned reasoning and no answer"
+                    + (finishReason == "length" ? " before hitting the token limit" : "")
+                    + ". Try a non-reasoning model."
+            )
         }
 
         throw AIServiceError.invalidResponse
@@ -611,14 +657,16 @@ public enum AICompletionClient {
         url: String,
         headers: [String: String],
         body: [String: Any],
-        providerName: String
+        providerName: String,
+        timeout: TimeInterval? = nil
     ) async throws -> Data {
         try await AIRequestRetry.withRetry {
             try await sendRequestOnce(
                 url: url,
                 headers: headers,
                 body: body,
-                providerName: providerName
+                providerName: providerName,
+                timeout: timeout
             )
         }
     }
@@ -627,7 +675,8 @@ public enum AICompletionClient {
         url: String,
         headers: [String: String],
         body: [String: Any],
-        providerName: String
+        providerName: String,
+        timeout: TimeInterval?
     ) async throws -> Data {
         guard let requestURL = URL(string: url) else {
             throw AIServiceError.invalidURL
@@ -635,6 +684,9 @@ public enum AICompletionClient {
 
         var request = URLRequest(url: requestURL)
         request.httpMethod = "POST"
+        if let timeout {
+            request.timeoutInterval = timeout
+        }
         for (key, value) in headers {
             request.setValue(value, forHTTPHeaderField: key)
         }
