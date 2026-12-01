@@ -43,9 +43,9 @@ flowchart LR
    - `false`: local-only store
    - changes are applied on next launch
 3. `ContentView` loads applications via `@Query` sorted by `updatedAt` descending.
-4. Platform-specific shell renders:
-   - macOS: split-view app shell (`Sidebar` -> list content -> detail)
-   - iOS: `NavigationStack` list + add sheet flow
+4. `ContentView` opens on Today and renders the platform shell:
+   - macOS: `MainView`, a split view with the sidebar, the selected section and, when an application or contact is selected, a detail panel on the right
+   - iOS: five sections (Today, Pipeline, Discover, Insights, Toolkit) switched from a dock at the bottom, which also holds the add button (`PhoneDock`). Each section has its own `NavigationStack`. An application is pushed in the section that opened it, so the other sections keep their place.
 
 ```mermaid
 flowchart TD
@@ -57,8 +57,9 @@ flowchart TD
     E --> G["Render ContentView"]
     F --> G
     G --> H{"Platform"}
-    H -->|"macOS"| I["MainView with split navigation"]
-    H -->|"iOS"| J["NavigationStack list flow"]
+    H -->|"macOS"| I["MainView: sidebar, section, detail panel"]
+    H -->|"iOS"| J["Dock with five sections, one NavigationStack each"]
+    J --> K["Application pushed in the section that opened it"]
 ```
 
 ## Core user workflow
@@ -66,15 +67,17 @@ flowchart TD
 ### Browse, filter, and inspect
 
 - `ApplicationListViewModel` applies:
-  - sidebar status filter
+  - the status filter picked in Pipeline, on the flow bar or the chips under it (`PipelineFilters`)
   - text search on company/role/location
   - sort order (updated, created, company, applied date, priority)
-- Stats are derived on the fly from current in-memory query results.
-- Selecting a card opens `JobDetailView` for status/priority edits, interview history, and destructive actions.
+- The counts on the flow bar and chips are derived on the fly from current in-memory query results.
+- Selecting a row in Pipeline or Today, or a card on the Mac Board, opens the application screen (`JobDetailView`). Its tabs are Overview, Activity, Match, People and Docs. Status and priority changes, edit, archive and delete are on this screen.
 
 ### Add or edit application
 
-`AddEditApplicationViewModel` owns form state and validation. On save it:
+New application is one form (`AddApplicationView`): a job link field, then company, role, location, pay and description, then stage and priority. Pasting a link and tapping Read fills the fields in place. The remaining fields are behind "Source, pay, dates and more". Editing opens the full form (`EditApplicationView`) from the application screen.
+
+`AddEditApplicationViewModel` owns form state and validation for both. On save it:
 
 1. validates required fields and URL/salary rules
 2. normalizes URL and auto-detects platform when possible
@@ -83,17 +86,17 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["User opens Add Application"] --> B{"Entry mode"}
-    B -->|"Manual Entry"| C["Fill form fields"]
-    B -->|"AI Parse"| D["Parse URL and review extracted fields"]
-    D --> E["Apply parsed data to form"]
-    E --> C
+    A["User opens New application"] --> B{"Has a job link"}
+    B -->|"Yes"| D["Paste the link and tap Read"]
+    D --> E["Read fields fill in place"]
+    E --> C["Check or type the fields, set stage and priority"]
+    B -->|"No"| C
 
-    C --> F["Tap Save"]
-    F --> G["Validate fields"]
-    G --> H{"Valid"}
-    H -->|"No"| I["Show validation errors"]
-    H -->|"Yes"| J["Create or update JobApplication"]
+    C --> H{"Valid"}
+    H -->|"No"| I["Footer shows the first problem, Add to pipeline stays disabled"]
+    I --> C
+    H -->|"Yes"| F["Tap Add to pipeline"]
+    F --> J["Create or update JobApplication"]
     J --> K["Save to SwiftData"]
     K --> L["Sync follow-up reminder"]
     L --> M["Dismiss sheet"]
@@ -108,7 +111,7 @@ The parsing path is provider-aware and resilient to inconsistent model output.
 3. API key is loaded from Keychain for the selected provider.
 4. Provider service fetches HTML from the job URL, strips markup, truncates content, and sends a strict JSON extraction prompt.
 5. `AIResponseParser` repairs/normalizes model output and maps aliases into `ParsedJobData`.
-6. User applies parsed data back into the manual form view model.
+6. When the read finishes, `AddApplicationView` copies the result into the form's view model and marks the fields that were read. The user checks them before saving.
 
 ```mermaid
 sequenceDiagram
@@ -121,9 +124,10 @@ sequenceDiagram
     participant Site as Job URL
     participant Provider as AI API
     participant Parser as AIResponseParser
+    participant Form as AddApplicationView
     participant FormVM as AddEditApplicationViewModel
 
-    User->>ParseView: Enter URL and tap Parse
+    User->>ParseView: Paste a link and tap Read
     ParseView->>ParseVM: parseJobURL()
     ParseVM->>Settings: refreshConfiguration()
     ParseVM->>ParseVM: normalize and validate URL
@@ -137,9 +141,10 @@ sequenceDiagram
     Service->>Parser: parseJobData(output)
     Parser-->>ParseVM: ParsedJobData
     ParseVM-->>ParseView: parsedData or error
-    User->>ParseView: Apply and continue
-    ParseView->>ParseVM: applyToViewModel(formVM)
+    ParseVM-->>Form: parsedData changed
+    Form->>ParseVM: applyToViewModel(formVM)
     ParseVM->>FormVM: Copy company, role, location, salary, description, URL
+    Form-->>User: Filled fields marked as read
 ```
 
 ## Reminder synchronization workflow
@@ -311,7 +316,7 @@ sequenceDiagram
         Coordinator->>Local: state = saved
     else duplicate check matches
         Save-->>Inbox: possible duplicate, nothing created
-        Inbox-->>User: Open Existing, Save Anyway or Cancel
+        Inbox-->>User: Open existing, Save anyway or Cancel
     else new posting
         Save->>Shared: insert Saved JobApplication with full description, URL and source key
         Save->>Shared: link company, sync checklist, seed timeline, save
@@ -370,8 +375,12 @@ erDiagram
 ## Platform UX differences
 
 - **macOS**
-  - split-view layout with sidebar filters, card grid, and optional detail column
-  - add/edit/settings are presented as sheets with custom desktop styling
+  - the sidebar lists Today, Pipeline, Discover and Insights, then the Toolkit tools (Resume, Prep, Contacts, Compare offers) and Settings (`SidebarView`)
+  - Pipeline shows applications as rows, or as the Board with a column per stage, where dragging a card changes its stage
+  - an application opens in a detail panel on the right
+  - New application (Cmd+N) and edit are sheets; Settings is its own window (Cmd+,)
 - **iOS**
-  - list-first `NavigationStack` flow
-  - add/edit/settings use native mobile form/navigation patterns
+  - a dock at the bottom switches between Today, Pipeline, Discover, Insights and Toolkit and holds the add button; each section keeps its own `NavigationStack`
+  - Pipeline shows applications as rows; an application is pushed in the section that opened it
+  - New application and edit are sheets
+  - Toolkit lists the tools and the settings panes, each pushed in the Toolkit stack; a pane opened from another screen, such as AI settings from the new application form, comes up as a sheet

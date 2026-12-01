@@ -44,7 +44,7 @@ If you are testing the Chrome extension from an Xcode **Debug** build, this macO
 
 Background checks run the embedded native host as a login item, so they need a signed build: use the Cmd+R build from step 3 (automatic signing), not a `CODE_SIGNING_ALLOWED=NO` command-line build. Running it from `/Applications` avoids a stale path after later builds.
 
-1. Launch Pipeline once so it shares its Discover settings, then turn on **Check for new jobs in the background** under Background Checks in Settings.
+1. Launch Pipeline once so it shares its Discover settings, then turn on **Check for new jobs in the background** in Settings > Search profile, under Background checks.
 2. If the row says it's waiting for approval, click **Open Login Items** and allow Pipeline.
 3. Quit Pipeline and force a run:
 
@@ -88,12 +88,16 @@ enum iCloud {
 ### 3. Turn on Sync in App Settings
 
 1. Launch Pipeline
-2. Open **Settings**
-3. Open **iCloud Sync**
-4. Enable **iCloud Sync**
+2. Open **Settings** (on iPhone, the settings list is in the Toolkit section)
+3. Open **Privacy and sync**
+4. Under iCloud sync, turn on **Sync with iCloud**
 5. Restart the app to apply the change
 
 ### 4. Enable Push Notifications (for sync)
+
+The iOS target already declares the push entitlement and the remote notification background mode. With automatic signing Xcode adds the Push Notifications capability to the App ID on the first device build.
+
+For macOS, add them by hand if you want changes pushed while the app is open:
 
 1. Add **Push Notifications** capability
 2. Add **Background Modes** capability
@@ -114,11 +118,12 @@ enum iCloud {
 To use AI-powered job parsing:
 
 1. Launch the app
-2. Go to **Settings** (gear icon or Cmd+,)
-3. Select **AI Provider** tab
-4. Choose your provider (OpenAI, Anthropic, or Google Gemini)
-5. Enter your API key
-6. Click **Save API Key**
+2. Go to **Settings** (on Mac, Cmd+, or Settings in the sidebar; on iPhone, the Toolkit section)
+3. Open **AI provider**
+4. Choose your provider (OpenAI, Anthropic, Google Gemini, or Custom)
+5. For Custom, enter the https domain of a service that speaks the OpenAI chat API, for example `example.com/llm`
+6. Enter your API key
+7. Click **Add key**
 
 Get API keys from:
 - OpenAI: https://platform.openai.com/api-keys

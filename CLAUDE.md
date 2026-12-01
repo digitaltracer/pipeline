@@ -33,7 +33,19 @@ scripts/release-macos.sh --format pkg
 scripts/sync_extension_assets.sh
 ```
 
-There is no automated test target for the SwiftUI app itself — UI changes are validated manually (see AGENTS.md "Testing Guidelines"). All automated tests live in `PipelineKit/Tests/PipelineKitTests/`.
+Logic tests live in `PipelineKit/Tests/PipelineKitTests/`. The app target has no assertions of its own, but `Pipeline/PipelineUITests` holds a UI tour that walks the iPhone and Mac apps and saves a screenshot of each screen, for checking layout by eye (see AGENTS.md "Testing Guidelines"). The test target builds for iOS and macOS, and the destination picks which walk runs. The tour launches the app with `-uiTestIsolatedStore`, which swaps in an in-memory store seeded by `UITestSupport`, so it never reads or writes real data. Under that flag the app also acts as if no API keys are saved and adds or removes no system notifications. It is skipped unless `PIPELINE_TOUR` is set:
+
+```bash
+TEST_RUNNER_PIPELINE_TOUR=1 xcodebuild test -project Pipeline/Pipeline.xcodeproj -scheme Pipeline \
+  -destination 'platform=iOS Simulator,id=<simulator id>' -resultBundlePath /tmp/tour.xcresult
+xcrun xcresulttool export attachments --path /tmp/tour.xcresult --output-path /tmp/tour-shots
+```
+
+For the Mac walk, use `-destination 'platform=macOS'`. It runs `testMacTour` and the other tests named `testMac...`, and `TEST_RUNNER_PIPELINE_TOUR_THEME=Dark` switches them to dark mode. A Mac step that cannot find its control is skipped without failing the test, so check that the screenshots you expect were saved.
+
+For a physical iPhone, use `-destination 'platform=iOS,id=<device id>'`. `xcodebuild` cannot see the Apple account that the Xcode app is signed in with, so when the provisioning profile lacks the device, build once for that device from the Xcode app first. A real device has a smaller main-thread stack than the simulator, so a crash that only shows there is usually one view body building too much inline.
+
+The `Pipeline` scheme is a shared scheme file. A second shared scheme that also builds the app target hides it from `xcodebuild`, so add test bundles to this scheme instead of creating another.
 
 ## High-Level Architecture
 
@@ -41,7 +53,7 @@ This is a **cross-platform (macOS + iOS) job-application tracker** with **browse
 
 ### 1. Two Swift modules
 
-- **`Pipeline/`** — the SwiftUI app target (Xcode project at `Pipeline/Pipeline.xcodeproj`). Holds `PipelineApp`, `ContentView`, `Views/`, `ViewModels/`, and a thin `Services/` layer that orchestrates UI-side concerns (`AppLockService`, `NotificationService`, coordinator services). ViewModels are `@Observable` and owned via `@State`.
+- **`Pipeline/`** — the SwiftUI app target (Xcode project at `Pipeline/Pipeline.xcodeproj`). Holds `PipelineApp`, `ContentView`, `Views/`, `ViewModels/`, `DesignSystem/`, and a thin `Services/` layer that orchestrates UI-side concerns (`AppLockService`, `NotificationService`, coordinator services). ViewModels are `@Observable` and owned via `@State`.
 - **`PipelineKit/`** — a Swift Package (`PipelineKit/Package.swift`) that holds the **domain layer**: every `@Model` SwiftData type, the `SharedContainer` schema, the AI provider services (`Services/AI/`), resume/ATS services (`Services/Resume/`), Google Calendar integration, keychain, deep-linking, and analytics. The app target imports `PipelineKit`. **When adding a new SwiftData model, AI service, or domain service, it almost always belongs in PipelineKit, not in the app target.** PipelineKit depends on `GoogleSignIn-iOS`.
 
 ### 2. SwiftData store is shared across processes
@@ -75,7 +87,8 @@ URL → WebContentProvider (URLSession primary, WKWebView fallback for JS-heavy 
 ## Conventions That Are Easy to Get Wrong
 
 - **SwiftData enum storage pattern**: `@Model` types store enums as `private var fooRawValue: String` plus a computed `var foo: FooEnum { get/set }`. Don't store enum types directly — CloudKit + schema migrations expect raw strings. All app enums conform to `String, Codable, CaseIterable, Identifiable` with `displayName`, `icon`, and `color` computed properties.
-- **`MainView` panel layout (see AGENTS.md "Panel Layout Guardrails")**: do **not** force `NavigationSplitViewVisibility.doubleColumn`, do **not** toggle `columnVisibility` to reveal the detail panel, and do **not** wrap `selectedApplication` changes in `withAnimation`. Each of these is a known regression source — the app must explicitly switch between a 2-column (no selection) and 3-column (selection) layout instead.
+- **Design system**: it lives in `Pipeline/DesignSystem/`. Views use its tokens (`DesignSystem.Colors`, `Spacing`, `Radius`), the type scale (`.typography(_:)`), the button styles (`.ink`, `.quiet`, `.ghost`) and `Icon`/`AppIcon` (Phosphor glyphs in `Assets.xcassets/Phosphor`), not raw colours, system fonts or SF Symbols. Ink is the accent, and colour is reserved for application stage (`DesignSystem.Stage`). The exception is system menus and sheet toolbars, which keep SF Symbol `Label`s.
+- **`MainView` panel layout, the Mac shell (see AGENTS.md "Panel Layout Guardrails")**: do **not** force `NavigationSplitViewVisibility.doubleColumn`, do **not** toggle `columnVisibility` to reveal the detail panel, and do **not** wrap `selectedApplication` changes in `withAnimation`. Each of these is a known regression source — the app must explicitly switch between a 2-column (no selection) and 3-column (selection) layout instead.
 - **Custom user values** (custom statuses, sources, interview stages) live in `UserDefaults` via helpers in `Constants.swift` and are **deduplicated case-insensitively**. Don't write to those keys without going through the helpers.
 - **Reminder sync**: `NotificationService` keys notifications as `followup-<application-id>-...`. Reminder sync runs automatically when an application changes or when notification settings change; archived items, missing follow-up dates, and past dates clear pending reminders.
 - **CHANGELOG**: keep entries under `## [Unreleased]` grouped **by feature**, not by commit. If multiple commits refine the same feature in one release cycle, update the existing bullet — don't append near-duplicate bullets.
@@ -84,6 +97,5 @@ URL → WebContentProvider (URLSession primary, WKWebView fallback for JS-heavy 
 
 - `AGENTS.md` — repository-wide engineering guidelines and the panel-layout guardrails (read this when touching `MainView`).
 - `runlocal.md` — local Xcode/signing/iCloud setup, simulator commands, troubleshooting.
-- `TESTING_EXTENSIONS.md` — manual test plan for the Safari and Chrome extensions, supported sites list, and native-host troubleshooting.
 - `WORKFLOW.md` — sequence diagrams for app launch, AI parsing, reminder sync, and the data model ER diagram.
 - `plans/` — design notes for in-progress features (configured via `.claude/settings.local.json` `plansDirectory`).
