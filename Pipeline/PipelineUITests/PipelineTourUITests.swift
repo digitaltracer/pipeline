@@ -1,0 +1,1393 @@
+import XCTest
+
+/// Walks the iPhone and Mac apps and saves screen or app-window screenshots. Both use a throwaway store with
+/// sample data, so nothing real is read or written.
+/// Skipped unless `PIPELINE_TOUR` is set (`TEST_RUNNER_PIPELINE_TOUR=1` from xcodebuild).
+final class PipelineTourUITests: XCTestCase {
+    private var app: XCUIApplication!
+    private var shotCount = 0
+
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    #if !os(macOS)
+    private func shot(_ name: String) {
+        shotCount += 1
+        usleep(700_000)
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = String(format: "%02d-%@", shotCount, name)
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @discardableResult
+    private func tap(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 8) -> Bool {
+        guard element.waitForExistence(timeout: timeout) else {
+            XCTFail("no \(what)")
+            shot("missing-\(what.replacingOccurrences(of: " ", with: "-"))")
+            return false
+        }
+        element.tap()
+        return true
+    }
+
+    private func screenPoint(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+
+    private func tab(_ section: String) {
+        tap(app.buttons["tab-\(section)"].firstMatch, "\(section) tab")
+    }
+
+    /// Opens an old section name in the new navigation: Insights tabs, Pipeline filters and Toolkit rows.
+    private func open(_ section: String) {
+        let insights = ["Dashboard": "Search", "Weekly Digest": "This week", "Cost Center": "AI spend"]
+        switch section {
+        case "Dashboard", "Weekly Digest", "Cost Center":
+            tab("insights")
+            tap(app.buttons["segment-\(insights[section] ?? "")"].firstMatch, "\(section) segment", timeout: 4)
+        case "Upcoming", "Today":
+            tab("today")
+        case "Discover":
+            tab("discover")
+        case "Integrations", "Contacts", "Resume", "Prep", "Compare Offers":
+            openToolkitRow(section == "Compare Offers" ? "Compare offers" : section)
+        default:
+            tab("pipeline")
+            let chip = app.buttons["filter-\(section)"].firstMatch
+            // The chips scroll sideways; drag the row until this one is on screen.
+            for _ in 0..<3 where chip.waitForExistence(timeout: 4) {
+                let frame = chip.frame
+                let offRight = frame.maxX > app.frame.maxX - 4
+                guard offRight || frame.minX < 4 else { break }
+                let y = frame.midY / app.frame.height
+                screenPoint(offRight ? 0.8 : 0.2, y).press(forDuration: 0.05, thenDragTo: screenPoint(offRight ? 0.2 : 0.8, y))
+            }
+            tap(chip, "\(section) filter", timeout: 4)
+        }
+        sleep(1)
+    }
+
+    /// An application row in Pipeline, found by any text it shows.
+    private func row(_ text: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    /// The Toolkit hub; tapping the current tab again returns it to its first screen.
+    private func openToolkitHub() {
+        tab("toolkit")
+        if !app.staticTexts["What supports the search"].waitForExistence(timeout: 2) { tab("toolkit") }
+    }
+
+    private func openToolkitRow(_ title: String) {
+        openToolkitHub()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        var swipes = 0
+        while !(row.exists && row.isHittable) && swipes < 3 { app.swipeUp(); swipes += 1 }
+        tap(row, "\(title) row", timeout: 4)
+    }
+
+    /// Opens one settings pane from the Toolkit hub by its identifier, such as "aiProvider".
+    @discardableResult
+    private func openSettingsPane(_ pane: String) -> Bool {
+        openToolkitHub()
+        let row = app.buttons["settings-\(pane)"].firstMatch
+        var swipes = 0
+        while !(row.exists && row.isHittable) && swipes < 4 { app.swipeUp(); swipes += 1 }
+        return tap(row, "\(pane) settings")
+    }
+
+    private func scrollShots(_ name: String, pages: Int) {
+        shot(name)
+        for page in 1...pages {
+            app.swipeUp()
+            shot("\(name)-\(page)")
+        }
+    }
+
+    #endif
+
+    private func launch(extraArguments: [String] = []) throws {
+        guard ProcessInfo.processInfo.environment["PIPELINE_TOUR"] != nil else {
+            throw XCTSkip("set TEST_RUNNER_PIPELINE_TOUR=1")
+        }
+        app = XCUIApplication()
+        app.launchArguments = ["-uiTestIsolatedStore"] + extraArguments
+        app.launch()
+    }
+
+    #if !os(macOS)
+    /// Swipes up until the element can be tapped, then taps it.
+    @discardableResult
+    private func scrollToAndTap(_ element: XCUIElement, _ what: String, maxSwipes: Int = 8) -> Bool {
+        var swipes = 0
+        while !(element.exists && element.isHittable) && swipes < maxSwipes {
+            app.swipeUp()
+            swipes += 1
+        }
+        guard element.exists, element.isHittable else {
+            XCTFail("no \(what)")
+            shot("missing-\(what.replacingOccurrences(of: " ", with: "-"))")
+            return false
+        }
+        element.tap()
+        return true
+    }
+
+    /// Every section, the Prep screens and the sheets changed for iPhone.
+    func testTour() throws {
+        try launch()
+
+        // A first run shows the intro; skipping it is what a person would do.
+        let skip = app.buttons["Skip Tour"].firstMatch
+        if skip.waitForExistence(timeout: 12) { skip.tap() }
+
+        XCTAssertTrue(app.buttons["tab-today"].firstMatch.waitForExistence(timeout: 20))
+        shot("home")
+
+        open("Dashboard")
+        scrollShots("dashboard", pages: 4)
+
+        for section in ["Weekly Digest", "Upcoming", "Integrations", "Contacts", "Resume"] {
+            open(section)
+            shot(section.lowercased().replacingOccurrences(of: " ", with: "-"))
+        }
+
+        open("Cost Center")
+        scrollShots("cost-center", pages: 3)
+
+        // Prep: list, a finished plan, a plan that waits for review, and the new-plan form.
+        open("Prep")
+        shot("prep-list")
+
+        if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Senior Backend Engineer'")).firstMatch, "seeded plan") {
+            scrollShots("prep-plan", pages: 3)
+            let gap = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Production Kubernetes experience'")).element(boundBy: 0)
+            if gap.exists, gap.isHittable {
+                gap.tap()
+                shot("prep-plan-gap-expanded")
+            }
+            scrollShots("prep-plan-lower", pages: 3)
+            for _ in 0..<8 { app.swipeDown() }
+            tap(app.buttons["All prep plans"].firstMatch, "back to plans")
+        }
+
+        if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Platform Engineer'")).firstMatch, "review plan") {
+            scrollShots("prep-review", pages: 1)
+            for _ in 0..<3 { app.swipeDown() }
+            tap(app.buttons["All prep plans"].firstMatch, "back to plans")
+        }
+
+        if tap(app.buttons["New prep plan"].firstMatch, "New prep plan") {
+            shot("new-prep-plan")
+            tap(app.buttons["Paste text"].firstMatch, "Paste text source", timeout: 3)
+            shot("new-prep-plan-paste")
+            app.swipeUp()
+            shot("new-prep-plan-lower")
+            tap(app.buttons["Cancel"].firstMatch, "Cancel")
+        }
+
+        // Applications: list, detail with the prep button, and the three sheets that used to be too wide.
+        open("All Applications")
+        shot("applications")
+
+        if tap(app.buttons["add-item"].firstMatch, "add application") {
+            shot("add-application")
+            tap(app.buttons["Cancel"].firstMatch, "Cancel")
+            let discard = app.buttons["Discard"].firstMatch
+            if discard.waitForExistence(timeout: 1) { discard.tap() }
+        }
+
+        if tap(row("Northwind"), "seeded application") {
+            shot("application-detail")
+            tap(app.buttons["segment-Match"].firstMatch, "Match tab")
+            if scrollToAndTap(app.buttons["Open prep plan"].firstMatch, "Open prep plan") {
+                shot("application-prep-plan")
+                tap(app.buttons["Done"].firstMatch, "Done")
+            }
+        }
+    }
+
+    /// The intro, one screenshot per step. Simulator only: finishing it changes a synced setting.
+    func testOnboarding() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #else
+        try launch(extraArguments: ["-hasCompletedOnboarding", "NO"])
+
+        guard app.buttons["Skip Tour"].firstMatch.waitForExistence(timeout: 20) else {
+            XCTFail("intro did not appear")
+            return
+        }
+        shot("onboarding-1")
+        for step in 2...7 {
+            guard app.buttons["Next"].firstMatch.exists else { break }
+            app.buttons["Next"].firstMatch.tap()
+            shot("onboarding-\(step)")
+            app.swipeUp()
+            shot("onboarding-\(step)-lower")
+        }
+        #endif
+    }
+
+    /// Settings and the Custom provider. Simulator only: picking a provider changes a synced setting.
+    func testSettingsAndCustomProvider() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("simulator only")
+        #else
+        try launch()
+
+        let skip = app.buttons["Skip Tour"].firstMatch
+        if skip.waitForExistence(timeout: 15) { skip.tap() }
+
+        XCTAssertTrue(app.buttons["tab-today"].firstMatch.waitForExistence(timeout: 20))
+        guard openSettingsPane("aiProvider") else { return }
+        shot("ai-provider")
+
+        if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Custom'")).firstMatch, "Custom provider card") {
+            shot("ai-provider-custom")
+            let domain = app.textFields.matching(NSPredicate(format: "placeholderValue == 'example.com/llm'")).firstMatch
+            if domain.waitForExistence(timeout: 4) {
+                domain.tap()
+                domain.typeKey("a", modifierFlags: .command)
+                domain.typeText("example.com/llm")
+                shot("ai-provider-custom-domain")
+            } else {
+                app.swipeUp()
+                shot("ai-provider-custom-lower")
+            }
+        }
+        #endif
+    }
+    #endif
+}
+
+#if os(iOS)
+extension PipelineTourUITests {
+    private func beginCapture() throws {
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES"])
+        if app.buttons["Skip Tour"].exists { app.buttons["Skip Tour"].tap() }
+        XCTAssertTrue(app.buttons["tab-today"].waitForExistence(timeout: 12))
+    }
+
+    private func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+
+    private func button(_ label: String) -> XCUIElement { app.buttons[label].firstMatch }
+
+    @discardableResult
+    private func choose(_ label: String) -> Bool {
+        let candidates = app.buttons.matching(identifier: label)
+        let first = candidates.firstMatch
+        guard first.exists else { return false }
+        guard let item = first.isHittable ? first : candidates.allElementsBoundByIndex.last(where: { $0.isHittable }),
+              item.isEnabled else { return false }
+        item.tap()
+        return true
+    }
+
+    private func slug(_ name: String) -> String {
+        name.lowercased().replacingOccurrences(of: " ", with: "-")
+    }
+
+    // Compare the content below the status bar at thumbnail size to stop at the last page.
+    private func thumbnail(_ shot: XCUIScreenshot) -> [UInt8] {
+        var pixels = [UInt8](repeating: 0, count: 96 * 192)
+        guard let image = shot.image.cgImage else { return pixels }
+        pixels.withUnsafeMutableBytes { bytes in
+            guard let ctx = CGContext(data: bytes.baseAddress, width: 96, height: 192,
+                bitsPerComponent: 8, bytesPerRow: 96, space: CGColorSpaceCreateDeviceGray(),
+                bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
+            ctx.interpolationQuality = .medium
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: 96, height: 192))
+        }
+        return Array(pixels.dropFirst(12 * 96).dropLast(5 * 96))
+    }
+
+    @discardableResult
+    private func pages(_ name: String, detail: Bool = false, limit: Int = 36) -> Int {
+        var previous: [UInt8] = []
+        for page in 1...limit {
+            usleep(550_000)
+            let screen = XCUIScreen.main.screenshot()
+            let pixels = thumbnail(screen)
+            if !previous.isEmpty {
+                let changed = zip(pixels, previous).filter { abs(Int($0) - Int($1)) > 8 }.count
+                if changed < 12 { return page - 1 }
+            }
+            previous = pixels
+            shotCount += 1
+            let image = XCTAttachment(screenshot: screen)
+            image.name = String(format: "%03d-%@-p%02d", shotCount, name, page)
+            image.lifetime = .keepAlways
+            add(image)
+            point(0.075, detail ? 0.76 : 0.80).press(forDuration: 0.02, thenDragTo: point(0.075, detail ? 0.35 : 0.24),
+                                    withVelocity: .default, thenHoldForDuration: 0.22)
+        }
+        return limit
+    }
+
+    private func scrollTo(_ item: XCUIElement, down: Bool = false, limit: Int = 14) -> Bool {
+        for _ in 0...limit {
+            if item.exists, item.isHittable { return true }
+            point(0.075, down ? 0.35 : 0.76).press(forDuration: 0.02,
+                thenDragTo: point(0.075, down ? 0.76 : 0.35), withVelocity: .default,
+                thenHoldForDuration: 0.16)
+        }
+        return false
+    }
+
+    func testCaptureSections() throws {
+        try beginCapture()
+        for section in ["today", "pipeline", "discover", "insights", "toolkit"] {
+            tab(section)
+            pages("section-" + section)
+        }
+        open("Dashboard")
+        pages("dashboard")
+        // Re-tapping the tab returns to the top, where the window chips are. The rate rolls to the cycle's figure.
+        tab("insights")
+        if button("window-This cycle").waitForExistence(timeout: 4), choose("window-This cycle") {
+            shot("dashboard-this-cycle-rolling")
+            sleep(1)
+            shot("dashboard-this-cycle")
+        }
+        for section in ["Weekly Digest", "Cost Center", "Upcoming", "Integrations", "Discover"] {
+            open(section)
+            pages(slug(section))
+        }
+        if scrollTo(button("Watchlist"), down: true, limit: 3), choose("Watchlist") {
+            pages("discover-watchlist")
+            _ = choose("Done")
+        }
+        for filter in ["Saved", "Applied", "Interviewing", "Offered", "Rejected", "Archived", "All Applications"] {
+            open(filter)
+            pages("filter-" + slug(filter))
+        }
+        if choose("sort-filter") {
+            pages("pipeline-sort-filter")
+            _ = choose("Show all")
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show '")).allElementsBoundByIndex.last?.tap()
+        }
+        let search = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Search company'")).firstMatch
+        if search.exists, search.isHittable {
+            search.tap()
+            search.typeText("Northwind")
+            shot("search-matching")
+            search.typeText("zzz")
+            shot("search-empty")
+        }
+    }
+
+    func testCaptureSettings() throws {
+        try beginCapture()
+        openToolkitHub()
+        pages("settings-root")
+        for pane in ["aiProvider", "searchProfile", "integrations", "notifications", "appearance", "privacy"] {
+            guard openSettingsPane(pane) else { continue }
+            pages("settings-" + pane)
+            if pane == "privacy" {
+                let policy = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Privacy policy'")).firstMatch
+                if scrollTo(policy, down: true, limit: 6) || policy.exists, tap(policy, "privacy policy") {
+                    pages("privacy-policy")
+                    app.navigationBars.buttons.element(boundBy: 0).tap()
+                }
+            }
+        }
+    }
+
+    func testCaptureContacts() throws {
+        try beginCapture()
+        open("Contacts")
+        pages("contacts-empty")
+        guard choose("add-contact") else { return }
+        pages("contact-new")
+        let name = app.textFields["Full name"]
+        guard name.waitForExistence(timeout: 4) else { return }
+        name.tap()
+        name.typeText("Jamie Rivera")
+        let recruiter = app.buttons["Recruiter"].firstMatch
+        if recruiter.exists { recruiter.tap() }
+        shot("contact-new-filled")
+        guard choose("Save contact") else { return }
+        shot("contacts-directory")
+        guard tap(row("Jamie Rivera"), "Jamie Rivera") else { return }
+        pages("contact-detail")
+        if choose("contact-more"), tap(app.buttons["Edit contact"].firstMatch, "Edit contact") {
+            pages("contact-edit")
+        }
+    }
+
+    func testCaptureForms() throws {
+        try beginCapture()
+        open("All Applications")
+        guard choose("add-item") else { return }
+        pages("new-application")
+        if choose("more-fields") {
+            pages("new-application-details")
+        }
+    }
+
+    func testCaptureResume() throws {
+        try beginCapture()
+        open("Resume")
+        pages("resume-preview")
+        _ = scrollTo(button("segment-Source"), down: true, limit: 8)
+        if choose("segment-Source") { pages("resume-source") }
+        let history = button("History")
+        if scrollTo(history, limit: 8), choose("History") {
+            pages("resume-history")
+            _ = choose("Close")
+        }
+        _ = scrollTo(button("Add Skill"), down: true, limit: 8)
+        if choose("Add Skill") { pages("resume-add-skill") }
+    }
+
+    private func openSample() throws {
+        try beginCapture()
+        open("All Applications")
+        XCTAssertTrue(tap(row("Northwind"), "Northwind"))
+    }
+
+    /// Scrolls the application screen back up to its tabs without overshooting.
+    /// Pulling down at the top dismisses a zoom push, so it drags only while no tab is on screen.
+    private func backToTabs() {
+        for _ in 0...8 {
+            if visibleTab("Overview") != nil { return }
+            point(0.075, 0.35).press(forDuration: 0.02, thenDragTo: point(0.075, 0.76), withVelocity: .default,
+                                     thenHoldForDuration: 0.16)
+        }
+    }
+
+    /// The tab on screen by frame: the pinned copy can report not hittable while drawn.
+    private func visibleTab(_ name: String) -> XCUIElement? {
+        let bottom = app.frame.maxY
+        return app.buttons.matching(identifier: "segment-\(name)").allElementsBoundByIndex.first {
+            $0.exists && !$0.frame.isEmpty && $0.frame.minY >= 0 && $0.frame.maxY <= bottom
+        }
+    }
+
+    private func applicationTab(_ name: String) {
+        backToTabs()
+        if let tab = visibleTab(name) { tab.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        usleep(400_000)
+    }
+
+    func testCaptureApplication() throws {
+        try openSample()
+        for tab in ["Overview", "Activity", "Match", "People", "Docs"] {
+            applicationTab(tab)
+            pages("application-tab-" + slug(tab), detail: true)
+            backToTabs()
+        }
+        applicationTab("Overview")
+        if choose("edit-application") {
+            pages("application-edit")
+            _ = choose("Cancel")
+        }
+        if choose("stage-track") {
+            shot("detail-status-menu")
+            _ = choose("Interviewing")
+        }
+        if choose("more-actions") {
+            shot("detail-more-menu")
+            if choose("Priority") {
+                shot("detail-priority-menu")
+                _ = choose("Medium")
+            } else {
+                point(0.15, 0.5).tap()
+            }
+        }
+        for kind in ["Note", "Email", "Call", "Text", "Interview"] {
+            guard choose("log-activity") else { return }
+            if !choose(kind) { _ = choose("Cancel"); continue }
+            pages("application-" + slug(kind))
+            if kind == "Interview", choose("Save Activity") { continue }
+            _ = choose("Cancel")
+        }
+        for item in ["Follow up", "Cover letter", "Interview prep", "Interview learnings", "Debrief latest"] {
+            guard choose("AI tools") else { return }
+            if item == "Follow up" { shot("application-ai-menu") }
+            guard choose(item) else { point(0.15, 0.5).tap(); continue }
+            pages("application-" + slug(item))
+            if !choose("Cancel") { _ = choose("Close") }
+        }
+        applicationTab("Overview")
+        pages("application-interviewing-header", detail: true)
+        applicationTab("Activity")
+        pages("application-interview-timeline", detail: true)
+        // The application is pushed in the Pipeline tab: the edge swipe goes back and the dock returns.
+        if !choose("Close") { _ = choose("Done") }
+        XCTAssertTrue(button("segment-Overview").waitForExistence(timeout: 4) || button("Back").exists)
+        point(0.01, 0.5).press(forDuration: 0.05, thenDragTo: point(0.9, 0.5))
+        XCTAssertTrue(button("sort-filter").waitForExistence(timeout: 4), "Edge swipe did not return to Pipeline")
+        XCTAssertTrue(button("tab-pipeline").waitForExistence(timeout: 2), "Dock did not come back")
+        shot("application-swipe-back")
+        // Opened from Today, it is pushed in Today and the back button returns there.
+        tab("today")
+        let fromToday = app.buttons.matching(NSPredicate(format: "label == 'Application'")).firstMatch
+        if scrollTo(fromToday, limit: 4) {
+            fromToday.tap()
+            XCTAssertTrue(button("segment-Overview").waitForExistence(timeout: 4), "Today did not open the application")
+            shot("application-from-today")
+            _ = choose("Back")
+            XCTAssertTrue(button("tab-today").waitForExistence(timeout: 4), "Back did not return to Today")
+        }
+    }
+
+    func testCaptureWorkspaces() throws {
+        try beginCapture()
+        open("Dashboard")
+        if choose("cycles-goals") {
+            pages("dashboard-cycles-goals")
+            _ = choose("Done")
+        }
+        open("Weekly Digest")
+        if choose("Generate now") {
+            sleep(2)
+            pages("weekly-digest-generated")
+        }
+        open("Integrations")
+        let linkedIn = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'LinkedIn'")).firstMatch
+        if scrollTo(linkedIn, limit: 4) {
+            linkedIn.tap()
+            pages("integrations-linkedin")
+        }
+        open("Cost Center")
+        pages("cost-center")
+        if scrollTo(button("prices-per-million"), limit: 6), choose("prices-per-million") {
+            pages("cost-center-prices")
+            _ = choose("Done")
+        }
+        open("Prep")
+        if choose("New prep plan") {
+            for source in ["Job URL", "Application", "Paste text"] {
+                if choose(source) { pages("new-prep-" + slug(source)) }
+            }
+        }
+    }
+
+    func testCaptureMoreDetail() throws {
+        try openSample()
+        pages("application-detail", detail: true)
+        guard choose("more-actions"), choose("Show all sections") else { return }
+        for tab in ["Overview", "Activity", "Match", "People", "Docs"] {
+            applicationTab(tab)
+            pages("application-all-sections-" + slug(tab), detail: true)
+            backToTabs()
+        }
+        applicationTab("Overview")
+        let more = button("more-details")
+        if scrollTo(more, limit: 4) { more.tap(); shot("application-more-fields") }
+        backToTabs()
+        applicationTab("Match")
+        if scrollTo(button("Open prep plan"), limit: 6), choose("Open prep plan") {
+            pages("linked-prep-plan")
+            _ = choose("Done")
+        }
+        for (item, name, close, tab) in [("Manage", "manage-contacts", "Done", "People"),
+                                         ("History", "document-history", "Close", "Docs"),
+                                         ("Tailor Resume", "tailor-resume", "Close", "Docs")] {
+            applicationTab(tab)
+            if scrollTo(button(item), limit: 5), choose(item) {
+                pages(name)
+                _ = choose(close)
+            }
+        }
+        applicationTab("Docs")
+        if scrollTo(button("add-link"), limit: 6) {
+            shot("document-add-row")
+            if choose("add-link") { pages("document-link"); _ = choose("Cancel") }
+        }
+        if scrollTo(button("add-note"), limit: 6), choose("add-note") { pages("document-note"); _ = choose("Cancel") }
+        applicationTab("Overview")
+        if scrollTo(button("Manual"), limit: 6), choose("Manual") {
+            shot("application-manual-tasks")
+            if choose("Add task") { pages("application-add-task"); _ = choose("Cancel") }
+        }
+        applicationTab("People")
+        let research = button("Research")
+        if scrollTo(research, limit: 8), choose("Research") {
+            pages("company-workspace-research")
+            for tab in ["Overview", "Salary"] {
+                let control = button(tab)
+                if scrollTo(control, down: true, limit: 4), choose(tab) { pages("company-workspace-" + slug(tab)) }
+            }
+        }
+    }
+
+    func testCaptureOnboardingPages() throws {
+        try launch(extraArguments: ["-hasCompletedOnboarding", "NO"])
+        guard button("Skip Tour").waitForExistence(timeout: 12) else { return }
+        for step in 1...7 {
+            pages("intro-step-\(step)")
+            if step < 7, !choose("Next") { break }
+        }
+    }
+
+    func testCapturePrepPages() throws {
+        try beginCapture()
+        open("Prep")
+        let plan = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Senior Backend Engineer'")).firstMatch
+        guard tap(plan, "seeded plan") else { return }
+        pages("prep-finished")
+        let gap = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Production Kubernetes experience'")).firstMatch
+        if gap.isHittable { gap.tap(); pages("prep-kubernetes") }
+        let covered = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Covered by your resume'")).firstMatch
+        if covered.isHittable { covered.tap(); pages("prep-resume-evidence") }
+    }
+
+    func testCaptureFormMenus() throws {
+        try beginCapture()
+        open("All Applications")
+        guard choose("add-item"), scrollTo(button("more-fields"), limit: 4), choose("more-fields") else { return }
+        for row in ["Seniority", "Search cycle", "Status", "Add custom status", "Priority", "Interview stage",
+                    "Add custom interview stage", "Source", "Add custom source", "Platform", "Currency"] {
+            let item = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", row, row + ",")).firstMatch
+            guard scrollTo(item, limit: 2) else { continue }
+            item.tap()
+            shot("form-" + slug(row))
+            if row.hasPrefix("Add custom") { _ = choose("Cancel") }
+            else { point(0.03, 0.15).tap() }
+        }
+    }
+
+    func testCaptureRelatedStates() throws {
+        try openSample()
+        if choose("more-actions"), choose("Delete application"), app.alerts.firstMatch.waitForExistence(timeout: 2) {
+            shot("application-delete-confirmation")
+            _ = choose("Cancel")
+        }
+        if choose("stage-track"), choose("Rejected") {
+            if button("Skip").waitForExistence(timeout: 3) {
+                pages("application-rejection-log")
+                _ = choose("Skip")
+            }
+            pages("application-rejected-detail", detail: true)
+            applicationTab("Activity")
+            pages("application-rejected-activity", detail: true)
+        }
+        try beginCapture()
+        open("Resume")
+        if choose("Add Skill") {
+            let skill = app.textFields.containing(NSPredicate(format: "placeholderValue CONTAINS 'Kubernetes'")).firstMatch
+            let input = skill.exists ? skill : app.textFields.firstMatch
+            if input.isHittable {
+                input.tap()
+                input.typeText("Kubernetes")
+                if choose("Next") {
+                    shot("resume-skill-evidence")
+                    let experience = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Acme'")).firstMatch
+                    if experience.isHittable {
+                        experience.tap()
+                        let bullet = app.textViews.firstMatch
+                        if bullet.isHittable {
+                            bullet.tap()
+                            bullet.typeText("Deployed a sample Go service to Kubernetes.")
+                            if choose("Next") { pages("resume-skill-category") }
+                        }
+                    }
+                }
+            }
+        }
+        try beginCapture()
+        open("All Applications")
+        let card = row("Northwind")
+        card.press(forDuration: 1)
+        if choose("Set priority") { shot("application-card-priorities"); _ = choose("Medium") }
+        if card.isHittable {
+            card.press(forDuration: 1)
+            if choose("Delete"), !card.exists { pages("application-list-empty") }
+        }
+
+    }
+
+    func testCaptureOtherSheets() throws {
+        try beginCapture()
+        guard openSettingsPane("appearance") else { return }
+        XCTAssertTrue(app.staticTexts["Appearance"].waitForExistence(timeout: 4))
+        pages("settings-theme")
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-selectedAIProvider", "OpenAI"])
+        if button("tab-today").waitForExistence(timeout: 6), openSettingsPane("aiProvider") {
+            let model = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Model: gpt'")).firstMatch
+            if scrollTo(model, limit: 3) {
+                model.tap()
+                shot("settings-models-openai")
+            }
+        }
+        try beginCapture()
+        open("Dashboard")
+        if choose("cycles-goals") {
+            let importer = button("Import applications")
+            if scrollTo(importer, limit: 5), choose("Import applications") {
+                pages("dashboard-cycle-import")
+                _ = choose("Cancel")
+            }
+            _ = choose("Done")
+        }
+        open("Resume")
+        if scrollTo(button("History"), limit: 8), choose("History"), choose("Show diff") { pages("resume-history-diff") }
+        try beginCapture()
+        open("All Applications")
+        guard choose("add-item"), choose("more-fields") else { return }
+        captureCompensationFields()
+        try openSample()
+        applicationTab("Match")
+        let prep = button("Open prep plan")
+        if scrollTo(prep, limit: 3) { shot("application-job-match-expanded") }
+        applicationTab("Overview")
+        let manual = button("Manual")
+        if scrollTo(manual, limit: 8), choose("Manual") {
+            let task = button("Add task")
+            if scrollTo(task, limit: 3), choose("Add task") {
+                pages("application-add-task")
+                _ = choose("Cancel")
+            }
+        }
+        applicationTab("People")
+        let research = button("Research")
+        if scrollTo(research, limit: 6), choose("Research"), choose("Salary") {
+            let add = button("Add snapshot")
+            if scrollTo(add, limit: 4), choose("Add snapshot") { pages("company-new-salary-snapshot") }
+        }
+    }
+
+    private func captureCompensationFields() {
+        for (toggle, field) in [("Track expected compensation", "Expected base min"),
+                                ("Track final offer compensation", "Offer base")] {
+            let control = app.switches[toggle].firstMatch
+            guard scrollTo(control, limit: 6) else { continue }
+            control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            let firstField = app.textFields[field].firstMatch
+            if firstField.waitForExistence(timeout: 2), scrollTo(firstField, limit: 3) {
+                shot("form-" + slug(toggle))
+            }
+        }
+        if app.textFields["Offer base"].firstMatch.exists { pages("form-offer-compensation") }
+    }
+
+    func testCaptureMoreMenus() throws {
+        try beginCapture()
+        openToolkitHub()
+        app.swipeUp()
+        shot("toolkit-lower")
+        try beginCapture()
+        open("All Applications")
+        if choose("add-item"), choose("more-fields") { captureCompensationFields() }
+        try beginCapture()
+        open("Resume")
+        if choose("segment-Source") {
+            point(0.50, 0.77).press(forDuration: 0.02, thenDragTo: point(0.50, 0.36),
+                                    withVelocity: .default, thenHoldForDuration: 0.18)
+            shot("resume-editor-lower")
+        }
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-selectedAIProvider", "OpenAI"])
+        if button("tab-today").waitForExistence(timeout: 8), openSettingsPane("aiProvider") {
+            let value = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] 'Model: gpt-'")).firstMatch
+            if scrollTo(value, limit: 3) {
+                value.tap()
+                shot("settings-models-openai")
+            }
+        }
+    }
+
+    func testCaptureQuestionBank() throws {
+        try openSample()
+        guard choose("log-activity"), choose("Interview") else { return }
+        // The editor can initially display Note on its first presentation.
+        let interview = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Structured feedback'")).firstMatch
+        if interview.isHittable {
+            interview.tap()
+        } else {
+            app.staticTexts["Interview"].firstMatch.tap()
+        }
+        guard choose("Save Activity"), choose("AI tools"), choose("Interview learnings"),
+              choose("Question bank") else { XCTFail("Could not open Question bank"); return }
+        pages("application-question-bank")
+        for label in ["All categories", "All companies", "All stages"] {
+            if choose(label) {
+                shot("application-question-" + slug(label))
+                _ = choose(label)
+            }
+        }
+    }
+
+    func testCaptureProviderChoices() throws {
+        for provider in ["OpenAI", "Anthropic", "Google Gemini"] {
+            try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-selectedAIProvider", provider])
+            if button("Skip Tour").exists { _ = choose("Skip Tour") }
+            guard button("tab-today").waitForExistence(timeout: 6), openSettingsPane("aiProvider") else { continue }
+            pages("settings-provider-" + slug(provider))
+            let model = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model:'")).firstMatch
+            if scrollTo(model, down: true, limit: 2), tap(model, "model menu") {
+                shot("settings-models-" + slug(provider))
+            }
+        }
+    }
+
+    func testCaptureOffers() throws {
+        try beginCapture()
+        open("All Applications")
+        let sample = row("Northwind")
+        sample.press(forDuration: 1)
+        shot("application-card-menu")
+        guard choose("Change status") else { return }
+        shot("application-status-menu")
+        guard choose("Offered") else { return }
+        let second = row("Contoso")
+        guard second.waitForExistence(timeout: 4) else { return }
+        second.press(forDuration: 1)
+        guard choose("Change status"), choose("Offered") else { return }
+        open("Compare Offers")
+        pages("compare-offers")
+        let factor = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Add a factor'")).firstMatch
+        if scrollTo(factor, down: true, limit: 8), tap(factor, "Add a factor") { shot("offer-custom-factor") }
+    }
+}
+#endif
+
+#if os(macOS)
+extension PipelineTourUITests {
+    private var window: XCUIElement { app.windows.firstMatch }
+    private var surface: XCUIElement {
+        let sheet = window.sheets.firstMatch
+        return sheet.exists ? sheet : window
+    }
+
+    private func macPoint(_ target: XCUIElement, _ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+        target.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+
+    @discardableResult
+    private func macClick(_ name: String, in target: XCUIElement? = nil, text: Bool = false) -> Bool {
+        let root = target ?? surface
+        let matches = root.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ OR title == %@ OR identifier == %@ OR label BEGINSWITH %@ OR title BEGINSWITH %@",
+                        name, name, name, name + ",", name + ","))
+        for item in matches.allElementsBoundByIndex where item.isEnabled {
+            guard [.button, .radioButton, .popUpButton, .menuButton, .checkBox, .menuItem, .disclosureTriangle].contains(item.elementType)
+                    || (text && item.elementType == .staticText) else { continue }
+            item.click()
+            return true
+        }
+        if text {
+            let caption = root.staticTexts.matching(NSPredicate(format: "value == %@ OR value BEGINSWITH %@", name, name + ",")).firstMatch
+            if caption.exists {
+                caption.click()
+                return true
+            }
+        }
+        print("Could not select \(name)")
+        return false
+    }
+
+    private func macScroll(_ target: XCUIElement, _ amount: CGFloat, x: CGFloat = 0.78) {
+        macPoint(target, x, 0.57).scroll(byDeltaX: 0, deltaY: amount)
+        usleep(220_000)
+    }
+
+    private func macAttach(_ snap: XCUIScreenshot, _ name: String) {
+        shotCount += 1
+        let attachment = XCTAttachment(screenshot: snap)
+        attachment.name = String(format: "%03d-%@", shotCount, name)
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func macShot(_ name: String, target: XCUIElement? = nil) {
+        usleep(280_000)
+        macAttach((target ?? surface).screenshot(), name)
+    }
+
+    private func macPixels(_ snap: XCUIScreenshot) -> [UInt8] {
+        var pixels = [UInt8](repeating: 0, count: 160 * 112)
+        var rect = CGRect(origin: .zero, size: snap.image.size)
+        guard let image = snap.image.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return pixels }
+        pixels.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: 160, height: 112, bitsPerComponent: 8,
+                bytesPerRow: 160, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
+            ctx.interpolationQuality = .medium
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: 160, height: 112))
+        }
+        return pixels
+    }
+
+    private func macPages(_ name: String, target: XCUIElement? = nil, x: CGFloat = 0.78) {
+        let root = target ?? surface
+        if name.hasPrefix("settings-") || name.contains("all-sections") || name.hasPrefix("onboarding-") {
+            macScroll(root, 8000, x: x)
+        }
+        var pageCount = 0
+        var previous = [UInt8]()
+        for page in 1...24 {
+            usleep(260_000)
+            let snap = root.screenshot()
+            let current = macPixels(snap)
+            if !previous.isEmpty, zip(previous, current).filter({ abs(Int($0) - Int($1)) > 10 }).count < 19 { break }
+            macAttach(snap, String(format: "%@-p%02d", name, page))
+            previous = current
+            pageCount = page
+            macScroll(root, -max(240, root.frame.height * 0.55), x: x)
+        }
+        if pageCount > 1 { macScroll(root, 10000, x: x) }
+    }
+
+    private func macDismiss() {
+        if !macClick("Cancel") && !macClick("Done") && !macClick("Close") {
+            app.typeKey(.escape, modifierFlags: [])
+        }
+        if app.dialogs.buttons["Discard"].firstMatch.exists { app.dialogs.buttons["Discard"].firstMatch.click() }
+    }
+
+    private func macSidebarRow(_ name: String) -> Bool {
+        let row = window.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", name)).firstMatch
+        guard row.exists, row.isEnabled else { return false }
+        row.click()
+        return true
+    }
+
+    /// Opens an old section name in the new sidebar: Insights tabs, Pipeline filters and the Toolkit group.
+    private func macSection(_ name: String) -> Bool {
+        let insights = ["Dashboard": "Search", "Weekly Digest": "This week", "Cost Center": "AI spend"]
+        let filters = ["All Applications", "Saved", "Applied", "Interviewing", "Offered", "Rejected", "Archived"]
+        if let segment = insights[name] {
+            return macSidebarRow("Insights") && macClick("segment-\(segment)")
+        }
+        if filters.contains(name) {
+            return macSidebarRow("Pipeline") && macClick("filter-\(name)")
+        }
+        switch name {
+        case "Upcoming": return macSidebarRow("Today")
+        case "New Contact": return macSidebarRow("Contacts") && macClick("New contact")
+        case "Integrations": return false
+        default: return macSidebarRow(name)
+        }
+    }
+
+    /// An application row, which reads as one element.
+    private func macRow(_ text: String) -> XCUIElement {
+        window.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    private func macShowAllSections() -> Bool {
+        let more = window.descendants(matching: .any).matching(identifier: "more-actions").firstMatch
+        guard more.exists else { return false }
+        more.click()
+        return macMenuItem("Show all sections")
+    }
+
+    /// Menu items belong to the app, not the window, and appear a moment after the click.
+    private func macMenuItem(_ name: String) -> Bool {
+        let item = app.menuItems[name].firstMatch
+        guard item.waitForExistence(timeout: 2) else { app.typeKey(.escape, modifierFlags: []); return false }
+        item.click()
+        return true
+    }
+
+    private func macOpenRow(_ text: String) -> Bool {
+        let row = macRow(text)
+        guard row.exists else { return false }
+        row.click()
+        return true
+    }
+
+    private func macDetail() {
+        let row = macRow("Northwind")
+        guard row.exists else { return }
+        row.click()
+        for tab in ["Overview", "Activity", "Match", "People", "Docs"] where macClick("segment-\(tab)") {
+            macPages("application-tab-" + tab.lowercased(), x: 0.85)
+        }
+        _ = macClick("segment-Overview")
+        if macShowAllSections() {
+            macPages("application-all-sections", x: 0.85)
+        }
+        if macClick("edit-application") {
+            macPages("application-edit")
+            macDismiss()
+        }
+    }
+
+    private func macApplications() {
+        guard macSection("All Applications") else { return }
+        macShot("applications-two-columns")
+        let corner = macPoint(window, 0, 0).withOffset(CGVector(dx: window.frame.width - 2, dy: window.frame.height - 2))
+        let delta = max(-270, 880 - window.frame.width)
+        corner.click(forDuration: 0.15, thenDragTo: corner.withOffset(CGVector(dx: delta, dy: -140)))
+        macShot("applications-narrow")
+        let left = macPoint(window, 0, 0.5).withOffset(CGVector(dx: 1, dy: 0))
+        left.click(forDuration: 0.12, thenDragTo: left.withOffset(CGVector(dx: -min(350, max(0, window.frame.minX - 6)), dy: 0)))
+        let right = macPoint(window, 1, 0.5).withOffset(CGVector(dx: -1, dy: 0))
+        let screenRight = NSScreen.main?.frame.maxX ?? window.frame.maxX
+        right.click(forDuration: 0.12, thenDragTo: right.withOffset(CGVector(dx: max(0, screenRight - window.frame.maxX - 6), dy: 0)))
+        macShot("applications-wide")
+        if macClick("segment-Board") {
+            macPages("kanban")
+            macPoint(window, 0.76, 0.70).scroll(byDeltaX: -1500, deltaY: 0)
+            macShot("kanban-right")
+            _ = macClick("segment-List")
+        }
+        let field = window.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "Search company")).firstMatch
+        if field.exists {
+            field.click()
+            field.typeText("Northwind")
+            usleep(600_000)
+            macShot("search-matching")
+            field.typeText("zzz")
+            usleep(600_000)
+            macShot("search-empty")
+            field.typeKey("a", modifierFlags: .command)
+            field.typeKey(.delete, modifierFlags: [])
+            usleep(500_000)
+        }
+        if macSection("New Application") {
+            macPages("add-application")
+            if macClick("more-fields") { macPages("add-application-details") }
+            macDismiss()
+        }
+        macDetail()
+    }
+
+    private func macContacts() {
+        guard macSection("New Contact") else { return }
+        macPages("contact-editor-new")
+        let field = surface.textFields.matching(NSPredicate(format: "placeholderValue == 'Their name'")).firstMatch
+        guard field.exists else { macDismiss(); return }
+        field.click()
+        field.typeText("Jamie Rivera")
+        guard macClick("Save contact") else { macDismiss(); return }
+        macShot("contacts-populated")
+        if macClick("Jamie Rivera", text: true) {
+            macPages("contact-detail", x: 0.86)
+            if macClick("Edit") || macClick("pencil") {
+                macPages("contact-editor-edit")
+                macDismiss()
+            }
+        }
+    }
+
+    private func macPrep() {
+        for (term, name) in [("Senior Backend Engineer", "prep-plan"), ("Platform Engineer", "prep-review")] {
+            let plan = surface.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ OR title CONTAINS[c] %@", term, term)).firstMatch
+            if plan.exists {
+                plan.click()
+                macPages(name)
+                _ = macClick("All prep plans")
+            }
+        }
+        if macClick("New prep plan") {
+            macPages("new-prep-plan")
+            for source in ["Application", "Paste text"] where macClick(source) {
+                macPages("new-prep-" + source.lowercased().replacingOccurrences(of: " ", with: "-"))
+            }
+            macDismiss()
+        }
+    }
+
+    func testMacTour() throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme])
+        guard window.waitForExistence(timeout: 12) else { XCTFail("Missing sample app window"); return }
+        for name in ["Today", "Dashboard", "Weekly Digest", "Discover", "All Applications", "Saved",
+                     "Applied", "Interviewing", "Offered", "Rejected", "Archived", "Contacts", "Resume", "Prep", "Cost Center"] {
+            guard macSection(name) else { continue }
+            macPages(name.lowercased().replacingOccurrences(of: " ", with: "-"))
+            switch name {
+            case "Discover":
+                if macClick("Watchlist") { macPages("discover-watchlist"); macDismiss() }
+            case "Dashboard":
+                if macClick("cycles-goals") { macPages("dashboard-cycles"); macDismiss() }
+            case "Contacts": macContacts()
+            case "Resume":
+                if macClick("Preview") { macPages("resume-preview") }
+                if macClick("History") { macPages("resume-history"); macDismiss() }
+            case "Prep": macPrep()
+            default: break
+            }
+        }
+        macApplications()
+        app.terminate()
+        try launch(extraArguments: ["-hasCompletedOnboarding", "NO", "-appearanceMode", theme])
+        guard window.waitForExistence(timeout: 10), surface.buttons["Skip Tour"].firstMatch.waitForExistence(timeout: 5) else { return }
+        for step in 1...7 {
+            macPages("onboarding-\(step)")
+            if !macClick("Next") { break }
+        }
+        app.terminate()
+    }
+}
+#endif
+#if os(macOS)
+extension PipelineTourUITests {
+    private func macLaunchSample() throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme])
+        XCTAssertTrue(window.waitForExistence(timeout: 10))
+    }
+
+    private func macFill(_ placeholder: String, _ value: String, at x: CGFloat, _ y: CGFloat) -> Bool {
+        let field = surface.textFields.matching(NSPredicate(format: "identifier == %@ OR placeholderValue == %@", placeholder, placeholder)).firstMatch
+        if field.exists {
+            field.click()
+            field.typeText(value)
+        } else {
+            let form = window.sheets.firstMatch
+            guard form.exists, form.buttons["add-to-pipeline"].exists else { return false }
+            macPoint(form, x, y).click()
+            app.typeText(value)
+        }
+        return true
+    }
+
+    private func macCardStatus(_ company: String, _ status: String) -> Bool {
+        let card = macRow(company)
+        guard card.exists else { return false }
+        card.rightClick()
+        let menu = app.menuItems["Change status"].firstMatch
+        guard menu.exists else { app.typeKey(.escape, modifierFlags: []); return false }
+        menu.hover()
+        let item = app.menuItems[status].firstMatch
+        guard item.waitForExistence(timeout: 1) else { app.typeKey(.escape, modifierFlags: []); return false }
+        item.click()
+        return true
+    }
+
+    /// File > New Application (⌘N): off while the tour shows or a sheet is up, on otherwise.
+    func testMacNewApplicationCommand() throws {
+        try launch(extraArguments: ["-hasCompletedOnboarding", "NO"])
+        guard window.waitForExistence(timeout: 10) else { XCTFail("Missing sample app window"); return }
+        let item = app.menuBars.menuItems["New Application"]
+        XCTAssertTrue(surface.buttons["Skip Tour"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(item.exists, "New Application replaces New Window")
+        XCTAssertFalse(app.menuBars.menuItems["New Window"].exists, "New Window is gone")
+        XCTAssertFalse(item.isEnabled, "disabled while the tour shows")
+        surface.buttons["Skip Tour"].firstMatch.click()
+        sleep(1)
+        XCTAssertTrue(item.isEnabled, "enabled once the tour is gone")
+        app.typeKey("n", modifierFlags: .command)
+        XCTAssertTrue(window.sheets.firstMatch.waitForExistence(timeout: 4), "⌘N opens the new-application sheet")
+        macShot("new-application-from-command")
+        XCTAssertFalse(item.isEnabled, "disabled while the sheet is up")
+        app.terminate()
+    }
+
+    func testMacOffers() throws {
+        try macLaunchSample()
+        guard macSection("All Applications"), macCardStatus("Northwind", "Offered"), macCardStatus("Contoso", "Offered") else { return }
+        macShot("two-sample-offers")
+        if macSection("Compare Offers") {
+            macPages("compare-offers")
+            if macClick("Add factor") { macShot("offer-custom-factor"); macDismiss() }
+        }
+        app.terminate()
+    }
+
+    func testMacInterviewTimeline() throws {
+        try macLaunchSample()
+        guard macSection("All Applications"), macCardStatus("Northwind", "Interviewing"), macOpenRow("Northwind") else { return }
+        macPages("interviewing-detail", x: 0.87)
+        if macShowAllSections() { macPages("interviewing-all-sections", x: 0.87) }
+        for kind in ["Note", "Email", "Call", "Text", "Interview"] {
+            guard macClick("log-activity") else { break }
+            _ = macClick(kind)
+            macPages("activity-" + kind.lowercased())
+            if kind == "Interview", macClick("Save Activity") {
+                macShot("interview-logged")
+            } else { macDismiss() }
+        }
+        for item in ["Interview prep", "Interview learnings", "Debrief latest", "Follow up", "Cover letter"] {
+            guard macClick("AI tools") else { break }
+            guard macMenuItem(item) else { continue }
+            macPages("tool-" + item.lowercased().replacingOccurrences(of: " ", with: "-"))
+            macDismiss()
+        }
+        app.terminate()
+    }
+
+    func testMacRelatedSheets() throws {
+        try macLaunchSample()
+        if macSection("Integrations") {
+            let linked = window.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'LinkedIn'")).firstMatch
+            if linked.exists { linked.click(); macPages("integrations-linkedin") }
+        }
+        if macSection("Weekly Digest"), macClick("Generate now") { macPages("weekly-digest-generated") }
+        if macSection("Resume"), macClick("Add Skill") { macPages("resume-add-skill"); macDismiss() }
+        if macSection("All Applications"), macOpenRow("Northwind") {
+            if macShowAllSections() { macPages("application-all-sections", x: 0.87) }
+            for (labels, name, tab) in [(["Open prep plan"], "linked-prep", "Match"), (["Manage"], "manage-contacts", "People"),
+                                        (["History"], "document-history", "Docs"), (["Tailor Resume"], "tailor-resume", "Docs"),
+                                        (["Research"], "company-research", "People"), (["Add notes", "Edit"], "application-notes", "Docs")] {
+                _ = macClick("segment-\(tab)")
+                guard let label = labels.first(where: { macClick($0) }) else { continue }
+                if label == "Tailor Resume" {
+                    let tailor = app.windows["Tailor resume"].firstMatch
+                    if tailor.waitForExistence(timeout: 2) {
+                        macPages(name, target: tailor)
+                        tailor.buttons[XCUIIdentifierCloseWindow].firstMatch.click()
+                        usleep(250_000)
+                    }
+                    continue
+                }
+                if window.sheets.firstMatch.waitForExistence(timeout: 2) {
+                    macPages(name)
+                    if label == "Research" {
+                        for tab in ["Overview", "Salary"] where macClick(tab) { macPages("company-" + tab.lowercased()) }
+                    }
+                    macDismiss()
+                } else if name == "application-notes" {
+                    macShot(name)
+                }
+            }
+            _ = macClick("segment-Docs")
+            for kind in ["link", "note"] where macClick("add-" + kind) {
+                if window.sheets.firstMatch.waitForExistence(timeout: 2) {
+                    macPages("document-" + kind)
+                    macDismiss()
+                }
+            }
+            _ = macClick("segment-Overview")
+            if macClick("Manual"), macClick("Add task") { macPages("new-task"); macDismiss() }
+        }
+        app.terminate()
+    }
+
+    func testMacSettingsPanes() throws {
+        try macLaunchSample()
+        // The sidebar row and Command-comma open the same Settings window.
+        guard macSection("Settings") else { XCTFail("Missing Settings row"); return }
+        let settings = app.windows.containing(.button, identifier: "settings-aiProvider").firstMatch
+        guard settings.waitForExistence(timeout: 5) else { XCTFail("Missing Settings window"); return }
+        for pane in ["aiProvider", "searchProfile", "notifications", "integrations", "appearance", "privacy", "about"] {
+            let row = settings.buttons["settings-\(pane)"].firstMatch
+            guard row.exists else { continue }
+            row.click()
+            usleep(400_000)
+            macPages("settings-" + pane, target: settings)
+            if pane == "privacy" {
+                let policy = settings.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Privacy policy'")).firstMatch
+                if policy.exists {
+                    policy.click()
+                    let sheet = settings.sheets.firstMatch
+                    if sheet.waitForExistence(timeout: 3) { macPages("privacy-policy", target: sheet); _ = macClick("Done", in: sheet) }
+                }
+            }
+        }
+        settings.typeKey("w", modifierFlags: .command)
+        app.typeKey(",", modifierFlags: .command)
+        XCTAssertTrue(app.windows.containing(.button, identifier: "settings-aiProvider").firstMatch.waitForExistence(timeout: 5))
+        app.terminate()
+    }
+}
+#endif
+
+#if os(macOS)
+extension PipelineTourUITests {
+    func testMacAdditionalStates() throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
+        try macLaunchSample()
+        guard macSection("All Applications") else { return }
+        if theme == "Light", macClick("Column View") {
+            macPoint(window, 0.77, 0.69).scroll(byDeltaX: -1500, deltaY: 0)
+            macShot("kanban-right")
+            _ = macClick("Grid View")
+        }
+        for name in ["Sort", "Score Filter"] {
+            let control = window.popUpButtons[name].firstMatch
+            if control.exists {
+                control.click()
+                macShot("grid-" + name.lowercased().replacingOccurrences(of: " ", with: "-"), target: window)
+                app.typeKey(.escape, modifierFlags: [])
+            }
+        }
+        guard macOpenRow("Northwind") else { return }
+        macPoint(window, 0.88, 0.67).scroll(byDeltaX: 0, deltaY: -12000)
+        _ = macClick("Show all sections")
+        macPoint(window, 0.88, 0.67).scroll(byDeltaX: 0, deltaY: -12000)
+        if macClick("Research"), window.sheets.firstMatch.waitForExistence(timeout: 2) {
+            macPages("company-research")
+            for name in ["Overview", "Salary"] where macClick(name) {
+                macPages("company-" + name.lowercased())
+            }
+            if macClick("Add snapshot") { macPages("company-salary-snapshot"); macDismiss() }
+            macDismiss()
+        }
+        macPoint(window, 0.88, 0.67).scroll(byDeltaX: 0, deltaY: -12000)
+        if macClick("Add notes"), window.sheets.firstMatch.waitForExistence(timeout: 2) {
+            macPages("application-notes")
+            macDismiss()
+        }
+        if theme == "Light" {
+            macPoint(window, 0.88, 0.67).scroll(byDeltaX: 0, deltaY: 12000)
+            for _ in 0..<9 {
+                if window.buttons["Tailor Resume"].exists { break }
+                macPoint(window, 0.88, 0.67).scroll(byDeltaX: 0, deltaY: -420)
+            }
+            if macClick("Tailor Resume") {
+                let tailor = app.windows["Tailor resume"].firstMatch
+                if tailor.waitForExistence(timeout: 3) {
+                    macPages("tailor-resume", target: tailor)
+                    tailor.buttons[XCUIIdentifierCloseWindow].firstMatch.click()
+                }
+            }
+            for kind in ["Link", "Note"] {
+                let menu = window.menuButtons["Add"].firstMatch
+                guard menu.exists else { break }
+                menu.click()
+                let choice = app.menuItems[kind].firstMatch
+                guard choice.exists else { app.typeKey(.escape, modifierFlags: []); break }
+                choice.click()
+                if window.sheets.firstMatch.waitForExistence(timeout: 2) {
+                    macPages("document-" + kind.lowercased())
+                    macDismiss()
+                }
+            }
+        }
+        macPoint(window, 0.88, 0.67).scroll(byDeltaX: 0, deltaY: -12000)
+        for _ in 0..<8 {
+            if macClick("Manual"), macClick("Add task") {
+                macPages("new-task")
+                macDismiss()
+                break
+            }
+            macPoint(window, 0.88, 0.67).scroll(byDeltaX: 0, deltaY: 300)
+        }
+        if macSection("Saved"), macCardStatus("Northwind", "Rejected"), window.sheets.firstMatch.waitForExistence(timeout: 2) {
+            macPages("rejection-log")
+        }
+        app.terminate()
+    }
+
+    func testMacQuestionBank() throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-selectedAIProvider", "OpenAI"])
+        guard macSection("All Applications"), macOpenRow("Northwind"), macClick("log-activity") else { return }
+        _ = macClick("Interview")
+        guard macClick("Save Activity"), macClick("AI tools"), macMenuItem("Interview learnings") else { return }
+        if macClick("Question bank") { macPages("interview-question-bank") }
+        app.terminate()
+    }
+}
+#endif
+
+#if os(macOS)
+extension PipelineTourUITests {
+    func testMacRejectionLog() throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-selectedAIProvider", "OpenAI"])
+        guard macSection("All Applications") else { return }
+        for name in ["Sort", "Score Filter"] {
+            let menu = window.popUpButtons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+            if menu.exists {
+                menu.click()
+                macShot("grid-" + name.lowercased().replacingOccurrences(of: " ", with: "-"), target: window)
+                app.typeKey(.escape, modifierFlags: [])
+            }
+        }
+        guard macCardStatus("Northwind", "Rejected"), window.sheets.firstMatch.waitForExistence(timeout: 4) else { return }
+        macPages("rejection-log")
+        app.terminate()
+    }
+}
+#endif
