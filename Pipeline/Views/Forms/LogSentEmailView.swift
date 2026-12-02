@@ -32,7 +32,9 @@ struct LogSentEmailView: View {
         NavigationStack {
             Form {
                 Section("Delivery") {
-                    DatePicker("Sent At", selection: $occurredAt)
+                    LabeledContent("Sent At") {
+                        DateField("Sent At", date: $occurredAt, kind: .dateTime)
+                    }
 
                     Picker("Contact", selection: $selectedContactID) {
                         Text("No Contact").tag(nil as UUID?)

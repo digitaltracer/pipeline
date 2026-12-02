@@ -387,11 +387,13 @@ struct ManualEntryFormView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                OptionalDateField(
-                    label: "Next follow-up",
-                    date: $viewModel.nextFollowUpDate,
-                    isEnabled: $viewModel.hasFollowUpDate
-                )
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Next follow-up")
+                        .typography(.body)
+                        .foregroundColor(DesignSystem.Colors.ink2)
+                    DateField("Next follow-up", date: optionalDate(\.nextFollowUpDate, isSet: \.hasFollowUpDate))
+                        .frame(minHeight: 42)
+                }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
@@ -632,60 +634,17 @@ struct ManualEntryFormView: View {
 
             // Dates Section
             Section("Dates") {
-                Toggle("Applied date", isOn: $viewModel.hasAppliedDate)
-                    .inkSwitchOnPhone()
-
-                if viewModel.hasAppliedDate {
-                    DatePicker(
-                        "Applied on",
-                        selection: Binding(
-                            get: { viewModel.appliedDate ?? Date() },
-                            set: { viewModel.appliedDate = $0 }
-                        ),
-                        displayedComponents: .date
-                    )
+                LabeledContent("Applied on") {
+                    DateField("Applied on", date: optionalDate(\.appliedDate, isSet: \.hasAppliedDate), kind: .past)
                 }
-
-                Toggle("Follow-up reminder", isOn: $viewModel.hasFollowUpDate)
-                    .inkSwitchOnPhone()
-
-                if viewModel.hasFollowUpDate {
-                    DatePicker(
-                        "Follow-up Date",
-                        selection: Binding(
-                            get: { viewModel.nextFollowUpDate ?? Date().addingTimeInterval(86400 * 7) },
-                            set: { viewModel.nextFollowUpDate = $0 }
-                        ),
-                        displayedComponents: .date
-                    )
+                LabeledContent("Follow-up reminder") {
+                    DateField("Follow-up reminder", date: optionalDate(\.nextFollowUpDate, isSet: \.hasFollowUpDate))
                 }
-
-                Toggle("Posted date", isOn: $viewModel.hasPostedAt)
-                    .inkSwitchOnPhone()
-
-                if viewModel.hasPostedAt {
-                    DatePicker(
-                        "Posted on",
-                        selection: Binding(
-                            get: { viewModel.postedAt ?? Date() },
-                            set: { viewModel.postedAt = $0 }
-                        ),
-                        displayedComponents: .date
-                    )
+                LabeledContent("Posted on") {
+                    DateField("Posted on", date: optionalDate(\.postedAt, isSet: \.hasPostedAt), kind: .past)
                 }
-
-                Toggle("Application deadline", isOn: $viewModel.hasApplicationDeadline)
-                    .inkSwitchOnPhone()
-
-                if viewModel.hasApplicationDeadline {
-                    DatePicker(
-                        "Deadline",
-                        selection: Binding(
-                            get: { viewModel.applicationDeadline ?? Date().addingTimeInterval(86400 * 7) },
-                            set: { viewModel.applicationDeadline = $0 }
-                        ),
-                        displayedComponents: .date
-                    )
+                LabeledContent("Application deadline") {
+                    DateField("Application deadline", date: optionalDate(\.applicationDeadline, isSet: \.hasApplicationDeadline))
                 }
 
                 Toggle("Add to apply queue", isOn: $viewModel.isInApplyQueue)
@@ -781,6 +740,20 @@ struct ManualEntryFormView: View {
             return "\(cycle.name) (Active)"
         }
         return cycle.name
+    }
+
+    /// One optional date from the view model's date and its "is set" flag.
+    private func optionalDate(
+        _ date: ReferenceWritableKeyPath<AddEditApplicationViewModel, Date?>,
+        isSet: ReferenceWritableKeyPath<AddEditApplicationViewModel, Bool>
+    ) -> Binding<Date?> {
+        Binding(
+            get: { viewModel[keyPath: isSet] ? viewModel[keyPath: date] : nil },
+            set: { newValue in
+                if let newValue { viewModel[keyPath: date] = newValue }
+                viewModel[keyPath: isSet] = newValue != nil
+            }
+        )
     }
 
     private func scoreBinding(_ stringBinding: Binding<String>) -> Binding<Int> {
@@ -943,255 +916,6 @@ private struct LabeledOptionalPicker<SelectionValue: Hashable, Content: View>: V
                 .pickerStyle(.menu)
                 .appInput()
         }
-    }
-}
-
-private struct OptionalDateField: View {
-    let label: String
-    @Binding var date: Date?
-    @Binding var isEnabled: Bool
-
-    @State private var showingPicker = false
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var formattedValue: String {
-        guard isEnabled, let date else { return "Not set" }
-        return date.formatted(date: .numeric, time: .omitted)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(label)
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-
-            Button {
-                if !isEnabled {
-                    isEnabled = true
-                }
-                if date == nil {
-                    date = Calendar.current.date(byAdding: .day, value: 7, to: Date())
-                }
-                showingPicker = true
-            } label: {
-                HStack(spacing: 8) {
-                    Text(formattedValue)
-                        .foregroundColor(isEnabled ? .primary : DesignSystem.Colors.ink3)
-
-                    Spacer()
-
-                    Icon(.today, size: 16)
-                        .foregroundColor(DesignSystem.Colors.ink2)
-                }
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
-            .appInput()
-            .popover(isPresented: $showingPicker, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text(label)
-                            .typography(.headline)
-
-                        Spacer()
-
-                        Button {
-                            showingPicker = false
-                        } label: {
-                            Icon(.close, size: 12)
-                                .foregroundColor(DesignSystem.Colors.ink2)
-                                .frame(width: 28, height: 28)
-                                .background(DesignSystem.Colors.inset)
-                                .clipShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Quick picks")
-                            .typography(.caption)
-                            .foregroundColor(DesignSystem.Colors.ink2)
-
-                        HStack(spacing: 8) {
-                            QuickDateButton(title: "Tomorrow") {
-                                date = Calendar.current.date(byAdding: .day, value: 1, to: Date())
-                                isEnabled = true
-                                showingPicker = false
-                            }
-
-                            QuickDateButton(title: "Next week") {
-                                date = Calendar.current.date(byAdding: .day, value: 7, to: Date())
-                                isEnabled = true
-                                showingPicker = false
-                            }
-
-                            QuickDateButton(title: "2 weeks") {
-                                date = Calendar.current.date(byAdding: .day, value: 14, to: Date())
-                                isEnabled = true
-                                showingPicker = false
-                            }
-                        }
-                    }
-
-                    FollowUpCalendarView(
-                        selectedDate: Binding(
-                            get: { date ?? Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date() },
-                            set: {
-                                date = $0
-                                isEnabled = true
-                            }
-                        ),
-                        onDateSelected: { showingPicker = false }
-                    )
-                    .frame(height: 324)
-                    .padding(10)
-                    .frame(maxWidth: .infinity)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(DesignSystem.Colors.inset)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(DesignSystem.Colors.line, lineWidth: 1)
-                    )
-
-                    HStack {
-                        Button("Clear") {
-                            date = nil
-                            isEnabled = false
-                            showingPicker = false
-                        }
-                        .buttonStyle(.quiet)
-
-                        Spacer()
-
-                        Button("Done") { showingPicker = false }
-                            .buttonStyle(.ink)
-                    }
-                }
-                .padding(16)
-                .frame(width: 396)
-            }
-        }
-    }
-}
-
-private struct FollowUpCalendarView: View {
-    @Binding var selectedDate: Date
-    let onDateSelected: () -> Void
-    @State private var displayedMonth: Date
-
-    private let calendar = Calendar.current
-
-    init(selectedDate: Binding<Date>, onDateSelected: @escaping () -> Void = {}) {
-        self._selectedDate = selectedDate
-        self.onDateSelected = onDateSelected
-        let month = Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: selectedDate.wrappedValue)) ?? Date()
-        self._displayedMonth = State(initialValue: month)
-    }
-
-    private var monthTitle: String {
-        displayedMonth.formatted(.dateTime.month(.wide).year())
-    }
-
-    private var weekdaySymbols: [String] {
-        let symbols = calendar.veryShortStandaloneWeekdaySymbols
-        let firstWeekdayIndex = max(0, calendar.firstWeekday - 1)
-        return Array(symbols[firstWeekdayIndex...] + symbols[..<firstWeekdayIndex])
-    }
-
-    private var gridDates: [Date] {
-        let monthStart = calendar.date(from: calendar.dateComponents([.year, .month], from: displayedMonth)) ?? displayedMonth
-        let firstWeekday = calendar.component(.weekday, from: monthStart)
-        let offset = (firstWeekday - calendar.firstWeekday + 7) % 7
-        let gridStart = calendar.date(byAdding: .day, value: -offset, to: monthStart) ?? monthStart
-
-        return (0..<42).compactMap { index in
-            calendar.date(byAdding: .day, value: index, to: gridStart)
-        }
-    }
-
-    private func isInDisplayedMonth(_ date: Date) -> Bool {
-        calendar.isDate(date, equalTo: displayedMonth, toGranularity: .month)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(monthTitle)
-                    .typography(.title).fontWeight(.semibold)
-
-                Spacer()
-
-                HStack(spacing: 6) {
-                    Button {
-                        displayedMonth = calendar.date(byAdding: .month, value: -1, to: displayedMonth) ?? displayedMonth
-                    } label: {
-                        Icon(.back, size: 11)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        displayedMonth = calendar.date(byAdding: .month, value: 1, to: displayedMonth) ?? displayedMonth
-                    } label: {
-                        Icon(.forward, size: 11)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .foregroundColor(DesignSystem.Colors.ink2)
-            }
-
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 7), spacing: 8) {
-                ForEach(weekdaySymbols, id: \.self) { symbol in
-                    Text(symbol)
-                        .typography(.caption).fontWeight(.semibold)
-                        .foregroundColor(DesignSystem.Colors.ink2)
-                        .frame(maxWidth: .infinity)
-                }
-            }
-
-            GeometryReader { proxy in
-                let cellHeight = max(30, (proxy.size.height - (5 * 8)) / 6)
-
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 7), spacing: 8) {
-                    ForEach(gridDates, id: \.self) { day in
-                        let isSelected = calendar.isDate(day, inSameDayAs: selectedDate)
-                        let inMonth = isInDisplayedMonth(day)
-
-                        Button {
-                            selectedDate = day
-                            displayedMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: day)) ?? displayedMonth
-                            onDateSelected()
-                        } label: {
-                            Text(String(calendar.component(.day, from: day)))
-                                .typography(.headline).fontWeight(.medium)
-                                .foregroundColor(isSelected ? DesignSystem.Colors.onInk : (inMonth ? .primary : DesignSystem.Colors.ink2.opacity(0.55)))
-                                .frame(maxWidth: .infinity, minHeight: cellHeight)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(isSelected ? DesignSystem.Colors.ink : .clear)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private struct QuickDateButton: View {
-    let title: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(title) { action() }
-            .buttonStyle(.quiet)
-            .controlSize(.regular)
-            .typography(.body).fontWeight(.semibold)
-            .frame(minHeight: 34)
     }
 }
 #endif

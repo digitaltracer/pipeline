@@ -110,12 +110,9 @@ struct NewPrepPlanView: View {
             }
 
             Section("Time") {
-                DatePicker(
-                    "Target date",
-                    selection: $targetDate,
-                    in: Date()...,
-                    displayedComponents: .date
-                )
+                LabeledContent("Target date") {
+                    DateField("Target date", date: $targetDate, minimumDate: Date())
+                }
                 Stepper("\(hoursPerWeek) hours per week", value: $hoursPerWeek, in: 1...40)
             }
 

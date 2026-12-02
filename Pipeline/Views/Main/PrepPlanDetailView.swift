@@ -143,12 +143,10 @@ struct PrepPlanDetailView: View {
         VStack(spacing: 0) {
             SettingsRow {
                 SettingsLabel(title: "Target date")
-                DatePicker("Target date", selection: Binding(
+                DateField("Target date", date: Binding<Date>(
                     get: { plan.targetDate ?? Calendar.current.date(byAdding: .day, value: 28, to: startDate) ?? Date() },
                     set: { plan.targetDate = $0; scheduleChanged() }
-                ), displayedComponents: .date)
-                .labelsHidden()
-                .tint(DS.Colors.ink)
+                ))
             }
             Hairline()
             SettingsRow {

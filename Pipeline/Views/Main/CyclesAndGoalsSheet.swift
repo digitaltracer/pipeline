@@ -180,13 +180,8 @@ struct SearchCycleSheet: View {
                 }
 
                 fieldSurface(title: "Start date", caption: "When this search phase begins.") {
-                    DatePicker("", selection: $newCycleStartDate, displayedComponents: .date)
-                        .labelsHidden()
-                        #if os(macOS)
-                        .datePickerStyle(.compact)
-                        #endif
+                    DateField("Start date", date: $newCycleStartDate, kind: .past)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .appInput()
                 }
             }
 

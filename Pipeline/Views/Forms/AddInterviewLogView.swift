@@ -21,7 +21,6 @@ struct AddInterviewLogView: View {
     @State private var saveErrorMessage: String?
     @State private var isNotesEditorActive = false
     #if os(macOS)
-    @State private var showingDatePickerPopover = false
     #endif
 
     init(application: JobApplication, logToEdit: InterviewLog? = nil) {
@@ -64,7 +63,9 @@ struct AddInterviewLogView: View {
                             }
                         }
 
-                        DatePicker("Date & Time", selection: $date)
+                        LabeledContent("Date & Time") {
+                            DateField("Date & Time", date: $date, kind: .dateTime)
+                        }
 
                         TextField("Interviewer Name (optional)", text: $interviewerName)
                     }
@@ -138,12 +139,6 @@ struct AddInterviewLogView: View {
     }
 
     #if os(macOS)
-    private var formattedInterviewDate: String {
-        date.formatted(date: .numeric, time: .omitted)
-    }
-    #endif
-
-    #if os(macOS)
     private var macHeader: some View {
         HStack {
             Text(isEditing ? "Edit Interview Log" : "Add Interview Log")
@@ -193,41 +188,8 @@ struct AddInterviewLogView: View {
                         .font(.title3)
                         .fontWeight(.medium)
 
-                    HStack(spacing: 10) {
-                        Text(formattedInterviewDate)
-                            .foregroundColor(.primary)
-                            .lineLimit(1)
-
-                        Spacer(minLength: 8)
-
-                        Image(systemName: "calendar")
-                            .foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        showingDatePickerPopover.toggle()
-                    }
-                    .popover(isPresented: $showingDatePickerPopover, arrowEdge: .bottom) {
-                        DatePicker(
-                            "Interview Date",
-                            selection: $date,
-                            displayedComponents: [.date]
-                        )
-                        .datePickerStyle(.graphical)
-                        .labelsHidden()
-                        .controlSize(.large)
-                        .scaleEffect(1.22, anchor: .top)
-                        .padding(10)
-                        .fixedSize()
-                    }
-                    .onChange(of: date) { _, _ in
-                        if showingDatePickerPopover {
-                            showingDatePickerPopover = false
-                        }
-                    }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .appInput()
+                    DateField("Interview date", date: $date, kind: .past)
+                        .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 

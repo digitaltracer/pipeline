@@ -2783,6 +2783,16 @@ struct ApplicationTaskEditorView: View {
         taskToEdit == nil ? "Save" : "Update"
     }
 
+    private var optionalDueDate: Binding<Date?> {
+        Binding(
+            get: { hasDueDate ? dueDate : nil },
+            set: { newValue in
+                if let newValue { dueDate = newValue }
+                hasDueDate = newValue != nil
+            }
+        )
+    }
+
     init(application: JobApplication, taskToEdit: ApplicationTask? = nil) {
         self.application = application
         self.taskToEdit = taskToEdit
@@ -2837,14 +2847,10 @@ struct ApplicationTaskEditorView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
 
                                     VStack(alignment: .leading, spacing: 6) {
-                                        Toggle("Due date", isOn: $hasDueDate)
-                                            .inkSwitchOnPhone()
+                                        Text("Due date")
                                             .typography(.caption).fontWeight(.medium)
                                             .foregroundColor(DesignSystem.Colors.ink2)
-                                        if hasDueDate {
-                                            DatePicker("", selection: $dueDate, displayedComponents: .date)
-                                                .labelsHidden()
-                                        }
+                                        DateField("Due date", date: optionalDueDate)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 }
@@ -2904,10 +2910,8 @@ struct ApplicationTaskEditorView: View {
                 Section("Task") {
                     TextField("Title", text: $title)
                     PriorityPicker(selection: $priority)
-                    Toggle("Due date", isOn: $hasDueDate)
-                        .inkSwitchOnPhone()
-                    if hasDueDate {
-                        DatePicker("Due", selection: $dueDate, displayedComponents: .date)
+                    LabeledContent("Due date") {
+                        DateField("Due date", date: optionalDueDate)
                     }
                 }
                 Section("Notes") {

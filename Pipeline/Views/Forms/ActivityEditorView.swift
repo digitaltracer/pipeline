@@ -124,11 +124,7 @@ struct ActivityEditorView: View {
     private var whenCard: some View {
         VStack(spacing: 0) {
             formRow("When") {
-                DatePicker("", selection: $occurredAt, displayedComponents: [.date, .hourAndMinute])
-                    .labelsHidden()
-                    #if os(macOS)
-                    .datePickerStyle(.compact)
-                    #endif
+                DateField("When", date: $occurredAt, kind: .dateTime)
             }
             Hairline()
             formRow("Contact") {

@@ -217,17 +217,6 @@ struct SettingsTimePicker: View {
     @Binding var minute: Int
 
     var body: some View {
-        DatePicker(label, selection: Binding(
-            get: { SettingsTime.date(hour: hour, minute: minute) },
-            set: { newValue in
-                hour = Calendar.current.component(.hour, from: newValue)
-                minute = Calendar.current.component(.minute, from: newValue)
-            }
-        ), displayedComponents: .hourAndMinute)
-        .labelsHidden()
-        #if os(macOS)
-        .datePickerStyle(.field)
-        #endif
-        .tint(DS.Colors.ink)
+        TimeField(label, hour: $hour, minute: $minute)
     }
 }
