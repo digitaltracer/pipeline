@@ -44,12 +44,10 @@ struct AppLockRootView<Content: View>: View {
     private var protectedContent: some View {
         if appLockCoordinator.shouldObscureContent {
             content
-                .privacySensitive()
                 .allowsHitTesting(false)
                 .hidden()
         } else {
             content
-                .privacySensitive()
         }
     }
 }

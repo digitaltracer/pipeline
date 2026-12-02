@@ -151,6 +151,8 @@ struct ContentView: View {
         .appWindowBackground()
         .focusedSceneValue(\.newApplicationAction, newApplicationAction)
         .id("\(settingsViewModel.darkThemeStyle.rawValue)-\(settingsViewModel.lightThemeStyle.rawValue)")
+        // Redacts the app switcher snapshot; kept below the launch tasks because iOS renders its content twice.
+        .privacySensitive()
         .task {
             prewarmJSONEditorIfNeeded()
             await configureNotificationRouting()
@@ -245,6 +247,8 @@ struct ContentView: View {
         #endif
         .preferredColorScheme(settingsViewModel.getColorScheme())
         .id("\(settingsViewModel.darkThemeStyle.rawValue)-\(settingsViewModel.lightThemeStyle.rawValue)")
+        // Redacts the app switcher snapshot; kept below the launch tasks because iOS renders its content twice.
+        .privacySensitive()
         .task {
             prewarmJSONEditorIfNeeded()
             await configureNotificationRouting()

@@ -137,6 +137,7 @@ struct PipelineApp: App {
                     )
                 )
                 .modelContainer(modelContainer)
+                .privacySensitive()
             }
             .environment(appLockCoordinator)
             .preferredColorScheme(settingsViewModel.getColorScheme())
