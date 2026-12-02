@@ -754,6 +754,64 @@ extension PipelineTourUITests {
         }
     }
 
+    /// The date picker: a day and time from an activity, a day from a task and the new application form, a time from settings.
+    func testCaptureDatePicker() throws {
+        try openSample()
+        if choose("log-activity"), choose("Interview") {
+            shot("date-field-when")
+            if choose("date-field-When") {
+                shot("date-sheet-when")
+                _ = choose("date-preset-Tomorrow")
+                shot("date-sheet-when-tomorrow")
+                let set = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Set to'")).firstMatch
+                if set.exists { set.tap() }
+                shot("date-field-when-set")
+            }
+            _ = choose("Cancel")
+        }
+        applicationTab("Overview")
+        if scrollTo(button("Manual"), limit: 8), choose("Manual"), scrollTo(button("Add task"), limit: 3), choose("Add task") {
+            shot("date-field-due-empty")
+            if choose("date-field-Due date") {
+                shot("date-sheet-due")
+                _ = choose("date-preset-In a week")
+                shot("date-field-due-set")
+            }
+            _ = choose("Cancel")
+        }
+        try beginCapture()
+        open("All Applications")
+        if choose("add-item") {
+            // The pinned footer covers the row until the form is scrolled.
+            for _ in 0..<2 {
+                point(0.075, 0.76).press(forDuration: 0.02, thenDragTo: point(0.075, 0.35), withVelocity: .default,
+                                         thenHoldForDuration: 0.16)
+            }
+        }
+        if choose("more-fields") {
+            if scrollTo(button("date-field-Applied on"), limit: 14) {
+                shot("date-fields-new-application")
+                if choose("date-field-Applied on") {
+                    shot("date-sheet-applied")
+                    _ = choose("date-preset-Yesterday")
+                    shot("date-fields-new-application-set")
+                }
+            } else {
+                shot("missing-date-fields-new-application")
+            }
+        }
+        // Read-only: the time rows only show while notifications are on, and nothing here changes a setting.
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-notificationsEnabled", "YES"])
+        if button("tab-today").waitForExistence(timeout: 12), openSettingsPane("notifications") {
+            if scrollTo(button("time-field-Morning reminder"), limit: 6) {
+                shot("time-field-settings")
+                if choose("time-field-Morning reminder") { shot("time-sheet") }
+            } else {
+                shot("missing-time-field-settings")
+            }
+        }
+    }
+
     private func captureCompensationFields() {
         for (toggle, field) in [("Track expected compensation", "Expected base min"),
                                 ("Track final offer compensation", "Offer base")] {
@@ -1249,6 +1307,73 @@ extension PipelineTourUITests {
             }
             _ = macClick("segment-Overview")
             if macClick("Manual"), macClick("Add task") { macPages("new-task"); macDismiss() }
+        }
+        app.terminate()
+    }
+
+    /// The date picker popover: a day and time from an activity, typing, and a day from a task.
+    func testMacDatePicker() throws {
+        try macLaunchSample()
+        guard macSection("All Applications"), macOpenRow("Northwind") else { return }
+        let popover = app.popovers.firstMatch
+        if macClick("log-activity") {
+            _ = macClick("Interview")
+            macShot("date-field-when")
+            if macClick("date-field-When"), popover.waitForExistence(timeout: 3) {
+                macShot("date-popover-when", target: popover)
+                macShot("date-popover-when-in-sheet")
+                app.typeText("next fri 3pm")
+                macShot("date-popover-when-typing", target: popover)
+                app.typeKey(.return, modifierFlags: [])
+                macShot("date-popover-when-typed", target: popover)
+                _ = macClick("Done", in: popover)
+            }
+            macShot("date-field-when-set")
+            macDismiss()
+        }
+        _ = macClick("segment-Overview")
+        if macClick("Manual"), macClick("Add task") {
+            macShot("date-field-due-empty")
+            if macClick("date-field-Due date"), popover.waitForExistence(timeout: 3) {
+                macShot("date-popover-due", target: popover)
+                app.typeText("30 dec")
+                macShot("date-popover-due-typing", target: popover)
+                app.typeKey(.return, modifierFlags: [])
+            }
+            macShot("date-field-due-set")
+            macDismiss()
+        }
+        if macSection("New Application"), macClick("more-fields") {
+            let followUp = surface.buttons["date-field-Next follow-up"].firstMatch
+            for _ in 0..<8 where !(followUp.exists && followUp.isHittable) { macScroll(surface, -500, x: 0.5) }
+            if followUp.exists, followUp.isHittable {
+                macShot("date-field-follow-up-empty")
+                followUp.click()
+                if popover.waitForExistence(timeout: 3) {
+                    macShot("date-popover-follow-up", target: popover)
+                    _ = macClick("date-preset-In a week", in: popover)
+                }
+                macShot("date-field-follow-up-set")
+            } else {
+                macShot("missing-date-field-follow-up")
+            }
+            macDismiss()
+        }
+        app.terminate()
+
+        // Read-only: the time rows only show while notifications are on, and nothing here changes a setting.
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-notificationsEnabled", "YES"])
+        guard window.waitForExistence(timeout: 10), macSection("Settings") else { return }
+        let settings = app.windows.containing(.button, identifier: "settings-aiProvider").firstMatch
+        if settings.waitForExistence(timeout: 5), settings.buttons["settings-notifications"].firstMatch.exists {
+            settings.buttons["settings-notifications"].firstMatch.click()
+            usleep(400_000)
+            macShot("time-field-settings", target: settings)
+            if macClick("time-field-Digest time", in: settings) || macClick("time-field-Morning reminder", in: settings),
+               popover.waitForExistence(timeout: 3) {
+                macShot("time-popover", target: popover)
+                app.typeKey(.escape, modifierFlags: [])
+            }
         }
         app.terminate()
     }
