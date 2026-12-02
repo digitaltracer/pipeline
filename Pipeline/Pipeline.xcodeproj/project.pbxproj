@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D67000000000000000005001 /* DateField.swift in Sources */ = {isa = PBXBuildFile; fileRef = D67000000000000000000001 /* DateField.swift */; };
+		D67000000000000000005002 /* DatePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D67000000000000000000002 /* DatePanel.swift */; };
 		D66000000000000000005005 /* OfferComparisonParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66000000000000000000005 /* OfferComparisonParts.swift */; };
 		D66000000000000000005002 /* SettingsParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66000000000000000000002 /* SettingsParts.swift */; };
 		D66000000000000000005003 /* SearchProfileSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66000000000000000000003 /* SearchProfileSettingsView.swift */; };
@@ -219,6 +221,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D67000000000000000000001 /* DateField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateField.swift; sourceTree = "<group>"; };
+		D67000000000000000000002 /* DatePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatePanel.swift; sourceTree = "<group>"; };
 		D66000000000000000000005 /* OfferComparisonParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfferComparisonParts.swift; sourceTree = "<group>"; };
 		D66000000000000000000002 /* SettingsParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsParts.swift; sourceTree = "<group>"; };
 		D66000000000000000000003 /* SearchProfileSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchProfileSettingsView.swift; sourceTree = "<group>"; };
@@ -431,6 +435,8 @@
 		D50000000000000000000001 /* DesignSystem */ = {
 			isa = PBXGroup;
 			children = (
+				D67000000000000000000001 /* DateField.swift */,
+				D67000000000000000000002 /* DatePanel.swift */,
 				D50000000000000000000011 /* DesignSystem.swift */,
 				D50000000000000000000012 /* DesignComponents.swift */,
 				D50000000000000000000013 /* StageViews.swift */,
@@ -1057,6 +1063,8 @@
 				000000000000000000000052 /* DateFormatters.swift in Sources */,
 				000000000000000000000053 /* URLHelpers.swift in Sources */,
 				000000000000000000000054 /* Constants.swift in Sources */,
+				D67000000000000000005001 /* DateField.swift in Sources */,
+				D67000000000000000005002 /* DatePanel.swift in Sources */,
 				D66000000000000000005005 /* OfferComparisonParts.swift in Sources */,
 				D66000000000000000005002 /* SettingsParts.swift in Sources */,
 				D66000000000000000005003 /* SearchProfileSettingsView.swift in Sources */,
