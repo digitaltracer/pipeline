@@ -273,6 +273,18 @@ public enum JobMatchScoringService {
         return assessment.jobDescriptionHash != jobDescriptionHash(for: application)
     }
 
+    /// How recently a job must have been added for the iPhone to score it unasked; older unscored jobs wait for a tap.
+    static let firstScoreWindow: TimeInterval = 7 * 24 * 60 * 60
+
+    /// A recently added, open job with a description that no device has scored. A record that is only waiting for
+    /// a missing description or resume cost nothing, so it doesn't count as a score.
+    public static func isDueForFirstScore(_ application: JobApplication, referenceDate: Date = Date()) -> Bool {
+        guard jobDescriptionHash(for: application) != nil,
+              application.status != .archived, application.status != .rejected,
+              referenceDate.timeIntervalSince(application.createdAt) < firstScoreWindow else { return false }
+        return application.matchAssessment.map { $0.status == .blocked } ?? true
+    }
+
     public static func shouldAutoRefresh(
         _ assessment: JobMatchAssessment,
         application: JobApplication,

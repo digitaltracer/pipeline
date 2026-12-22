@@ -79,6 +79,15 @@ struct ContentView: View {
         ].joined(separator: "|")
     }
 
+    /// Changes when a job, its score, the resume or the match preferences could leave something to score.
+    private var matchScoringToken: String {
+        let applicationToken = applications.map { application in
+            let assessmentUpdatedAt = application.matchAssessment?.updatedAt.timeIntervalSinceReferenceDate ?? 0
+            return "\(application.id.uuidString)-\(application.updatedAt.timeIntervalSinceReferenceDate)-\(assessmentUpdatedAt)"
+        }.joined(separator: "|")
+        return "\(currentResumeRevision?.id.uuidString ?? "none")|\(settingsViewModel.jobMatchPreferences.fingerprint)|\(applicationToken)"
+    }
+
     var body: some View {
         ZStack {
             platformContent
@@ -172,6 +181,9 @@ struct ContentView: View {
         }
         .task(id: applyQueueNotificationToken) {
             await syncApplyQueueReminder()
+        }
+        .task(id: matchScoringToken) {
+            await Self.matchScoring.request { await scoreUnscoredApplications() }
         }
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else { return }
@@ -269,11 +281,16 @@ struct ContentView: View {
         .task(id: applyQueueNotificationToken) {
             await syncApplyQueueReminder()
         }
+        .task(id: matchScoringToken) {
+            await Self.matchScoring.request { await scoreUnscoredApplications() }
+        }
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else { return }
             Task {
                 await refreshAppState()
             }
+            // Picks up a job whose first score failed for lack of a connection.
+            Task { await Self.matchScoring.request { await scoreUnscoredApplications() } }
         }
         #endif
     }
@@ -718,6 +735,26 @@ struct ContentView: View {
     }
 
     @MainActor private static let appStateRefresh = SingleFlightRefresh()
+    /// Each saved score changes the token, so passes outlive the `.task` that asked for them instead of being cancelled mid-call.
+    @MainActor private static let matchScoring = SingleFlightRefresh()
+
+    /// The Mac keeps every score current; the iPhone only scores new jobs, so a job isn't paid for twice.
+    @MainActor
+    private func scoreUnscoredApplications() async {
+        #if os(macOS)
+        await JobMatchScoringCoordinator.shared.processEligibleApplications(
+            applications,
+            modelContext: modelContext,
+            settingsViewModel: settingsViewModel
+        )
+        #else
+        await JobMatchScoringCoordinator.shared.scoreNewApplications(
+            applications,
+            modelContext: modelContext,
+            settingsViewModel: settingsViewModel
+        )
+        #endif
+    }
 
     @MainActor
     private func refreshAppState() async {

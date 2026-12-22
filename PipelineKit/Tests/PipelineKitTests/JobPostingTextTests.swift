@@ -82,6 +82,44 @@ private func reply(start: String, end: String, company: String = "Acme", role: S
     #expect(AIServicePrompts.jobParsingPrompt.contains("descriptionStart"))
 }
 
+@Test func iPhoneScoresOnlyNewOpenJobsThatWereNeverScored() {
+    let now = Date()
+    func job(description: String? = "Build payment systems.", status: ApplicationStatus = .saved, daysOld: Double = 0) -> JobApplication {
+        JobApplication(
+            companyName: "Acme", role: "Engineer", location: "Remote", jobDescription: description, status: status,
+            createdAt: now.addingTimeInterval(-daysOld * 86_400)
+        )
+    }
+    func isDue(_ job: JobApplication) -> Bool { JobMatchScoringService.isDueForFirstScore(job, referenceDate: now) }
+
+    #expect(isDue(job()))
+    #expect(isDue(job(status: .applied, daysOld: 6)))
+    #expect(!isDue(job(description: nil)))
+    #expect(!isDue(job(description: "  \n")))
+    #expect(!isDue(job(daysOld: 8)))
+    #expect(!isDue(job(status: .archived)))
+    #expect(!isDue(job(status: .rejected)))
+
+    let scored = job()
+    scored.matchAssessment = JobMatchAssessment(overallScore: 70, status: .ready, jobDescriptionHash: "an older description")
+    #expect(!isDue(scored))
+    let failed = job()
+    failed.matchAssessment = JobMatchAssessment(status: .failed)
+    #expect(!isDue(failed))
+    // Another device noted the job had no description yet; nothing was paid for.
+    let waiting = job()
+    waiting.matchAssessment = JobMatchAssessment(status: .blocked, blockedReason: .missingJobDescription)
+    #expect(isDue(waiting))
+}
+
+@Test func onlyRequestsThatNeverFinishedAreTransient() {
+    #expect(AIServiceError.networkError(URLError(.cancelled)).isTransient)
+    #expect(AIServiceError.networkError(URLError(.notConnectedToInternet)).isTransient)
+    #expect(AIServiceError.rateLimited.isTransient)
+    #expect(!AIServiceError.unauthorized.isTransient)
+    #expect(!AIServiceError.parsingError("bad").isTransient)
+}
+
 @Test func cleaningUpRefusesATextItWouldHaveToCut() async {
     await #expect(throws: AIServiceError.self) {
         _ = try await JobDescriptionDenoiseService.denoiseDescription(

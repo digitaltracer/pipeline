@@ -108,14 +108,6 @@ struct MainView: View {
         }.count
     }
 
-    private var jobMatchRefreshToken: String {
-        let applicationToken = applications.map { application in
-            let assessmentUpdatedAt = application.matchAssessment?.updatedAt.timeIntervalSinceReferenceDate ?? 0
-            return "\(application.id.uuidString)-\(application.updatedAt.timeIntervalSinceReferenceDate)-\(assessmentUpdatedAt)"
-        }.joined(separator: "|")
-        return "\(currentResumeRevision?.id.uuidString ?? "none")|\(settingsViewModel.jobMatchPreferences.fingerprint)|\(applicationToken)"
-    }
-
     private var filteredContactRows: [ContactRow] {
         contactsViewModel.filterContacts(contacts)
     }
@@ -555,13 +547,6 @@ struct MainView: View {
 #if os(macOS)
             installEscapeKeyMonitor()
 #endif
-        }
-        .task(id: jobMatchRefreshToken) {
-            await JobMatchScoringCoordinator.shared.processEligibleApplications(
-                applications,
-                modelContext: modelContext,
-                settingsViewModel: settingsViewModel
-            )
         }
         .task(id: discoverBadgeToken) {
             _ = DiscoveryCoordinator.shared.reloadInbox(sharedContext: modelContext)

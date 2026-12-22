@@ -180,6 +180,12 @@ public enum AIServiceError: LocalizedError {
         }
     }
 
+    /// Whether the request failed on its way, a cancelled one included, so nothing was learnt from it.
+    public var isTransient: Bool {
+        if case .networkError = self { return true }
+        return isRetryable
+    }
+
     public var errorDescription: String? {
         switch self {
         case .invalidURL:
