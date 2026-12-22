@@ -278,6 +278,16 @@ struct ContentView: View {
             await configureNotificationRouting()
             await refreshAppState()
         }
+        .task { await saveSharedJobs() }
+        .onChange(of: settingsViewModel.sharePanelSettings, initial: true) { _, settings in
+            SharedJobCoordinator.shareSettings(settings)
+        }
+        .onChange(of: appLockCoordinator.shouldObscureContent) { _, isLocked in
+            if !isLocked { Task { await saveSharedJobs() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .sharedJobsNeedAnotherPass)) { _ in
+            Task { await saveSharedJobs() }
+        }
         .task(id: applyQueueNotificationToken) {
             await syncApplyQueueReminder()
         }
@@ -289,6 +299,7 @@ struct ContentView: View {
             Task {
                 await refreshAppState()
             }
+            Task { await saveSharedJobs() }
             // Picks up a job whose first score failed for lack of a connection.
             Task { await Self.matchScoring.request { await scoreUnscoredApplications() } }
         }
@@ -737,6 +748,18 @@ struct ContentView: View {
     @MainActor private static let appStateRefresh = SingleFlightRefresh()
     /// Each saved score changes the token, so passes outlive the `.task` that asked for them instead of being cancelled mid-call.
     @MainActor private static let matchScoring = SingleFlightRefresh()
+    #if os(iOS)
+    @MainActor private static let sharedJobs = SingleFlightRefresh()
+
+    /// Jobs shared from other apps wait until the app is unlocked.
+    @MainActor
+    private func saveSharedJobs() async {
+        guard !appLockCoordinator.shouldObscureContent else { return }
+        await Self.sharedJobs.request {
+            await SharedJobCoordinator.run(modelContext: modelContext, settingsViewModel: settingsViewModel)
+        }
+    }
+    #endif
 
     /// The Mac keeps every score current; the iPhone only scores new jobs, so a job isn't paid for twice.
     @MainActor

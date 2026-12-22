@@ -7,6 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		EB000000000000000000001C /* StageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000013 /* StageViews.swift */; };
+		EB0000000000000000000011 /* SharedJobCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0000000000000000000001 /* SharedJobCoordinator.swift */; };
+		EB0000000000000000000012 /* JobTextSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0000000000000000000002 /* JobTextSheet.swift */; };
+		EB0000000000000000000013 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0000000000000000000003 /* ShareViewController.swift */; };
+		EB0000000000000000000014 /* SharePanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0000000000000000000004 /* SharePanelView.swift */; };
+		EB0000000000000000000015 /* SharedPage.js in Resources */ = {isa = PBXBuildFile; fileRef = EB0000000000000000000005 /* SharedPage.js */; };
+		EB0000000000000000000016 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000011 /* DesignSystem.swift */; };
+		EB0000000000000000000017 /* AppIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000014 /* AppIcon.swift */; };
+		EB0000000000000000000018 /* DesignComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000012 /* DesignComponents.swift */; };
+		EB0000000000000000000019 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000003 /* Assets.xcassets */; };
+		EB000000000000000000001A /* PipelineKit in Frameworks */ = {isa = PBXBuildFile; productRef = EB0000000000000000000040 /* PipelineKit */; };
+		EB000000000000000000001B /* PipelineShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EB0000000000000000000008 /* PipelineShareExtension.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E70000000000000000000002 /* PipelineImportCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000001 /* PipelineImportCoordinator.swift */; };
 		E70000000000000000000004 /* ClaudeConnectorService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000003 /* ClaudeConnectorService.swift */; };
 		E70000000000000000000006 /* ClaudeBridgeRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000005 /* ClaudeBridgeRouter.swift */; };
@@ -203,6 +215,13 @@
 			remoteGlobalIDString = F4000000000000000000D001;
 			remoteInfo = "pipeline-mcp";
 		};
+		EB0000000000000000000030 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 600000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EB0000000000000000000020;
+			remoteInfo = PipelineShareExtension;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -213,6 +232,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				A00000000000000000000100 /* PipelineSafariExtension.appex in Embed Foundation Extensions */,
+				EB000000000000000000001B /* PipelineShareExtension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -253,6 +273,14 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		EB0000000000000000000001 /* SharedJobCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedJobCoordinator.swift; sourceTree = "<group>"; };
+		EB0000000000000000000002 /* JobTextSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobTextSheet.swift; sourceTree = "<group>"; };
+		EB0000000000000000000003 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		EB0000000000000000000004 /* SharePanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharePanelView.swift; sourceTree = "<group>"; };
+		EB0000000000000000000005 /* SharedPage.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = SharedPage.js; sourceTree = "<group>"; };
+		EB0000000000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		EB0000000000000000000007 /* PipelineShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PipelineShareExtension.entitlements; sourceTree = "<group>"; };
+		EB0000000000000000000008 /* PipelineShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PipelineShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E70000000000000000000001 /* PipelineImportCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineImportCoordinator.swift; sourceTree = "<group>"; };
 		E70000000000000000000003 /* ClaudeConnectorService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeConnectorService.swift; sourceTree = "<group>"; };
 		E70000000000000000000005 /* ClaudeBridgeRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeBridgeRouter.swift; sourceTree = "<group>"; };
@@ -463,6 +491,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EB0000000000000000000021 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EB000000000000000000001A /* PipelineKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -526,6 +562,7 @@
 				B03000000000000000000010 /* PipelineNativeHost */,
 				C10000000000000000000004 /* PipelineUITests */,
 				F4000000000000000000B010 /* PipelineMCP */,
+				EB0000000000000000000024 /* PipelineShareExtension */,
 				300000000000000000000003 /* Products */,
 				A03000000000000000000030 /* Frameworks */,
 			);
@@ -557,6 +594,7 @@
 				B01000000000000000000200 /* PipelineNativeHost */,
 				C10000000000000000000003 /* PipelineUITests.xctest */,
 				F4000000000000000000B003 /* pipeline-mcp */,
+				EB0000000000000000000008 /* PipelineShareExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -619,6 +657,7 @@
 				E70000000000000000000001 /* PipelineImportCoordinator.swift */,
 				E70000000000000000000003 /* ClaudeConnectorService.swift */,
 				E70000000000000000000005 /* ClaudeBridgeRouter.swift */,
+				EB0000000000000000000001 /* SharedJobCoordinator.swift */,
 				300000000000000000000017 /* AIService */,
 				100000000000000000000048 /* KeychainService.swift */,
 				100000000000000000000050 /* PlatformDetectionService.swift */,
@@ -697,6 +736,7 @@
 				100000000000000000000084 /* ApplicationTimelineView.swift */,
 				100000000000000000000085 /* ApplicationContactsSection.swift */,
 				100000000000000000000096 /* JobMatchSection.swift */,
+				EB0000000000000000000002 /* JobTextSheet.swift */,
 				100000000000000000000097 /* ATSCompatibilitySection.swift */,
 			);
 			path = Detail;
@@ -854,6 +894,18 @@
 			path = PipelineMCP;
 			sourceTree = "<group>";
 		};
+		EB0000000000000000000024 /* PipelineShareExtension */ = {
+			isa = PBXGroup;
+			children = (
+				EB0000000000000000000003 /* ShareViewController.swift */,
+				EB0000000000000000000004 /* SharePanelView.swift */,
+				EB0000000000000000000005 /* SharedPage.js */,
+				EB0000000000000000000006 /* Info.plist */,
+				EB0000000000000000000007 /* PipelineShareExtension.entitlements */,
+			);
+			path = PipelineShareExtension;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -877,6 +929,7 @@
 				A06000000000000000000010 /* PBXTargetDependency */,
 				B06000000000000000000010 /* PBXTargetDependency */,
 				F4000000000000000000C002 /* PBXTargetDependency */,
+				EB0000000000000000000031 /* PBXTargetDependency */,
 			);
 			name = Pipeline;
 			packageProductDependencies = (
@@ -962,6 +1015,26 @@
 			productReference = F4000000000000000000B003 /* pipeline-mcp */;
 			productType = "com.apple.product-type.tool";
 		};
+		EB0000000000000000000020 /* PipelineShareExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EB0000000000000000000025 /* Build configuration list for PBXNativeTarget "PipelineShareExtension" */;
+			buildPhases = (
+				EB0000000000000000000022 /* Sources */,
+				EB0000000000000000000021 /* Frameworks */,
+				EB0000000000000000000023 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PipelineShareExtension;
+			packageProductDependencies = (
+				EB0000000000000000000040 /* PipelineKit */,
+			);
+			productName = PipelineShareExtension;
+			productReference = EB0000000000000000000008 /* PipelineShareExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -982,6 +1055,9 @@
 						CreatedOnToolsVersion = 15.0;
 					};
 					F4000000000000000000D001 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					EB0000000000000000000020 = {
 						CreatedOnToolsVersion = 15.0;
 					};
 				};
@@ -1007,6 +1083,7 @@
 				B04000000000000000010010 /* PipelineNativeHost */,
 				C10000000000000000000005 /* PipelineUITests */,
 				F4000000000000000000D001 /* pipeline-mcp */,
+				EB0000000000000000000020 /* PipelineShareExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -1040,6 +1117,15 @@
 				A000000000000000000000B0 /* icon-16.png in Resources */,
 				A000000000000000000000C0 /* icon-48.png in Resources */,
 				A000000000000000000000D0 /* icon-128.png in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EB0000000000000000000023 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EB0000000000000000000015 /* SharedPage.js in Resources */,
+				EB0000000000000000000019 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1100,6 +1186,8 @@
 				E90000000000000000000002 /* PipelineIntents.swift in Sources */,
 				E90000000000000000000004 /* ApplicationEntity.swift in Sources */,
 				E90000000000000000000006 /* PipelineAppShortcuts.swift in Sources */,
+				EB0000000000000000000011 /* SharedJobCoordinator.swift in Sources */,
+				EB0000000000000000000012 /* JobTextSheet.swift in Sources */,
 				000000000000000000000001 /* PipelineApp.swift in Sources */,
 				000000000000000000000002 /* ContentView.swift in Sources */,
 				000000000000000000000004 /* JobApplication.swift in Sources */,
@@ -1260,6 +1348,19 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EB0000000000000000000022 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EB0000000000000000000013 /* ShareViewController.swift in Sources */,
+				EB0000000000000000000014 /* SharePanelView.swift in Sources */,
+				EB0000000000000000000016 /* DesignSystem.swift in Sources */,
+				EB0000000000000000000017 /* AppIcon.swift in Sources */,
+				EB0000000000000000000018 /* DesignComponents.swift in Sources */,
+				EB000000000000000000001C /* StageViews.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -1283,6 +1384,12 @@
 			platformFilter = macos;
 			target = F4000000000000000000D001 /* pipeline-mcp */;
 			targetProxy = F4000000000000000000C001 /* PBXContainerItemProxy */;
+		};
+		EB0000000000000000000031 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = EB0000000000000000000020 /* PipelineShareExtension */;
+			targetProxy = EB0000000000000000000030 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1681,6 +1788,68 @@
 			};
 			name = Release;
 		};
+		EB0000000000000000000026 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PipelineShareExtension/PipelineShareExtension.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2503;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = N3B962X7RX;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PipelineShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.6;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.digitaltracer.pipeline.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		EB0000000000000000000027 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PipelineShareExtension/PipelineShareExtension.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2503;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = N3B962X7RX;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PipelineShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.6;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.digitaltracer.pipeline.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1738,6 +1907,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		EB0000000000000000000025 /* Build configuration list for PBXNativeTarget "PipelineShareExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EB0000000000000000000026 /* Debug */,
+				EB0000000000000000000027 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -1767,6 +1945,10 @@
 		F4000000000000000000E002 /* PipelineMCPCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PipelineMCPCore;
+		};
+		EB0000000000000000000040 /* PipelineKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PipelineKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

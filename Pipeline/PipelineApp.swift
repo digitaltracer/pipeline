@@ -17,6 +17,9 @@ struct PipelineApp: App {
     init() {
         // Migrate legacy store to App Group container before opening
         SharedContainer.migrateStoreIfNeeded()
+        #if DEBUG && targetEnvironment(simulator)
+        if !UITestSupport.usesShareTour { SharePanelTour.end() }
+        #endif
 
         // Pull any iCloud-synced preferences into UserDefaults BEFORE any
         // view model reads them, and seed the cloud store with already-set
@@ -36,10 +39,15 @@ struct PipelineApp: App {
             if UITestSupport.usesIsolatedStore {
                 #if DEBUG
                 NotificationService.isSuppressed = true
+                if UITestSupport.usesCannedAI { CannedAI.install() }
                 #endif
-                container = try SharedContainer.makeInMemoryModelContainer()
+                if let shareTour = try UITestSupport.shareTourContainer() {
+                    container = shareTour
+                } else {
+                    container = try SharedContainer.makeInMemoryModelContainer()
+                    UITestSupport.seedSampleData(in: ModelContext(container))
+                }
                 syncEnabledAtLaunch = false
-                UITestSupport.seedSampleData(in: ModelContext(container))
             } else if preferredSyncEnabled {
                 do {
                     container = try SharedContainer.makeModelContainer(

@@ -15,6 +15,44 @@ enum UITestSupport {
         #endif
     }
 
+    static let cannedAIArgument = "-uiTestCannedAI"
+
+    /// True when the tour also asked for made-up AI replies, which stand in for a saved key.
+    static var usesCannedAI: Bool {
+        usesIsolatedStore && ProcessInfo.processInfo.arguments.contains(cannedAIArgument)
+    }
+
+    /// The share-sheet walk: the store is a file the share panel can open, and the panel uses the tour's queue.
+    static let shareTourArgument = "-uiTestShareTour"
+    /// Carries on with the store and queue of the launch before, as when the app is opened after sharing.
+    static let keepShareTourArgument = "-uiTestKeepShareTour"
+
+    static var usesShareTour: Bool {
+        #if targetEnvironment(simulator)
+        return usesIsolatedStore && ProcessInfo.processInfo.arguments.contains(shareTourArgument)
+        #else
+        return false
+        #endif
+    }
+
+    static var sharesWithAppLock: Bool { usesShareTour && ProcessInfo.processInfo.arguments.contains("-uiTestShareAppLock") }
+    static var refusesAI: Bool { usesCannedAI && ProcessInfo.processInfo.arguments.contains("-uiTestRefuseAI") }
+
+    /// The share walk's store, or nil when this launch isn't one.
+    static func shareTourContainer() throws -> ModelContainer? {
+        #if DEBUG && targetEnvironment(simulator)
+        guard usesShareTour else { return nil }
+        let keeps = ProcessInfo.processInfo.arguments.contains(keepShareTourArgument)
+        SharePanelTour.begin(keepingData: keeps, refusesRequests: refusesAI)
+        guard let tour = SharePanelTour.current else { return nil }
+        let container = try SharedContainer.makeModelContainer(at: tour.storeURL)
+        if !keeps { seedSampleData(in: ModelContext(container)) }
+        return container
+        #else
+        return nil
+        #endif
+    }
+
     /// Three postings for Discover: a feed, Adzuna and a job alert, with each eligibility.
     static func seedDiscovery(in context: ModelContext) {
         #if DEBUG

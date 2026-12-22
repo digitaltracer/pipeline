@@ -137,7 +137,9 @@ struct PipelineRowSummary {
             }
         case .saved:
             reached = 1
-            if let deadline = application.applicationDeadline, deadline >= now {
+            if application.needsDetails {
+                label = "Needs details"
+            } else if let deadline = application.applicationDeadline, deadline >= now {
                 label = "Apply by " + deadline.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
             } else {
                 label = "Saved " + ago(application.createdAt)

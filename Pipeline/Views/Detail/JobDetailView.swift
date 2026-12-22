@@ -808,6 +808,9 @@ struct JobDetailView: View {
                 perform { try viewModel.updateInterviewStage(stage, for: application, context: modelContext) }
             }
         )
+        if application.needsDetails {
+            NeedsDetailsCard(application: application, settingsViewModel: settingsViewModel)
+        }
         if let next = ApplicationNext(application) {
             ApplicationNextPanel(
                 next: next,

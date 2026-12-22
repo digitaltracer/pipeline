@@ -349,6 +349,20 @@ final class SettingsViewModel {
         )
     }
 
+    /// What the iPhone share panel needs to know; an extension can't read these settings itself.
+    var sharePanelSettings: SharePanelSettings {
+        SharePanelSettings(
+            provider: selectedAIProvider,
+            model: preferredModel(for: selectedAIProvider),
+            customDomain: customAIDomain,
+            preferences: jobMatchPreferences,
+            isAppLockOn: appLockEnabled || UITestSupport.sharesWithAppLock,
+            appearanceMode: appearanceMode.rawValue,
+            lightThemeStyle: lightThemeStyle.rawValue,
+            darkThemeStyle: darkThemeStyle.rawValue
+        )
+    }
+
     /// Keeps the app-group copy current for discovery runs outside the app.
     private func shareDiscoverySettings() {
         discoverySettingsSnapshot.save()
@@ -870,10 +884,18 @@ final class SettingsViewModel {
     static var usesKeychain: Bool { !UITestSupport.usesIsolatedStore }
 
     func hasAPIKey(for provider: AIProvider) -> Bool {
-        Self.usesKeychain && KeychainService.shared.hasAPIKey(for: provider)
+        #if DEBUG
+        if UITestSupport.usesCannedAI { return provider == .openAI }
+        #endif
+        return Self.usesKeychain && KeychainService.shared.hasAPIKey(for: provider)
     }
 
     func apiKeys(for provider: AIProvider) throws -> [String] {
+        #if DEBUG
+        if UITestSupport.usesCannedAI {
+            return provider == .openAI ? [UITestSupport.refusesAI ? CannedAI.refusedKey : CannedAI.key] : []
+        }
+        #endif
         guard Self.usesKeychain else { return [] }
         return try KeychainService.shared.getAPIKeys(for: provider)
     }
