@@ -217,30 +217,19 @@ enum NativeMessageHandler {
         let container = try SharedContainer.makeModelContainer()
         let context = ModelContext(container)
 
-        let application = JobApplication(
-            companyName: company.isEmpty ? "Unknown Company" : company,
-            role: title.isEmpty ? "Unknown Role" : title,
+        let application = try BrowserCaptureSaveService.save(
+            company: company,
+            title: title,
+            url: url,
             location: location,
-            jobURL: url.isEmpty ? nil : url,
-            jobDescription: description.isEmpty ? nil : description,
-            status: .saved,
-            platform: Platform.resolve(rawPlatform: platform, url: url),
-            isInApplyQueue: saveForLater,
-            queuedAt: saveForLater ? Date() : nil,
+            description: description,
+            contact: contact,
+            platform: platform,
+            saveForLater: saveForLater,
             postedAt: postedAt,
-            applicationDeadline: applicationDeadline
+            applicationDeadline: applicationDeadline,
+            in: context
         )
-
-        context.insert(application)
-        _ = try? CompanyLinkingService.ensureCompanyLinked(for: application, in: context)
-        _ = try? BrowserCaptureContactService.attach(contact, to: application, in: context)
-        try? ApplicationChecklistService().sync(for: application, trigger: .applicationCreated, in: context)
-        ApplicationTimelineRecorderService.seedInitialHistory(for: application, in: context)
-
-        // Ensure the application is durably saved even if checklist sync skipped the save.
-        if context.hasChanges {
-            try context.save()
-        }
 
         await syncApplyQueueReminderIfNeeded(afterSavingQueuedApplication: saveForLater, context: context)
         return application

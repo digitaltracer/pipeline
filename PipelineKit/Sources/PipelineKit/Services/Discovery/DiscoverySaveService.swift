@@ -50,6 +50,7 @@ public enum DiscoverySaveService {
             }
         }
 
+        let cycle = try JobSearchCycleMigrationService.ensureActiveCycle(in: sharedContext)
         let application = JobApplication(
             companyName: companyName,
             role: role,
@@ -63,6 +64,7 @@ public enum DiscoverySaveService {
         application.discoverySourceKey = sourceKey
 
         sharedContext.insert(application)
+        application.assignCycle(cycle)
         _ = try? CompanyLinkingService.ensureCompanyLinked(for: application, in: sharedContext)
         try? ApplicationChecklistService().sync(for: application, trigger: .applicationCreated, in: sharedContext)
         ApplicationTimelineRecorderService.seedInitialHistory(for: application, in: sharedContext)

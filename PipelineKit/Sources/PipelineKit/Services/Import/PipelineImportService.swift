@@ -564,8 +564,10 @@ public enum PipelineImportService {
         let checklist = ApplicationChecklistService()
 
         if case .application(let fields) = item.payload, target == nil {
+            let cycle = try JobSearchCycleMigrationService.ensureActiveCycle(in: context, referenceDate: now)
             let application = makeApplication(fields, now: now)
             context.insert(application)
+            application.assignCycle(cycle)
             _ = try? CompanyLinkingService.ensureCompanyLinked(for: application, in: context)
             try checklist.sync(for: application, trigger: .applicationCreated, in: context)
             ApplicationTimelineRecorderService.seedInitialHistory(for: application, occurredAt: now, in: context)
