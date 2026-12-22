@@ -83,6 +83,7 @@ struct PipelineApp: App {
             let appLockCoordinator = AppLockCoordinator(settingsViewModel: settingsViewModel)
             _appLockCoordinator = State(initialValue: appLockCoordinator)
             ClaudeConnectorService.shared.configure(container: container, appLock: appLockCoordinator)
+            PipelineIntentStore.configure(container: container)
 
             NotificationService.shared.registerCategories()
             #if os(macOS)

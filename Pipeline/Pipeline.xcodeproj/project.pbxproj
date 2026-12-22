@@ -13,6 +13,9 @@
 		E70000000000000000000008 /* ImportReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000007 /* ImportReviewView.swift */; };
 		E7000000000000000000000A /* PasteImportControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000009 /* PasteImportControl.swift */; };
 		E7000000000000000000000C /* ClaudeSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7000000000000000000000B /* ClaudeSettingsView.swift */; };
+		E90000000000000000000002 /* PipelineIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90000000000000000000001 /* PipelineIntents.swift */; };
+		E90000000000000000000004 /* ApplicationEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90000000000000000000003 /* ApplicationEntity.swift */; };
+		E90000000000000000000006 /* PipelineAppShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90000000000000000000005 /* PipelineAppShortcuts.swift */; };
 		D67000000000000000005001 /* DateField.swift in Sources */ = {isa = PBXBuildFile; fileRef = D67000000000000000000001 /* DateField.swift */; };
 		D67000000000000000005002 /* DatePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D67000000000000000000002 /* DatePanel.swift */; };
 		D66000000000000000005005 /* OfferComparisonParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66000000000000000000005 /* OfferComparisonParts.swift */; };
@@ -255,6 +258,9 @@
 		E70000000000000000000007 /* ImportReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportReviewView.swift; sourceTree = "<group>"; };
 		E70000000000000000000009 /* PasteImportControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteImportControl.swift; sourceTree = "<group>"; };
 		E7000000000000000000000B /* ClaudeSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeSettingsView.swift; sourceTree = "<group>"; };
+		E90000000000000000000001 /* PipelineIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineIntents.swift; sourceTree = "<group>"; };
+		E90000000000000000000003 /* ApplicationEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationEntity.swift; sourceTree = "<group>"; };
+		E90000000000000000000005 /* PipelineAppShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineAppShortcuts.swift; sourceTree = "<group>"; };
 		D67000000000000000000001 /* DateField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateField.swift; sourceTree = "<group>"; };
 		D67000000000000000000002 /* DatePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatePanel.swift; sourceTree = "<group>"; };
 		D66000000000000000000005 /* OfferComparisonParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfferComparisonParts.swift; sourceTree = "<group>"; };
@@ -458,6 +464,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		E90000000000000000000007 /* Intents */ = {
+			isa = PBXGroup;
+			children = (
+				E90000000000000000000001 /* PipelineIntents.swift */,
+				E90000000000000000000003 /* ApplicationEntity.swift */,
+				E90000000000000000000005 /* PipelineAppShortcuts.swift */,
+			);
+			path = Intents;
+			sourceTree = "<group>";
+		};
 		E7000000000000000000000F /* Import */ = {
 			isa = PBXGroup;
 			children = (
@@ -522,6 +538,7 @@
 				300000000000000000000005 /* ViewModels */,
 				300000000000000000000006 /* Views */,
 				300000000000000000000007 /* Services */,
+				E90000000000000000000007 /* Intents */,
 				D50000000000000000000001 /* DesignSystem */,
 				300000000000000000000008 /* Utilities */,
 				300000000000000000000009 /* Resources */,
@@ -1076,6 +1093,9 @@
 				E70000000000000000000008 /* ImportReviewView.swift in Sources */,
 				E7000000000000000000000A /* PasteImportControl.swift in Sources */,
 				E7000000000000000000000C /* ClaudeSettingsView.swift in Sources */,
+				E90000000000000000000002 /* PipelineIntents.swift in Sources */,
+				E90000000000000000000004 /* ApplicationEntity.swift in Sources */,
+				E90000000000000000000006 /* PipelineAppShortcuts.swift in Sources */,
 				000000000000000000000001 /* PipelineApp.swift in Sources */,
 				000000000000000000000002 /* ContentView.swift in Sources */,
 				000000000000000000000004 /* JobApplication.swift in Sources */,
