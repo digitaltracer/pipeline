@@ -114,7 +114,11 @@ public final class OpenAIService: AIServiceProtocol {
         }
 
         AIParseDebugLogger.info("OpenAIService: model output chars=\(contentText.count).")
-        var parsed = try AIResponseParser.parseJobData(from: contentText)
+        var parsed = try AIResponseParser.parseJobData(
+            from: contentText,
+            sourceText: webContent,
+            hasAttachments: input.hasMultimodalAttachments
+        )
         parsed.usage = usageMetrics
         return parsed
     }

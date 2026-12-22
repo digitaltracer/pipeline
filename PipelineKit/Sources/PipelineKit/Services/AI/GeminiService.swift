@@ -96,7 +96,11 @@ public final class GeminiService: AIServiceProtocol {
             )
 
             do {
-                var parsed = try AIResponseParser.parseJobData(from: text)
+                var parsed = try AIResponseParser.parseJobData(
+                    from: text,
+                    sourceText: webContent,
+                    hasAttachments: input.hasMultimodalAttachments
+                )
                 parsed.usage = usageMetrics
                 return parsed
             } catch {

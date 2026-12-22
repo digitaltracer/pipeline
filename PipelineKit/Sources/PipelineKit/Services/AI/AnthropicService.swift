@@ -87,7 +87,11 @@ public final class AnthropicService: AIServiceProtocol {
         }
 
         AIParseDebugLogger.info("AnthropicService: model output chars=\(text.count).")
-        var parsed = try AIResponseParser.parseJobData(from: text)
+        var parsed = try AIResponseParser.parseJobData(
+            from: text,
+            sourceText: webContent,
+            hasAttachments: input.hasMultimodalAttachments
+        )
         parsed.usage = usageMetrics
         return parsed
     }

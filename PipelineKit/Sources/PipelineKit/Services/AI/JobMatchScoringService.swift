@@ -129,7 +129,7 @@ public enum JobMatchScoringService {
             systemPrompt: AIServicePrompts.jobMatchScoringPrompt,
             userPrompt: AIServicePrompts.jobMatchScoringUserPrompt(
                 resumeJSON: String(trimmedResume.prefix(16_000)),
-                jobDescription: String(description.prefix(8_000))
+                jobDescription: String(description.prefix(Constants.Limits.maxJobDescriptionLength))
             ),
             maxTokens: responseMaxTokens,
             temperature: 0.2

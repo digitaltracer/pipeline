@@ -8,7 +8,7 @@ enum JobBoardText {
         return trimmed
     }
 
-    /// Keeps paragraph and list breaks, unlike the page stripper used for AI parsing.
+    /// Keeps paragraph and list breaks.
     static func plainText(fromHTML html: String) -> String {
         var text = html
         let options: String.CompareOptions = [.regularExpression, .caseInsensitive]

@@ -100,22 +100,9 @@ public final class BasicWebContentProvider: WebContentProvider {
         )
     }
 
+    /// Keeps paragraph and list breaks, since the text becomes the saved job description.
     public static func stripHTML(_ html: String) -> String {
-        var text = html
-
-        text = text.replacingOccurrences(of: "<script[^>]*>[\\s\\S]*?</script>", with: "", options: .regularExpression)
-        text = text.replacingOccurrences(of: "<style[^>]*>[\\s\\S]*?</style>", with: "", options: .regularExpression)
-        text = text.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-
-        text = text.replacingOccurrences(of: "&nbsp;", with: " ")
-        text = text.replacingOccurrences(of: "&amp;", with: "&")
-        text = text.replacingOccurrences(of: "&lt;", with: "<")
-        text = text.replacingOccurrences(of: "&gt;", with: ">")
-        text = text.replacingOccurrences(of: "&quot;", with: "\"")
-        text = text.replacingOccurrences(of: "&#39;", with: "'")
-
-        text = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = JobBoardText.plainText(fromHTML: html)
 
         if text.count > Constants.Limits.webContentMaxLength {
             text = String(text.prefix(Constants.Limits.webContentMaxLength))

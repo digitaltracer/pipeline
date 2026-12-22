@@ -39,7 +39,7 @@ Turn the text at the end into one Pipeline import for my job tracker. If you hav
 
 Shape: {"pipelineImport": 1, "source": {"kind": "email|calendar|web|linkedin|other", "ref": "message id, page URL, or subject and date"}, "items": [...]}
 Every item has "type". Every item except application has "match": {"company": "...", "role": "..."} or {"jobURL": "..."}.
-- application: company, role, location, jobURL, salary {min, max, currency USD|EUR|GBP|INR}, deadline
+- application: company, role, location, jobURL, salary {min, max, currency USD|EUR|GBP|INR}, deadline, jobDescription (job pages only: the posting's full text copied word for word, up to 30,000 characters; leave out menus and footers)
 - status: status (saved|applied|interviewing|offered|rejected|archived), occurredAt, evidence
 - interview: scheduledAt, stage (phoneScreen|technicalRound1|technicalRound2|systemDesign|hrRound|finalRound), durationMinutes, with [names], location, evidence
 - contact: fullName, email, title, role (recruiter|hiringManager|interviewer|referrer|other)
@@ -47,7 +47,7 @@ Every item has "type". Every item except application has "match": {"company": ".
 - followUp: date
 - task: title, dueDate
 - offer: currency, base, bonus, evidence
-Rules: write dates as 2026-12-11 or 2026-12-11T15:00, my local time; today is [today]. "evidence" copies the source's exact words. Summaries in your own words, never the email body. Leave out anything the text doesn't say. Use no other field names. I am not a contact.
+Rules: write dates as 2026-12-11 or 2026-12-11T15:00, my local time; today is [today]. "evidence" copies the source's exact words. Summaries in your own words, never the email body; jobDescription is the exception and is never shortened. Leave out anything the text doesn't say. Use no other field names. I am not a contact.
 
 Text:
 [input]

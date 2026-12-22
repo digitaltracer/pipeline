@@ -20,6 +20,11 @@ public enum JobParseInput: Sendable, Equatable {
             return page.url
         }
     }
+
+    var hasMultimodalAttachments: Bool {
+        guard case .capturedPage(let page) = self else { return false }
+        return page.attachments.contains { $0.multimodalKind != nil }
+    }
 }
 
 public struct JobCapturedPage: Sendable, Equatable, Codable {

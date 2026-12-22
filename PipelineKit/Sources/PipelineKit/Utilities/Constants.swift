@@ -175,6 +175,6 @@ public enum Constants {
         public static let maxJobDescriptionLength = 50000
         public static let maxNotesLength = 10000
         public static let maxURLLength = 2048
-        public static let webContentMaxLength = 15000
+        public static let webContentMaxLength = maxJobDescriptionLength
     }
 }

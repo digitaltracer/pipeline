@@ -85,7 +85,9 @@ final class WKWebViewContentProvider: WebContentProvider {
     }
 
     private func normalizeExtractedText(_ rawText: String) -> String {
-        var text = rawText.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        var text = rawText.replacingOccurrences(of: "[^\\S\\n]+", with: " ", options: .regularExpression)
+        text = text.replacingOccurrences(of: " ?\\n ?", with: "\n", options: .regularExpression)
+        text = text.replacingOccurrences(of: "\\n{3,}", with: "\n\n", options: .regularExpression)
         text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.count > Constants.Limits.webContentMaxLength {
             text = String(text.prefix(Constants.Limits.webContentMaxLength))

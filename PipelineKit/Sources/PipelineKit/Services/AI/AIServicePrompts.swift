@@ -9,6 +9,8 @@ public enum AIServicePrompts {
       "companyName": string,
       "role": string,
       "location": string,
+      "descriptionStart": string,
+      "descriptionEnd": string,
       "jobDescription": string,
       "salaryMin": number|null,
       "salaryMax": number|null,
@@ -19,7 +21,10 @@ public enum AIServicePrompts {
     - Use empty strings for unknown string fields.
     - Use null for unknown salary fields.
     - Salary numbers must be annual base units as plain integers (example: 120000), not "120k" and no currency symbols.
-    - Keep jobDescription concise and useful (maximum 1500 characters).
+    - descriptionStart is the first 8 to 12 words of the job description, copied exactly from the content; descriptionEnd is its last 8 to 12 words, copied exactly. Between them must sit everything the posting says about the job: summary, responsibilities, requirements, nice-to-haves, pay and benefits. Leave out menus, cookie notices, similar jobs and page footers.
+    - jobDescription stays empty, unless the description is only in an attached image or PDF; then copy its text out in full and leave descriptionStart and descriptionEnd empty.
+    - Never shorten or summarize the description.
+    - If the content is a sign-in, cookie, error or search page rather than one job posting, return empty strings and null for every field.
     - Include remote/hybrid details in location when present.
     - Do not include any fields other than the schema above.
     - Output raw JSON only. No markdown fences. No prose.
