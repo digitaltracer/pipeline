@@ -37,3 +37,22 @@ SmartRecruiters needs one extra request per posting for its description, so Pipe
 - **Save**: a saved posting becomes a normal Saved application, so the usual job match scoring runs on it.
 
 **Your data stays on the device.** Discovered postings are kept in a separate on-device store and never sync to iCloud. Your watchlist, your search profile, the feed toggles and the applications you save sync across devices; the Adzuna key and the background-check setting stay on each device.
+
+## Use Pipeline with Claude and other assistants
+
+Claude, Gemini and ChatGPT can already read your email, calendar and the page you have open. Pipeline lets them do that reading and send it the result: a job to save, a status change, an interview, a recruiter, a note, a follow-up date, a task or offer details. Pipeline matches each item to the right application and saves it through the same rules as a change you make by hand, so the timeline, checklist and reminders stay right. Entries added this way say "Via assistant" on the timeline.
+
+**On a Mac, with Claude Desktop, Claude Code, Codex or Gemini CLI**
+1. Turn on **Connect to Claude** in Settings › Claude. It is off until you do.
+2. Add Pipeline to your assistant from the same pane. **Add to Claude Desktop…** asks you once for Claude's settings folder (`~/Library/Application Support/Claude`), adds Pipeline to its config and keeps a copy of the old file. The **Copy for …** buttons give you the entry or command for Claude Desktop, Claude Code, Codex and Gemini CLI. Restart Claude Desktop after adding it.
+3. Ask, for example: "Go through my Gmail from this week and update Pipeline", or "Add the job I have open."
+
+The assistant can look up your applications and contacts and send changes. New jobs, contacts, notes, tasks and follow-up dates are saved at once. Status changes, interviews, offers and anything Pipeline can't match wait on a review screen in Pipeline for you to apply. If Pipeline is closed, it opens in the background. While Pipeline is locked, the assistant can't read or change anything. Only apps running as you on this Mac can connect.
+
+**Everywhere else (claude.ai, the Claude, Gemini and ChatGPT apps, iPhone)**
+- **Claude:** export the Skill from Settings › Claude (**Export Claude Skill…**) and upload it to Claude. It teaches Claude the Pipeline import format.
+- **Gemini or ChatGPT:** **Copy instructions for Gemini or ChatGPT** and paste them into a Gem or a ChatGPT project.
+
+The assistant then writes a Pipeline import. Copy it and use **Paste import** in Pipeline, or open a `.pipelineimport` file it saved. Pipeline always shows what it is about to change before anything is saved.
+
+**What it doesn't do:** it never deletes anything (archiving is a status change), it doesn't store email bodies (only a subject and the assistant's summary), and running the same import twice changes nothing the second time. The last 50 changes from imports are listed in Settings › Claude, each opening its application.

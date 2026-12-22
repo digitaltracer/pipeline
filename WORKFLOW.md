@@ -338,6 +338,101 @@ sequenceDiagram
     end
 ```
 
+## Assistant import workflow
+
+An assistant (Claude, Gemini, ChatGPT) reads email, calendar invites or a job page with its own connectors and sends Pipeline a "Pipeline import v1": a JSON document with a source (`kind`, `ref`, optional `url`) and a list of items (`application`, `status`, `interview`, `contact`, `activity`, `followUp`, `task`, `offer`). The format is in `integrations/pipeline-import-skill/pipeline-import.schema.json`. Every route ends in `PipelineImportService` (PipelineKit) inside the running app, on the main context. Nothing writes to the store from another process.
+
+The engine works in three steps:
+
+1. **Check.** `PipelineImportDecoder` reads the document strictly. Unknown fields, bad enums, dates and lengths are refused, each with a message that names the field. Dates are local time.
+2. **Plan.** Each item is matched to an application: an application ID, then the exact job URL, then a contact's email, then company and role, then company alone when only one application there is still open. Anything else is unmatched. An interview within two hours of one already on the application counts as the same one. An item already applied from the same source is skipped, using its `PipelineImportReceipt`.
+3. **Apply.** Changes go through the services a change by hand uses: the status change rules (timeline entry, checklist, follow-up cadence), company linking and the first timeline entry of a new application. Each applied item writes a `PipelineImportReceipt` (source key, item type, origin, application ID, summary, time), which syncs, so the Mac and the iPhone skip the same items. Timeline entries the import adds carry `importOrigin` and read "Via assistant". Back in the app, `PipelineImportCoordinator.finishApplying` runs the reminder, Google Calendar and task-reminder work.
+
+Imports that need a person wait in `PendingPipelineImportService`, a list in the shared app group with a count and size limit, until the review screen shows them. Settings › Claude lists the last 50 receipts, newest first, each opening its application.
+
+### Through the connector (Mac)
+
+Claude Desktop, Claude Code, Codex or Gemini CLI start the bundled helper, `Pipeline.app/Contents/Helpers/pipeline-mcp` (`Pipeline/PipelineMCP`), which speaks MCP over standard input and output. The protocol code is the `PipelineMCPCore` target in the PipelineKit package. The helper sends each tool call as one JSON line over a Unix socket in the app group container (`PipelineBridgeSocket`). The app listens only while "Connect to Claude" is on (`ClaudeConnectorService`), the socket is readable by its owner only, and each peer's user ID is checked. While app lock is on and Pipeline is locked, every call except the status check is refused.
+
+Read tools (`pipeline_overview`, `find_applications`, `get_application`, `find_contacts`) answer from the store. `preview_import` runs check and plan. `submit_import` applies new jobs, contacts, notes, tasks and follow-up dates at once, and sends status changes, interviews, offers and unmatched items to the review screen.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Assistant as Claude Desktop or Claude Code
+    participant Helper as pipeline-mcp helper
+    participant Socket as App group socket
+    participant Connector as ClaudeConnectorService
+    participant Router as ClaudeBridgeRouter
+    participant Engine as PipelineImportService
+    participant Store as Shared store
+    participant Waiting as PendingPipelineImportService
+    participant Review as Review screen
+
+    User->>Assistant: "Go through my Gmail from this week and update Pipeline"
+    Assistant->>Assistant: read mail with its own Gmail connector
+    Assistant->>Helper: tools/call find_applications
+    Helper->>Socket: {"method": "applications.find"}
+    alt Pipeline not running
+        Helper->>Helper: open -g Pipeline, wait up to 8 s for the socket
+    end
+    Socket->>Connector: line from a peer with the same user ID
+    Connector->>Router: route on the main actor
+    alt app locked
+        Router-->>Helper: error "locked"
+    else
+        Router->>Store: query applications
+        Router-->>Helper: matches with IDs
+    end
+    Assistant->>Helper: tools/call submit_import (Pipeline import v1)
+    Helper->>Socket: {"method": "import.submit"}
+    Socket->>Router: request
+    Router->>Engine: check and plan
+    Engine-->>Router: planned items
+    Router->>Engine: apply items that need no review
+    Engine->>Store: save changes and receipts
+    Router->>Waiting: queue status, interview, offer and unmatched items
+    Router-->>Helper: saved, skipped as already applied, waiting for review
+    Helper-->>Assistant: tool result
+    Waiting-->>Review: shown when Pipeline is next in front
+    User->>Review: check items, change a match, Apply
+    Review->>Engine: apply ticked items
+    Engine->>Store: save changes and receipts
+```
+
+### Paste, file or link (every assistant, Mac and iPhone)
+
+The Claude Skill (exported from Settings › Claude) and the plain-text instructions for Gemini and ChatGPT are built from `integrations/pipeline-import-skill/` into `Pipeline/Resources/AssistantKit/` by `scripts/build_assistant_kit.sh`. With them the assistant prints an import as a code block, saves a `.pipelineimport` file, or builds a `pipeline://import` link. These routes can't read Pipeline first, so every item goes through the review screen.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Assistant as claude.ai, Gemini or ChatGPT
+    participant App as Pipeline
+    participant Coordinator as PipelineImportCoordinator
+    participant Review as Review screen
+    participant Engine as PipelineImportService
+    participant Store as Shared store
+
+    User->>Assistant: "Read this recruiter email for Pipeline"
+    Assistant-->>User: Pipeline import (code block, .pipelineimport file or link)
+    alt paste
+        User->>App: Paste import (Shift-Cmd-V on Mac; paste button on iPhone)
+        App->>Review: text from the clipboard, JSON found inside any surrounding text
+    else file or link
+        User->>App: open the file or tap the link
+        App->>Coordinator: open(url)
+        Coordinator->>Review: import text, or a message saying why it can't be read
+    end
+    Review->>Engine: check and plan
+    Engine-->>Review: matches, changes, evidence lines, problems
+    User->>Review: untick items, change a match, Apply
+    Review->>Coordinator: apply(ticked items)
+    Coordinator->>Engine: apply
+    Engine->>Store: save changes and receipts
+    Coordinator->>Coordinator: finishApplying: reminders, calendar, task reminders
+```
+
 ## Data model relationship
 
 The shared store's schema is the model list in `SharedContainer` (`PipelineKit/Sources/PipelineKit/SharedContainer.swift`). The models are in `PipelineKit/Sources/PipelineKit/Models/`. The diagram shows the main ones. Solid lines are SwiftData relationships. Dotted lines are links kept as a stored ID, with no relationship.
@@ -421,6 +516,7 @@ What the diagram leaves out or simplifies:
 - **Offers.** A comparison worksheet has factors, and each factor has values that point at an application by ID.
 - **Google Calendar.** The connected account, its calendar subscriptions, import records and the links between interviews and calendar events.
 - **AI spend.** `AIUsageRecord` is one row per AI call, with feature, provider, model, tokens and cost. `AIModelRate` holds the price per model.
+- **Imports.** `PipelineImportReceipt` is one row per applied import item, keyed by source and item, with the application ID as a stored ID (see "Assistant import workflow").
 - **Discovery.** `DiscoveredJob` and `DiscoveryBoardScanState` are in the separate `Discovery.store` (see "Discover workflow"), not in the shared store. A saved posting and its application point at each other by ID and source key.
 
 ## Settings and persistence behavior
