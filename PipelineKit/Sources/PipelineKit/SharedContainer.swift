@@ -55,7 +55,8 @@ public enum SharedContainer {
             WeeklyDigestActionItem.self,
             PrepPlan.self,
             PrepRequirement.self,
-            PrepStep.self
+            PrepStep.self,
+            PipelineImportReceipt.self
         ])
     }
 

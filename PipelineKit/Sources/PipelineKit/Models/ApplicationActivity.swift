@@ -18,6 +18,8 @@ public final class ApplicationActivity {
     public var emailBodySnapshot: String?
     public var legacyInterviewLogID: UUID?
     public var isSystemGenerated: Bool = false
+    /// Set when an assistant's import added this entry; nil for everything else.
+    private var importOriginRawValue: String?
     public var createdAt: Date = Date()
     public var updatedAt: Date = Date()
 
@@ -34,6 +36,11 @@ public final class ApplicationActivity {
     public var kind: ApplicationActivityKind {
         get { ApplicationActivityKind(rawValue: kindRawValue) }
         set { kindRawValue = newValue.rawValue }
+    }
+
+    public var importOrigin: PipelineImportOrigin? {
+        get { importOriginRawValue.flatMap(PipelineImportOrigin.init(rawValue:)) }
+        set { importOriginRawValue = newValue?.rawValue }
     }
 
     public var interviewStage: InterviewStage? {
