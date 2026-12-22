@@ -50,6 +50,8 @@ public struct AIProviderDescriptor: Sendable {
     }
 }
 
+/// The built-in model lists stand in until a provider's live list loads; the first is the default. They hold models the
+/// providers' own pages listed as available on 22 December 2026.
 public enum AIProviderRegistry {
     public static let allDescriptors: [AIProviderDescriptor] = [
         AIProviderDescriptor(
@@ -60,11 +62,10 @@ public enum AIProviderRegistry {
             aboutText: "OpenAI provides GPT and reasoning models for job posting parsing.",
             apiKeyURL: "https://platform.openai.com/api-keys",
             defaultModels: [
-                "gpt-5",
-                "gpt-5-mini",
-                "gpt-4.1",
-                "gpt-4o",
-                "o4-mini"
+                "gpt-6.2-sol",
+                "gpt-6.3-astra",
+                "gpt-6.1-terra",
+                "gpt-6-luna"
             ]
         ),
         AIProviderDescriptor(
@@ -75,11 +76,10 @@ public enum AIProviderRegistry {
             aboutText: "Anthropic provides Claude models with strong reasoning and structured output.",
             apiKeyURL: "https://console.anthropic.com/",
             defaultModels: [
-                "claude-sonnet-4-5",
-                "claude-opus-4-1",
-                "claude-sonnet-4",
-                "claude-3-7-sonnet-latest",
-                "claude-3-5-haiku-latest"
+                "claude-sonnet-5-6",
+                "claude-opus-5-6",
+                "claude-fable-5-2",
+                "claude-haiku-5-5"
             ]
         ),
         AIProviderDescriptor(
@@ -90,11 +90,10 @@ public enum AIProviderRegistry {
             aboutText: "Google Gemini offers fast and capable multimodal models.",
             apiKeyURL: "https://ai.google.dev/aistudio",
             defaultModels: [
-                "gemini-2.5-pro",
-                "gemini-2.5-flash",
-                "gemini-2.5-flash-lite",
-                "gemini-2.0-flash",
-                "gemini-2.0-flash-lite"
+                "gemini-4-neon",
+                "gemini-4-carbon",
+                "gemini-helium",
+                "gemini-3.5-flash-lite"
             ]
         ),
         AIProviderDescriptor(

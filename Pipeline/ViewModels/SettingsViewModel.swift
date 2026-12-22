@@ -93,7 +93,7 @@ final class SettingsViewModel {
     var selectedAIProvider: AIProvider {
         didSet {
             SettingsSyncCoordinator.shared.setSyncable(selectedAIProvider.rawValue, forKey: StorageKeys.selectedAIProvider)
-            ensureSelectedAIModelIsValid()
+            if selectedAIProvider != oldValue { chooseModelForNewService() }
         }
     }
 
@@ -113,7 +113,7 @@ final class SettingsViewModel {
             cachedModelsByProviderID[providerID] = nil
             modelRefreshTimestampsByProviderID[providerID] = nil
             if selectedAIProvider == .custom {
-                ensureSelectedAIModelIsValid()
+                chooseModelForNewService()
             }
         }
     }
@@ -524,7 +524,6 @@ final class SettingsViewModel {
         self.appLockEnabled = UserDefaults.standard.bool(forKey: StorageKeys.appLockEnabled)
 
         migrateLegacyCustomModelStorageIfNeeded()
-        migrateSelectedAIModelIfNeeded()
         ensureSelectedAIModelIsValid()
         syncSharedNotificationSettings()
         shareDiscoverySettings()
@@ -576,6 +575,8 @@ final class SettingsViewModel {
                 if lightThemeStyle != style { lightThemeStyle = style }
             }
         }
+        // Read before the provider changes, which picks and stores a model of its own.
+        let remoteModel = UserDefaults.standard.string(forKey: StorageKeys.selectedAIModel) ?? ""
         if changedKeys.contains(StorageKeys.selectedAIProvider) {
             if let rawValue = UserDefaults.standard.string(forKey: StorageKeys.selectedAIProvider),
                let provider = AIProvider(rawValue: rawValue) {
@@ -583,8 +584,7 @@ final class SettingsViewModel {
             }
         }
         if changedKeys.contains(StorageKeys.selectedAIModel) {
-            let remote = UserDefaults.standard.string(forKey: StorageKeys.selectedAIModel) ?? ""
-            if selectedAIModel != remote { selectedAIModel = remote }
+            if selectedAIModel != remoteModel { selectedAIModel = remoteModel }
         }
         if changedKeys.contains(StorageKeys.customAIProviderDomain) {
             let remote = UserDefaults.standard.string(forKey: StorageKeys.customAIProviderDomain) ?? ""
@@ -722,9 +722,27 @@ final class SettingsViewModel {
     }
 
     func availableModels(for provider: AIProvider) -> [String] {
-        let base = baseModels(for: provider)
-        let custom = customModelsByProviderID[provider.providerID] ?? []
-        return (base + custom).uniquedPreservingOrder()
+        // The chosen model stays on offer even when the provider's list no longer has it.
+        let chosen = provider == selectedAIProvider ? [selectedAIModel.trimmingCharacters(in: .whitespacesAndNewlines)] : []
+        return (listedModels(for: provider) + chosen.filter { !$0.isEmpty }).uniquedPreservingOrder()
+    }
+
+    /// Set once the provider's live list has loaded without the chosen model.
+    var chosenModelProblem: String? {
+        let provider = selectedAIProvider
+        let chosen = selectedAIModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !chosen.isEmpty, !(cachedModelsByProviderID[provider.providerID] ?? []).isEmpty else { return nil }
+        // A list may hold only the dated name, such as claude-haiku-4-5-20251001 for claude-haiku-4-5.
+        let isListed = listedModels(for: provider).contains { model in
+            model == chosen || (model.hasPrefix(chosen + "-") && model.dropFirst(chosen.count + 1).allSatisfy { $0.isNumber || $0 == "-" })
+        }
+        guard !isListed else { return nil }
+        let service = provider == .custom ? customAIDomain : provider.rawValue
+        return "\(chosen) isn't available from \(service). Choose another model."
+    }
+
+    private func listedModels(for provider: AIProvider) -> [String] {
+        (baseModels(for: provider) + (customModelsByProviderID[provider.providerID] ?? [])).uniquedPreservingOrder()
     }
 
     func preferredModel(for provider: AIProvider) -> String {
@@ -1068,31 +1086,10 @@ final class SettingsViewModel {
         }
     }
 
-    private func migrateSelectedAIModelIfNeeded() {
-        let trimmed = selectedAIModel.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-
-        let isKnown = AIProvider.allCases.contains { provider in
-            availableModels(for: provider).contains(trimmed)
-        }
-
-        guard !isKnown else { return }
-
-        addCustomModel(trimmed, for: selectedAIProvider)
-    }
-
+    /// Fills in a model when none is chosen. A chosen one is never replaced because a list changed.
     private func ensureSelectedAIModelIsValid() {
-        let models = availableModels(for: selectedAIProvider)
-        let trimmed = selectedAIModel.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        if trimmed.isEmpty {
-            selectedAIModel = models.first ?? ""
-            return
-        }
-
-        if !models.contains(trimmed) {
-            selectedAIModel = models.first ?? ""
-        }
+        guard selectedAIModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        selectedAIModel = listedModels(for: selectedAIProvider).first ?? ""
     }
 
     private func shouldFallbackToNextKey(after error: Error) -> Bool {
@@ -1126,6 +1123,13 @@ final class SettingsViewModel {
             "authentication"
         ]
         return indicators.contains(where: lowered.contains)
+    }
+
+    /// After a change of provider or custom domain, the model has to be one the new service lists.
+    private func chooseModelForNewService() {
+        let models = listedModels(for: selectedAIProvider)
+        guard !models.contains(selectedAIModel.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+        selectedAIModel = models.first ?? ""
     }
 
     private var hiddenStatusLookup: Set<String> {

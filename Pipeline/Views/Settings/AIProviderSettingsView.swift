@@ -238,6 +238,7 @@ private struct AIModelSection: View {
                 refreshButton
                 updatedLine
             }
+            chosenModelProblem
             refreshError
         }
         #else
@@ -247,6 +248,9 @@ private struct AIModelSection: View {
                 ChipMenu(title: viewModel.selectedAIModel.isEmpty ? "Choose a model" : viewModel.selectedAIModel, accessibilityLabel: "Model: \(viewModel.selectedAIModel)") {
                     Picker("Model", selection: $viewModel.selectedAIModel) { modelOptions }
                 }
+            }
+            if viewModel.chosenModelProblem != nil {
+                chosenModelProblem.padding(.horizontal, DS.Spacing.md).padding(.bottom, DS.Spacing.ms)
             }
             Hairline()
             SettingsRow {
@@ -258,6 +262,14 @@ private struct AIModelSection: View {
             }
         }
         #endif
+    }
+
+    @ViewBuilder
+    private var chosenModelProblem: some View {
+        if let problem = viewModel.chosenModelProblem {
+            ApplicationStateLine(text: problem, tone: .warning)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var modelOptions: some View {
