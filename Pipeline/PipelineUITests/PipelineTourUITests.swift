@@ -992,6 +992,53 @@ extension PipelineTourUITests {
         if choose("add-item"), scrollTo(button("paste-import"), limit: 6) { shot("add-application-paste-row") }
     }
 
+    /// A pasted link keeps the posting's full text, and the saved job is scored without a tap. AI replies are canned.
+    func testNewJobIsScoredOnItsOwn() throws {
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-uiTestCannedAI", "-selectedAIProvider", "OpenAI"])
+        if button("Skip Tour").exists { _ = choose("Skip Tour") }
+        tab("pipeline")
+        guard choose("add-item") else { return }
+        let link = app.descendants(matching: .any)["job-link"].firstMatch
+        guard tap(link, "link field") else { return }
+        link.typeText("https://jobs.example.test/42")
+        guard choose("read-link") else { return }
+        let company = app.textFields["Company Name *"].firstMatch
+        let filled = expectation(for: NSPredicate(format: "value == 'Tailwind Traders'"), evaluatedWith: company)
+        XCTAssertEqual(XCTWaiter().wait(for: [filled], timeout: 15), .completed, "the link was not read")
+        shot("link-read")
+        guard choose("Add to pipeline") else { return }
+        let scored = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Senior Backend Engineer' AND label CONTAINS 'Tailwind Traders' AND label CONTAINS 'Match'")).firstMatch
+        XCTAssertTrue(scored.waitForExistence(timeout: 20), "the new job was not scored on its own")
+        shot("scored-on-its-own")
+        // The sample jobs without a description stay unscored and cost nothing.
+        XCTAssertTrue(app.buttons["Score the match for Backend Engineer"].firstMatch.exists)
+        // Coming back to the app asks for another pass, which must find nothing to do.
+        XCUIDevice.shared.press(.home)
+        sleep(1)
+        app.activate()
+        sleep(4)
+        guard tap(scored, "scored job") else { return }
+        let lastRequirement = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Requirement 30' AND label CONTAINS 'learning budget'")).firstMatch
+        shot("scored-job")
+        XCTAssertTrue(lastRequirement.waitForExistence(timeout: 5), "the description is not the posting's full text")
+        XCTAssertFalse(lastRequirement.label.contains("Cookie settings"))
+    }
+
+    /// A chosen model stays chosen when the loaded list no longer has it, and a line beside it says so.
+    func testChosenModelIsKept() throws {
+        try launch(extraArguments: [
+            "-hasCompletedOnboarding", "YES", "-selectedAIProvider", "Anthropic", "-selectedAIModel", "claude-sonnet-4-5",
+            "-cachedModelsByProviderID", "{anthropic = (\"claude-sonnet-5-6\", \"claude-opus-5-6\");}"
+        ])
+        if button("Skip Tour").exists { _ = choose("Skip Tour") }
+        guard openSettingsPane("aiProvider") else { return }
+        let chosen = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'claude-sonnet-4-5' OR value CONTAINS 'claude-sonnet-4-5'")).firstMatch
+        XCTAssertTrue(chosen.waitForExistence(timeout: 6), "the chosen model was replaced")
+        let problem = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS \"claude-sonnet-4-5 isn't available from Anthropic\"")).firstMatch
+        XCTAssertTrue(problem.waitForExistence(timeout: 3), "nothing says the chosen model is gone")
+        shot("chosen-model-kept")
+    }
+
     /// The App Intents' own perform steps, run in the app a few seconds after launch by `-uiTestRunIntent`.
     func testCaptureIntents() throws {
         let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
@@ -1030,6 +1077,245 @@ extension PipelineTourUITests {
         }
         shot("intent-open-application")
     }
+}
+#endif
+
+#if targetEnvironment(simulator)
+/// The share panel, opened from Safari's own share sheet on pages this test serves. AI replies are canned, and the
+/// panel uses the tour's queue and store. Simulator only, like the panel's test hooks.
+extension PipelineTourUITests {
+    private var safari: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.mobilesafari") }
+    private static let pages = TestPages()
+
+    private func launchForSharing(_ extraArguments: [String] = [], keepingData: Bool = false) throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
+        try launch(extraArguments: [
+            "-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-uiTestShareTour", "-uiTestCannedAI",
+            "-selectedAIProvider", "OpenAI"
+        ] + (keepingData ? ["-uiTestKeepShareTour"] : []) + extraArguments)
+        if button("Skip Tour").exists { _ = choose("Skip Tour") }
+        XCTAssertTrue(app.buttons["tab-pipeline"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    /// Closes the app for good, so the panel has to open a store that nothing else holds.
+    private func closeApp() {
+        sleep(1)
+        app.terminate()
+    }
+
+    private func openPage(_ path: String) {
+        safari.launch()
+        safari.open(URL(string: "http://localhost:\(Self.pages.port)/\(path)")!)
+        XCTAssertTrue(safari.staticTexts[path == "links" ? "Job links" : "About the role"].firstMatch.waitForExistence(timeout: 15), "page \(path)")
+    }
+
+    private func pickPipeline() -> Bool {
+        let target = safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'Pipeline'")).firstMatch
+        // At large text sizes the row of apps scrolls sideways.
+        for _ in 0..<4 where !(target.waitForExistence(timeout: 3) && target.isHittable) {
+            safari.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.755))
+                .press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.755)))
+        }
+        guard tap(target, "Pipeline in the share sheet") else { return false }
+        return safari.staticTexts["share-title"].firstMatch.waitForExistence(timeout: 10)
+    }
+
+    private func sharePage(_ path: String) -> Bool {
+        openPage(path)
+        let more = safari.buttons["MoreMenuButton"].firstMatch
+        let share = safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'Share' OR identifier == 'ShareButton'")).firstMatch
+        for _ in 0..<3 where !share.exists {
+            more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            _ = share.waitForExistence(timeout: 3)
+        }
+        return tap(share, "Share in Safari") && pickPipeline()
+    }
+
+    /// Shares a link without its page, as most apps do. The page's button opens the share sheet itself.
+    private func shareLink(_ title: String) -> Bool {
+        openPage("links")
+        return tap(safari.buttons[title].firstMatch, title) && pickPipeline()
+    }
+
+    @discardableResult
+    private func panel(says title: String, timeout: TimeInterval = 15) -> Bool {
+        let text = safari.staticTexts.matching(NSPredicate(format: "identifier == 'share-title' AND label == %@", title)).firstMatch
+        let found = text.waitForExistence(timeout: timeout)
+        XCTAssertTrue(found, "the panel didn't say \(title)")
+        return found
+    }
+
+    private func panelShows(_ text: String, timeout: TimeInterval = 15) {
+        let match = safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: timeout), "the panel didn't show \(text)")
+    }
+
+    private func closePanel() {
+        safari.buttons["share-done"].firstMatch.tap()
+        XCTAssertTrue(safari.buttons["share-done"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(safari.state, .runningForeground, "closing the panel left Safari")
+    }
+
+    private func pipelineRow(_ parts: String...) -> XCUIElement {
+        app.buttons.matching(NSCompoundPredicate(andPredicateWithSubpredicates: parts.map { NSPredicate(format: "label CONTAINS %@", $0) })).firstMatch
+    }
+
+    /// A page is read and scored with the app closed, then shows up scored in Pipeline, and isn't added twice.
+    func testShareScoredJob() throws {
+        try launchForSharing()
+        closeApp()
+        guard sharePage("job") else { return }
+        shot("share-reading")
+        panelShows("Match")
+        shot("share-scored")
+        panelShows("Kubernetes in production", timeout: 2)
+        closePanel()
+        shot("share-back-in-safari")
+
+        try launchForSharing(keepingData: true)
+        tab("pipeline")
+        XCTAssertTrue(pipelineRow("Senior Backend Engineer", "Tailwind Traders", "Match").waitForExistence(timeout: 10))
+        shot("share-in-pipeline")
+        closeApp()
+
+        guard sharePage("job") else { return }
+        panel(says: "Already in Pipeline")
+        shot("share-already-saved")
+        closePanel()
+        try launchForSharing(keepingData: true)
+        tab("pipeline")
+        sleep(3)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Tailwind Traders'")).count, 1)
+    }
+
+    /// A link whose page is blocked is saved, marked, and finished by pasting its text.
+    func testShareNeedsDetails() throws {
+        try launchForSharing()
+        guard shareLink("Blocked job") else { return }
+        panel(says: "Saved, needs details")
+        shot("share-needs-details")
+        closePanel()
+
+        try launchForSharing(keepingData: true)
+        tab("pipeline")
+        let row = pipelineRow("Unknown Role", "Needs details")
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        shot("needs-details-row")
+        guard tap(row, "the marked job") else { return }
+        sleep(1)
+        shot("needs-details-job")
+        guard tap(button("add-job-text"), "Add job text") else { return }
+        shot("needs-details-sheet")
+        let editor = app.textViews["job-text"].firstMatch
+        guard tap(editor, "job text field") else { return }
+        editor.typeText("Tailwind Traders. About the role: You will own the ledger. We offer holiday and a yearly learning budget.")
+        shot("needs-details-pasted")
+        guard tap(button("read-job-text"), "Read and score") else { return }
+        XCTAssertTrue(app.staticTexts["Senior Backend Engineer"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Match 8'")).firstMatch.waitForExistence(timeout: 15))
+        shot("needs-details-filled")
+    }
+
+    /// A link alone is fetched by the panel. Undo leaves nothing behind.
+    func testShareLinkAndUndo() throws {
+        try launchForSharing()
+        guard shareLink("Open job") else { return }
+        panelShows("Match")
+        shot("share-link-scored")
+        safari.buttons["share-undo"].firstMatch.tap()
+        panel(says: "Not saved")
+        shot("share-undone")
+        closePanel()
+        try launchForSharing(keepingData: true)
+        tab("pipeline")
+        sleep(4)
+        XCTAssertFalse(pipelineRow("Tailwind Traders").exists)
+    }
+
+    /// A page of over 3 MB, held open so the extension's memory can be read from outside.
+    func testShareLargePage() throws {
+        try launchForSharing()
+        closeApp()
+        guard shareLink("Large job") else { return }
+        panelShows("Match", timeout: 30)
+        shot("share-large-page")
+        sleep(6)
+        closePanel()
+    }
+
+    /// With app lock on the panel saves and shows nothing else; the app reads the job later.
+    func testShareWithAppLock() throws {
+        try launchForSharing(["-uiTestShareAppLock"])
+        guard sharePage("job") else { return }
+        sleep(4)
+        panelShows("App lock is on", timeout: 3)
+        XCTAssertFalse(safari.staticTexts["Tailwind Traders · Remote"].exists)
+        shot("share-app-lock")
+        closePanel()
+        try launchForSharing(["-uiTestShareAppLock"], keepingData: true)
+        tab("pipeline")
+        XCTAssertTrue(pipelineRow("Senior Backend Engineer", "Tailwind Traders", "Match").waitForExistence(timeout: 20))
+        shot("app-lock-in-pipeline")
+    }
+
+    /// A provider that refuses the request: the job stays, the panel says so, and nothing is sent again.
+    func testShareRefusedByProvider() throws {
+        try launchForSharing(["-uiTestRefuseAI"])
+        guard sharePage("job") else { return }
+        panel(says: "Saved, but reading and scoring failed")
+        panelShows("isn't available from OpenAI. Choose another model in Settings", timeout: 3)
+        shot("share-refused")
+        closePanel()
+        try launchForSharing(["-uiTestRefuseAI"], keepingData: true)
+        tab("pipeline")
+        XCTAssertTrue(pipelineRow("Unknown Role", "Needs details").waitForExistence(timeout: 10))
+        XCUIDevice.shared.press(.home)
+        sleep(1)
+        app.activate()
+        sleep(4)
+        shot("refused-in-pipeline")
+    }
+}
+
+import Network
+
+/// Two pages on a free local port: a job posting, and links to jobs.
+private final class TestPages: @unchecked Sendable {
+    let port: UInt16
+    private let listener: NWListener
+
+    init() {
+        listener = try! NWListener(using: .tcp, on: .any)
+        let ready = DispatchSemaphore(value: 0)
+        listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in
+                let request = String(decoding: data ?? Data(), as: UTF8.self)
+                let body = request.hasPrefix("GET /links") ? Self.links : Self.job
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n"
+                connection.send(content: Data((head + body).utf8), completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        listener.start(queue: .global())
+        ready.wait()
+        port = listener.port!.rawValue
+    }
+
+    private static let style = "<meta name='viewport' content='width=device-width'><style>body{font:17px -apple-system;margin:20px}button{display:block;font:inherit;padding:14px;margin:14px 0}</style>"
+
+    private static let job = """
+    <html><head><title>Senior Backend Engineer - Tailwind Traders</title>\(style)</head><body><nav>Home Jobs Sign in</nav>
+    <h1>Senior Backend Engineer</h1><p>Tailwind Traders, Remote</p><h2>About the role</h2><p>You will own the ledger behind card payments.</p>
+    <ul>\((1...12).map { "<li>Requirement \($0): production Go, PostgreSQL and Kubernetes, with on-call shared by the team.</li>" }.joined())</ul>
+    <p>We offer 30 days of holiday and a yearly learning budget.</p><footer>Cookie settings</footer></body></html>
+    """
+
+    private static let links = """
+    <html><head><title>Job links</title>\(style)</head><body><h1>Job links</h1>
+    <button onclick="share('/42')">Open job</button><button onclick="share('/blocked/7')">Blocked job</button>
+    <button onclick="share('/large')">Large job</button><script>function share(path){navigator.share({url:location.origin+path})}</script></body></html>
+    """
 }
 #endif
 
