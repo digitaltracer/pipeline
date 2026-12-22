@@ -42,29 +42,16 @@ public final class GeminiService: AIServiceProtocol {
             ]
         ]
 
-        guard let requestURL = URL(string: "\(baseURL)/\(model):generateContent") else {
-            throw AIServiceError.invalidURL
-        }
+        let json = try await AIRequestSender.send(
+            url: "\(baseURL)/\(model):generateContent",
+            headers: ["x-goog-api-key": apiKey],
+            body: requestBody,
+            format: .gemini,
+            model: model,
+            serviceName: "GeminiService"
+        )
 
-        var request = URLRequest(url: requestURL)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
-        request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
-
-        let data = try await AIRequestRetry.withRetry {
-            try await AIHTTPClient.send(request, serviceName: "GeminiService")
-        }
-
-        let jsonObject: Any
-        do {
-            jsonObject = try JSONSerialization.jsonObject(with: data)
-        } catch {
-            throw AIServiceError.parsingError("Unable to decode Gemini response.")
-        }
-
-        guard let json = jsonObject as? [String: Any],
-              let candidates = json["candidates"] as? [[String: Any]],
+        guard let candidates = json["candidates"] as? [[String: Any]],
               !candidates.isEmpty else {
             AIParseDebugLogger.error("GeminiService: response JSON missing expected fields.")
             throw AIServiceError.invalidResponse

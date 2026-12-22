@@ -374,23 +374,7 @@ final class AIParsingViewModel {
 
     private func createAIService(provider: AIProvider, apiKey: String) -> AIServiceProtocol {
         let contentProvider = WKWebViewContentProvider(serviceName: "\(provider.rawValue)Service")
-        switch provider {
-        case .openAI:
-            return OpenAIService(apiKey: apiKey, contentProvider: contentProvider)
-        case .anthropic:
-            return AnthropicService(apiKey: apiKey, contentProvider: contentProvider)
-        case .gemini:
-            return GeminiService(apiKey: apiKey, contentProvider: contentProvider)
-        case .custom:
-            // An unset or invalid domain yields an empty URL, which the parser reports as invalid.
-            let url = (try? AICustomEndpoint.url(path: "/chat/completions").absoluteString) ?? ""
-            return OpenAIService(
-                apiKey: apiKey,
-                contentProvider: contentProvider,
-                chatCompletionsURL: url,
-                requestTimeout: AICustomEndpoint.requestTimeout
-            )
-        }
+        return JobParsingServiceFactory.service(for: provider, apiKey: apiKey, contentProvider: contentProvider)
     }
 
     // MARK: - Apply to Form
@@ -519,7 +503,7 @@ final class AIParsingViewModel {
         switch error {
         case .apiError, .parsingError, .noDataExtracted, .networkError:
             return true
-        case .invalidURL, .invalidResponse, .rateLimited, .unauthorized:
+        case .invalidURL, .invalidResponse, .rateLimited, .unauthorized, .answerCutOff, .modelUnavailable:
             return false
         }
     }

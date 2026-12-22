@@ -126,8 +126,7 @@ public enum AICompletionClient {
                 maxTokens: maxTokens,
                 temperature: temperature,
                 url: try AICustomEndpoint.url(path: "/chat/completions").absoluteString,
-                providerName: "Custom",
-                timeout: AICustomEndpoint.requestTimeout
+                providerName: "Custom"
             )
         }
     }
@@ -203,8 +202,7 @@ public enum AICompletionClient {
         maxTokens: Int,
         temperature: Double,
         url: String = "https://api.openai.com/v1/chat/completions",
-        providerName: String = "OpenAI",
-        timeout: TimeInterval? = nil
+        providerName: String = "OpenAI"
     ) async throws -> AICompletionResponse {
         let requestBody: [String: Any] = [
             "model": model,
@@ -216,20 +214,15 @@ public enum AICompletionClient {
             "max_tokens": maxTokens
         ]
 
-        let data = try await sendRequest(
+        let json = try await AIRequestSender.send(
             url: url,
-            headers: [
-                "Authorization": "Bearer \(apiKey)",
-                "Content-Type": "application/json"
-            ],
+            headers: ["Authorization": "Bearer \(apiKey)"],
             body: requestBody,
-            providerName: providerName,
-            timeout: timeout
+            format: .chatCompletions,
+            model: model,
+            serviceName: providerName
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw AIServiceError.invalidResponse
-        }
         return try chatCompletionResponse(from: json, model: model, providerName: providerName)
     }
 
@@ -301,12 +294,9 @@ public enum AICompletionClient {
         domains: [String],
         maxTokens: Int
     ) async throws -> AIWebSearchResponse {
-        let data = try await sendRequest(
+        let json = try await AIRequestSender.send(
             url: "https://api.openai.com/v1/responses",
-            headers: [
-                "Authorization": "Bearer \(apiKey)",
-                "Content-Type": "application/json"
-            ],
+            headers: ["Authorization": "Bearer \(apiKey)"],
             body: openAIWebSearchRequestBody(
                 model: model,
                 query: query,
@@ -314,12 +304,11 @@ public enum AICompletionClient {
                 domains: domains,
                 maxTokens: maxTokens
             ),
-            providerName: "OpenAI Web Search"
+            format: .responses,
+            model: model,
+            serviceName: "OpenAI Web Search"
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw AIServiceError.invalidResponse
-        }
 
         let usage = json["usage"] as? [String: Any]
         let usageMetrics = makeUsage(
@@ -389,19 +378,19 @@ public enum AICompletionClient {
             ]
         ]
 
-        let data = try await sendRequest(
+        let json = try await AIRequestSender.send(
             url: "https://api.anthropic.com/v1/messages",
             headers: [
                 "x-api-key": apiKey,
-                "anthropic-version": "2023-06-01",
-                "Content-Type": "application/json"
+                "anthropic-version": "2023-06-01"
             ],
             body: requestBody,
-            providerName: "Anthropic"
+            format: .anthropicMessages,
+            model: model,
+            serviceName: "Anthropic"
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let contentBlocks = json["content"] as? [[String: Any]] else {
+        guard let contentBlocks = json["content"] as? [[String: Any]] else {
             throw AIServiceError.invalidResponse
         }
 
@@ -456,20 +445,20 @@ public enum AICompletionClient {
             "tools": [tool]
         ]
 
-        let data = try await sendRequest(
+        let json = try await AIRequestSender.send(
             url: "https://api.anthropic.com/v1/messages",
             headers: [
                 "x-api-key": apiKey,
                 "anthropic-version": "2023-06-01",
-                "anthropic-beta": "web-search-2025-03-05",
-                "Content-Type": "application/json"
+                "anthropic-beta": "web-search-2025-03-05"
             ],
             body: requestBody,
-            providerName: "Anthropic Web Search"
+            format: .anthropicMessages,
+            model: model,
+            serviceName: "Anthropic Web Search"
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let content = json["content"] as? [[String: Any]] else {
+        guard let content = json["content"] as? [[String: Any]] else {
             throw AIServiceError.invalidResponse
         }
 
@@ -522,18 +511,16 @@ public enum AICompletionClient {
             ]
         ]
 
-        let data = try await sendRequest(
+        let json = try await AIRequestSender.send(
             url: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent",
-            headers: [
-                "Content-Type": "application/json",
-                "x-goog-api-key": apiKey
-            ],
+            headers: ["x-goog-api-key": apiKey],
             body: requestBody,
-            providerName: "Gemini"
+            format: .gemini,
+            model: model,
+            serviceName: "Gemini"
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let candidates = json["candidates"] as? [[String: Any]],
+        guard let candidates = json["candidates"] as? [[String: Any]],
               !candidates.isEmpty else {
             throw AIServiceError.invalidResponse
         }
@@ -604,18 +591,16 @@ public enum AICompletionClient {
             ]
         ]
 
-        let data = try await sendRequest(
+        let json = try await AIRequestSender.send(
             url: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent",
-            headers: [
-                "Content-Type": "application/json",
-                "x-goog-api-key": apiKey
-            ],
+            headers: ["x-goog-api-key": apiKey],
             body: requestBody,
-            providerName: "Gemini Web Search"
+            format: .gemini,
+            model: model,
+            serviceName: "Gemini Web Search"
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let candidates = json["candidates"] as? [[String: Any]],
+        guard let candidates = json["candidates"] as? [[String: Any]],
               !candidates.isEmpty else {
             throw AIServiceError.invalidResponse
         }
@@ -649,86 +634,6 @@ public enum AICompletionClient {
         }
 
         return AIWebSearchResponse(text: text, citations: citations, usage: usageMetrics)
-    }
-
-    // MARK: - Shared HTTP
-
-    private static func sendRequest(
-        url: String,
-        headers: [String: String],
-        body: [String: Any],
-        providerName: String,
-        timeout: TimeInterval? = nil
-    ) async throws -> Data {
-        try await AIRequestRetry.withRetry {
-            try await sendRequestOnce(
-                url: url,
-                headers: headers,
-                body: body,
-                providerName: providerName,
-                timeout: timeout
-            )
-        }
-    }
-
-    private static func sendRequestOnce(
-        url: String,
-        headers: [String: String],
-        body: [String: Any],
-        providerName: String,
-        timeout: TimeInterval?
-    ) async throws -> Data {
-        guard let requestURL = URL(string: url) else {
-            throw AIServiceError.invalidURL
-        }
-
-        var request = URLRequest(url: requestURL)
-        request.httpMethod = "POST"
-        if let timeout {
-            request.timeoutInterval = timeout
-        }
-        for (key, value) in headers {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-
-        let (data, response): (Data, URLResponse)
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch {
-            throw AIServiceError.networkError(error)
-        }
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw AIServiceError.invalidResponse
-        }
-
-        AIParseDebugLogger.info(
-            "AICompletionClient(\(providerName)): HTTP \(httpResponse.statusCode), bytes=\(data.count)."
-        )
-
-        switch httpResponse.statusCode {
-        case 200:
-            return data
-        case 401, 403:
-            throw AIServiceError.unauthorized
-        case 429:
-            throw AIServiceError.rateLimited
-        default:
-            if let errorJson = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let error = errorJson["error"] as? [String: Any],
-               let message = error["message"] as? String {
-                AIParseDebugLogger.error(
-                    "AICompletionClient(\(providerName)): API error status=\(httpResponse.statusCode) message=\(message)."
-                )
-                // Prefix with status code so isRetryable can identify 5xx errors.
-                throw AIServiceError.apiError("[\(httpResponse.statusCode)] \(message)")
-            }
-            AIParseDebugLogger.error(
-                "AICompletionClient(\(providerName)): API error status=\(httpResponse.statusCode) response body redacted bytes=\(data.count)."
-            )
-            throw AIServiceError.apiError("HTTP \(httpResponse.statusCode)")
-        }
     }
 
     private static func intValue(_ value: Any?) -> Int? {

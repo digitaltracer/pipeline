@@ -39,30 +39,16 @@ public final class AnthropicService: AIServiceProtocol {
             ]
         ]
 
-        guard let requestURL = URL(string: baseURL) else {
-            throw AIServiceError.invalidURL
-        }
+        let json = try await AIRequestSender.send(
+            url: baseURL,
+            headers: ["x-api-key": apiKey, "anthropic-version": apiVersion],
+            body: requestBody,
+            format: .anthropicMessages,
+            model: model,
+            serviceName: "AnthropicService"
+        )
 
-        var request = URLRequest(url: requestURL)
-        request.httpMethod = "POST"
-        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-        request.setValue(apiVersion, forHTTPHeaderField: "anthropic-version")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
-
-        let data = try await AIRequestRetry.withRetry {
-            try await AIHTTPClient.send(request, serviceName: "AnthropicService")
-        }
-
-        let jsonObject: Any
-        do {
-            jsonObject = try JSONSerialization.jsonObject(with: data)
-        } catch {
-            throw AIServiceError.parsingError("Unable to decode Anthropic response.")
-        }
-
-        guard let json = jsonObject as? [String: Any],
-              let contentBlocks = json["content"] as? [[String: Any]] else {
+        guard let contentBlocks = json["content"] as? [[String: Any]] else {
             AIParseDebugLogger.error("AnthropicService: response JSON missing expected fields.")
             throw AIServiceError.invalidResponse
         }

@@ -4,7 +4,6 @@ public final class OpenAIService: AIServiceProtocol {
     private let apiKey: String
     private let contentProvider: WebContentProvider
     private let baseURL: String
-    private let requestTimeout: TimeInterval?
 
     public static let defaultChatCompletionsURL = "https://api.openai.com/v1/chat/completions"
 
@@ -12,13 +11,11 @@ public final class OpenAIService: AIServiceProtocol {
     public init(
         apiKey: String,
         contentProvider: WebContentProvider = BasicWebContentProvider(serviceName: "OpenAIService"),
-        chatCompletionsURL: String = OpenAIService.defaultChatCompletionsURL,
-        requestTimeout: TimeInterval? = nil
+        chatCompletionsURL: String = OpenAIService.defaultChatCompletionsURL
     ) {
         self.apiKey = apiKey
         self.contentProvider = contentProvider
         self.baseURL = chatCompletionsURL
-        self.requestTimeout = requestTimeout
     }
 
     public func parseJobPosting(from url: String, model: String) async throws -> ParsedJobData {
@@ -50,32 +47,16 @@ public final class OpenAIService: AIServiceProtocol {
             "max_tokens": 2000
         ]
 
-        guard let requestURL = URL(string: baseURL) else {
-            throw AIServiceError.invalidURL
-        }
+        let json = try await AIRequestSender.send(
+            url: baseURL,
+            headers: ["Authorization": "Bearer \(apiKey)"],
+            body: requestBody,
+            format: .chatCompletions,
+            model: model,
+            serviceName: "OpenAIService"
+        )
 
-        var request = URLRequest(url: requestURL)
-        request.httpMethod = "POST"
-        if let requestTimeout {
-            request.timeoutInterval = requestTimeout
-        }
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
-
-        let data = try await AIRequestRetry.withRetry {
-            try await AIHTTPClient.send(request, serviceName: "OpenAIService")
-        }
-
-        let jsonObject: Any
-        do {
-            jsonObject = try JSONSerialization.jsonObject(with: data)
-        } catch {
-            throw AIServiceError.parsingError("Unable to decode OpenAI response.")
-        }
-
-        guard let json = jsonObject as? [String: Any],
-              let choices = json["choices"] as? [[String: Any]],
+        guard let choices = json["choices"] as? [[String: Any]],
               let firstChoice = choices.first,
               let message = firstChoice["message"] as? [String: Any] else {
             AIParseDebugLogger.error("OpenAIService: response JSON missing expected fields.")

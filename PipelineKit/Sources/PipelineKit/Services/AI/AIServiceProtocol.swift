@@ -159,6 +159,10 @@ public enum AIServiceError: LocalizedError {
     case rateLimited
     case unauthorized
     case noDataExtracted
+    /// The model reached its output limit before the answer was complete.
+    case answerCutOff
+    /// The service says it has no such model, or no longer offers it.
+    case modelUnavailable(model: String, service: String)
 
     /// Whether this error is transient and the request should be retried.
     public var isRetryable: Bool {
@@ -204,6 +208,10 @@ public enum AIServiceError: LocalizedError {
             return "Invalid API key. Please check your settings."
         case .noDataExtracted:
             return "AI returned a response, but no job details were extracted. Try another model or verify that the job page is readable."
+        case .answerCutOff:
+            return "The AI model ran out of room before it finished its answer. Try again, or choose another model in Settings."
+        case .modelUnavailable(let model, let service):
+            return "\(model) isn't available from \(service). Choose another model in Settings › AI provider."
         }
     }
 }
@@ -308,52 +316,5 @@ public enum AIRequestRetry {
         let exponential = baseDelay * pow(2.0, Double(attempt))
         let jitter = Double.random(in: 0...(exponential * 0.3))
         return exponential + jitter
-    }
-}
-
-// MARK: - Shared HTTP Helper for AI Services
-
-public enum AIHTTPClient {
-    /// Sends an HTTP request and maps non-success status codes to `AIServiceError`.
-    /// Used by individual AI service implementations (OpenAI, Anthropic, Gemini).
-    public static func send(
-        _ request: URLRequest,
-        serviceName: String
-    ) async throws -> Data {
-        let (data, response): (Data, URLResponse)
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch {
-            AIParseDebugLogger.error("\(serviceName): network error: \(error.localizedDescription).")
-            throw AIServiceError.networkError(error)
-        }
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            AIParseDebugLogger.error("\(serviceName): missing HTTP response.")
-            throw AIServiceError.invalidResponse
-        }
-
-        AIParseDebugLogger.info(
-            "\(serviceName): HTTP \(httpResponse.statusCode) bytes=\(data.count)."
-        )
-
-        switch httpResponse.statusCode {
-        case 200:
-            return data
-        case 401, 403:
-            throw AIServiceError.unauthorized
-        case 429:
-            throw AIServiceError.rateLimited
-        default:
-            if let errorJson = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let error = errorJson["error"] as? [String: Any],
-               let message = error["message"] as? String {
-                AIParseDebugLogger.error("\(serviceName): API error status=\(httpResponse.statusCode) message=\(message).")
-                // Prefix with status code so isRetryable can identify 5xx errors.
-                throw AIServiceError.apiError("[\(httpResponse.statusCode)] \(message)")
-            }
-            AIParseDebugLogger.error("\(serviceName): API error status=\(httpResponse.statusCode).")
-            throw AIServiceError.apiError("HTTP \(httpResponse.statusCode)")
-        }
     }
 }

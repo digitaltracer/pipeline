@@ -2,9 +2,6 @@ import Foundation
 
 /// Where the Custom provider sends requests: an OpenAI-compatible service at a domain the user supplies.
 public enum AICustomEndpoint {
-    /// Long enough for a reasoning model behind a proxy; URLRequest's default is 60 seconds.
-    public static let requestTimeout: TimeInterval = 180
-
     /// Tests set this instead of writing to `UserDefaults`.
     nonisolated(unsafe) static var domainOverride: String?
 
