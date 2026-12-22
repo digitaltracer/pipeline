@@ -1,0 +1,34 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "pipeline",
+  "version": "1.0.0",
+  "description": "Read your job search in the Pipeline Mac app and send it updates from recruiter emails, calendar invites and job pages. You review every change in Pipeline before it applies.",
+  "author": {
+    "name": "digitaltracer",
+    "url": "https://github.com/digitaltracer"
+  },
+  "homepage": "https://github.com/digitaltracer/pipeline/tree/master/integrations/pipeline-plugin",
+  "repository": "https://github.com/digitaltracer/pipeline",
+  "license": "Apache-2.0",
+  "keywords": ["job search", "job applications", "recruiting", "interviews", "macos"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Pipeline",
+        "shortDescription": "Update your Pipeline job tracker from email, invites and job pages",
+        "longDescription": "Connects ChatGPT to the Pipeline app on this Mac. ChatGPT can read your applications, interviews and follow-ups, and send Pipeline the updates it finds in recruiter emails, calendar invites and job pages. Pipeline matches each update to the right application, and you review every change in Pipeline before it applies. Needs Pipeline in /Applications with Settings › Claude › Connect to Claude turned on.",
+        "developerName": "digitaltracer",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://github.com/digitaltracer/pipeline",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png",
+        "defaultPrompt": [
+          "What's coming up in my job search this week?",
+          "Go through my email from this week and update Pipeline",
+          "Add the job I have open to Pipeline"
+        ]
+      }
+    }
+  }
+}

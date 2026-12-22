@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "pipeline": {
+      "type": "stdio",
+      "command": "/Applications/Pipeline.app/Contents/Helpers/pipeline-mcp"
+    }
+  }
+}

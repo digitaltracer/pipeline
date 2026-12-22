@@ -1,0 +1,8 @@
+#!/bin/sh
+# The portable format only runs commands inside the plugin, so this hands over to the helper inside the Mac app.
+HELPER=/Applications/Pipeline.app/Contents/Helpers/pipeline-mcp
+if [ ! -x "$HELPER" ]; then
+  echo "Pipeline isn't in /Applications, or it is too old to have $HELPER. Install the latest Pipeline in /Applications and turn on Settings > Claude > Connect to Claude." >&2
+  exit 1
+fi
+exec "$HELPER" "$@"

@@ -13,6 +13,7 @@
 		E70000000000000000000008 /* ImportReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000007 /* ImportReviewView.swift */; };
 		E7000000000000000000000A /* PasteImportControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000009 /* PasteImportControl.swift */; };
 		E7000000000000000000000C /* ClaudeSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7000000000000000000000B /* ClaudeSettingsView.swift */; };
+		E7000000000000000000000E /* AssistantKit in Resources */ = {isa = PBXBuildFile; fileRef = E7000000000000000000000D /* AssistantKit */; };
 		E90000000000000000000002 /* PipelineIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90000000000000000000001 /* PipelineIntents.swift */; };
 		E90000000000000000000004 /* ApplicationEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90000000000000000000003 /* ApplicationEntity.swift */; };
 		E90000000000000000000006 /* PipelineAppShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90000000000000000000005 /* PipelineAppShortcuts.swift */; };
@@ -258,6 +259,7 @@
 		E70000000000000000000007 /* ImportReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportReviewView.swift; sourceTree = "<group>"; };
 		E70000000000000000000009 /* PasteImportControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteImportControl.swift; sourceTree = "<group>"; };
 		E7000000000000000000000B /* ClaudeSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeSettingsView.swift; sourceTree = "<group>"; };
+		E7000000000000000000000D /* AssistantKit */ = {isa = PBXFileReference; lastKnownFileType = folder; path = AssistantKit; sourceTree = "<group>"; };
 		E90000000000000000000001 /* PipelineIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineIntents.swift; sourceTree = "<group>"; };
 		E90000000000000000000003 /* ApplicationEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationEntity.swift; sourceTree = "<group>"; };
 		E90000000000000000000005 /* PipelineAppShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineAppShortcuts.swift; sourceTree = "<group>"; };
@@ -647,6 +649,7 @@
 		300000000000000000000009 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				E7000000000000000000000D /* AssistantKit */,
 				100000000000000000000003 /* Assets.xcassets */,
 				100000000000000000000068 /* ResumeTemplate.json */,
 				100000000000000000000069 /* ResumeFonts */,
@@ -1013,6 +1016,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E7000000000000000000000E /* AssistantKit in Resources */,
 				000000000000000000000003 /* Assets.xcassets in Resources */,
 				000000000000000000000068 /* ResumeTemplate.json in Resources */,
 				000000000000000000000069 /* ResumeFonts in Resources */,
