@@ -245,7 +245,8 @@ public final class KeychainService {
             var result: AnyObject?
             let status = SecItemCopyMatching(query as CFDictionary, &result)
 
-            if status == errSecItemNotFound {
+            // An iPhone refuses the unprefixed access group with a missing entitlement; the next variant finds the item.
+            if status == errSecItemNotFound || status == errSecMissingEntitlement {
                 continue
             }
 
@@ -309,7 +310,7 @@ public final class KeychainService {
 
         for query in deleteQueryVariants(account: account) {
             let status = SecItemDelete(query as CFDictionary)
-            if status == errSecSuccess || status == errSecItemNotFound {
+            if status == errSecSuccess || status == errSecItemNotFound || status == errSecMissingEntitlement {
                 lastStatus = status
                 continue
             }
