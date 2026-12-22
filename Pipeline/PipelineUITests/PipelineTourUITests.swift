@@ -398,6 +398,27 @@ extension PipelineTourUITests {
         }
     }
 
+    func testCaptureClaudeSettings() throws {
+        try beginCapture()
+        openToolkitHub()
+        if scrollTo(app.buttons["settings-claude"].firstMatch, limit: 4) { shot("toolkit-claude-row") }
+        guard openSettingsPane("claude") else { return }
+        pages("settings-claude")
+        let export = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Export Claude Skill'")).firstMatch
+        if scrollTo(export, down: true, limit: 4) || export.exists, tap(export, "export skill") {
+            sleep(2)
+            shot("settings-claude-export-skill")
+            let close = app.buttons["Close"].firstMatch
+            if close.waitForExistence(timeout: 2) { close.tap() } else { point(0.5, 0.3).tap() }
+            sleep(1)
+        }
+        let receipt = app.buttons["import-receipt"].firstMatch
+        if scrollTo(receipt, limit: 6) || receipt.exists, tap(receipt, "import receipt") {
+            sleep(1)
+            shot("settings-claude-opened-application")
+        }
+    }
+
     func testCaptureContacts() throws {
         try beginCapture()
         open("Contacts")
@@ -902,6 +923,112 @@ extension PipelineTourUITests {
         pages("compare-offers")
         let factor = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Add a factor'")).firstMatch
         if scrollTo(factor, down: true, limit: 8), tap(factor, "Add a factor") { shot("offer-custom-factor") }
+    }
+
+    /// The import review screen: the waiting list, one import with every kind of row, a picked match, the result and
+    /// an import with mistakes; then Paste on Today and an import link. Seeded by `-uiTestPendingImports`.
+    func testCaptureImportReview() throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-uiTestPendingImports"])
+        if button("Skip Tour").exists { _ = choose("Skip Tour") }
+        guard button("import-entry-0").waitForExistence(timeout: 12) else {
+            XCTFail("the waiting list didn't open by itself")
+            shot("missing-import-waiting-list")
+            return
+        }
+        shot("import-waiting-list")
+        tap(button("import-entry-0"), "readable import")
+        if button("import-apply").waitForExistence(timeout: 6) {
+            pages("import-review", detail: true)
+            let pick = button("import-pick-5")
+            if scrollTo(pick, limit: 10), tap(pick, "match menu") {
+                shot("import-match-menu")
+                tap(app.buttons["Fabrikam · Backend Engineer"].firstMatch, "Fabrikam", timeout: 3)
+                shot("import-review-matched")
+            }
+            tap(button("import-apply"), "apply")
+            if button("import-done").waitForExistence(timeout: 8) {
+                pages("import-result", detail: true)
+                tap(button("import-done"), "done")
+            }
+        }
+        if tap(button("import-entry-0"), "import with mistakes", timeout: 4) {
+            pages("import-problems", detail: true)
+            if choose("import-discard") {
+                shot("import-discard-confirm")
+                let cancel = app.buttons["Cancel"].firstMatch
+                if cancel.exists, cancel.isHittable { cancel.tap() } else { point(0.5, 0.12).tap() }
+            }
+            _ = choose("import-close")
+        }
+        sleep(1)
+        shot("import-waiting-list-after")
+        _ = choose("import-list-done")
+
+        UIPasteboard.general.string = """
+        Here is the import for Fabrikam:
+        ```json
+        {"pipelineImport": 1, "source": {"kind": "email", "ref": "tour-paste"}, "items": [
+          {"type": "status", "match": {"company": "Fabrikam"}, "status": "interviewing", "evidence": "Can we set up a call?"},
+          {"type": "task", "match": {"company": "Fabrikam"}, "title": "Send times for a call"}]}
+        ```
+        """
+        tab("today")
+        shot("today-paste-button")
+        if tap(button("paste-import"), "paste button") {
+            if button("import-apply").waitForExistence(timeout: 6) { shot("import-pasted") }
+            _ = choose("Cancel")
+        }
+
+        let linked = #"{"pipelineImport": 1, "source": {"kind": "web", "ref": "https://example.com/jobs/payments", "url": "https://example.com/jobs/payments"}, "items": [{"type": "application", "company": "Litware", "role": "Senior Backend Engineer, Payments", "location": "Remote (EU)", "salary": {"min": 120000, "max": 150000, "currency": "EUR"}}]}"#
+        let encoded = Data(linked.utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        sleep(1)
+        app.open(URL(string: "pipeline://import?d=\(encoded)")!)
+        if button("import-apply").waitForExistence(timeout: 8) { shot("import-link") }
+        _ = choose("Cancel")
+
+        sleep(1)
+        if choose("add-item"), scrollTo(button("paste-import"), limit: 6) { shot("add-application-paste-row") }
+    }
+
+    /// The App Intents' own perform steps, run in the app a few seconds after launch by `-uiTestRunIntent`.
+    func testCaptureIntents() throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
+        let base = ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-uiTestRunIntent"]
+
+        try launch(extraArguments: base + ["import"])
+        if button("Skip Tour").exists { _ = choose("Skip Tour") }
+        if button("import-apply").waitForExistence(timeout: 12) {
+            pages("intent-import-review", detail: true)
+            tap(button("import-apply"), "apply")
+            if button("import-done").waitForExistence(timeout: 8) {
+                shot("intent-import-result")
+                tap(button("import-done"), "done")
+            }
+        } else {
+            XCTFail("the import intent didn't open the review screen")
+            shot("missing-intent-import-review")
+        }
+        app.terminate()
+
+        try launch(extraArguments: base + ["waiting"])
+        if button("Skip Tour").exists { _ = choose("Skip Tour") }
+        if button("import-list-done").waitForExistence(timeout: 12) {
+            shot("intent-waiting-list")
+        } else {
+            XCTFail("the waiting-imports intent didn't open the list")
+            shot("missing-intent-waiting-list")
+        }
+        app.terminate()
+
+        try launch(extraArguments: base + ["open"])
+        if button("Skip Tour").exists { _ = choose("Skip Tour") }
+        let logActivity = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Log activity")).firstMatch
+        if !logActivity.waitForExistence(timeout: 12) || !app.staticTexts["Platform Engineer"].exists {
+            XCTFail("the open-application intent didn't open Contoso")
+        }
+        shot("intent-open-application")
     }
 }
 #endif
@@ -1513,6 +1640,99 @@ extension PipelineTourUITests {
         guard macCardStatus("Northwind", "Rejected"), window.sheets.firstMatch.waitForExistence(timeout: 4) else { return }
         macPages("rejection-log")
         app.terminate()
+    }
+}
+#endif
+
+#if os(macOS)
+extension PipelineTourUITests {
+    private func macElement(_ identifier: String) -> XCUIElement {
+        window.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    /// The review sheet on Mac: the waiting list, one import, a picked match, the result, mistakes, Paste Import,
+    /// and Escape over an open application.
+    func testMacImportReview() throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-uiTestPendingImports"])
+        guard window.waitForExistence(timeout: 12) else { XCTFail("Missing sample app window"); return }
+        guard macElement("import-entry-0").waitForExistence(timeout: 12) else {
+            macShot("missing-import-waiting-list", target: window)
+            XCTFail("the waiting list didn't open by itself")
+            return
+        }
+        macShot("import-waiting-list", target: window)
+        macElement("import-entry-0").click()
+        if macElement("import-apply").waitForExistence(timeout: 6) {
+            macPages("import-review", target: window)
+            let pick = macElement("import-pick-5")
+            if pick.exists {
+                pick.click()
+                macShot("import-match-menu", target: window)
+                if macMenuItem("Fabrikam · Backend Engineer") { macShot("import-review-matched", target: window) }
+            }
+            macElement("import-apply").click()
+            if macElement("import-done").waitForExistence(timeout: 8) {
+                macPages("import-result", target: window)
+                macElement("import-done").click()
+            }
+        }
+        if macElement("import-entry-0").waitForExistence(timeout: 4) {
+            macElement("import-entry-0").click()
+            sleep(1)
+            macPages("import-problems", target: window)
+            if macElement("import-close").exists { macElement("import-close").click() }
+        }
+        sleep(1)
+        macShot("import-waiting-list-after", target: window)
+        if macElement("import-list-done").exists { macElement("import-list-done").click() }
+
+        // Paste Import over an open application, then Escape should close only the review.
+        let pasteboard = NSPasteboard.general
+        let saved = pasteboard.string(forType: .string)
+        defer {
+            pasteboard.clearContents()
+            if let saved { pasteboard.setString(saved, forType: .string) }
+        }
+        pasteboard.clearContents()
+        pasteboard.setString("""
+        ```json
+        {"pipelineImport": 1, "source": {"kind": "email", "ref": "mac-tour-paste"}, "items": [
+          {"type": "task", "match": {"company": "Northwind"}, "title": "Send references"}]}
+        ```
+        """, forType: .string)
+        sleep(1)
+        guard macSection("All Applications"), macOpenRow("Northwind") else { return }
+        sleep(1)
+        macShot("application-before-paste", target: window)
+        app.typeKey("v", modifierFlags: [.command, .shift])
+        guard macElement("import-apply").waitForExistence(timeout: 6) else {
+            macShot("paste-import-missing", target: window)
+            XCTFail("Paste Import didn't open the review")
+            return
+        }
+        macShot("import-pasted-over-application", target: window)
+        app.typeKey(.escape, modifierFlags: [])
+        sleep(1)
+        macShot("after-escape", target: window)
+        XCTAssertFalse(macElement("import-apply").exists, "Escape closes the review")
+        XCTAssertTrue(macElement("segment-Overview").exists, "the application stays open behind it")
+        app.terminate()
+    }
+
+    /// Settings › Claude with the connector off, then on (set by launch argument, so nothing is saved).
+    func testMacClaudeSettings() throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
+        for enabled in ["NO", "YES"] {
+            try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-claudeConnectorEnabled", enabled])
+            guard window.waitForExistence(timeout: 12), macSection("Settings") else { XCTFail("Missing Settings row"); return }
+            let settings = app.windows.containing(.button, identifier: "settings-claude").firstMatch
+            guard settings.waitForExistence(timeout: 5) else { XCTFail("Missing Settings window"); return }
+            settings.buttons["settings-claude"].firstMatch.click()
+            sleep(enabled == "YES" ? 2 : 1)
+            macPages("settings-claude-connector-" + (enabled == "YES" ? "on" : "off"), target: settings)
+            app.terminate()
+        }
     }
 }
 #endif
