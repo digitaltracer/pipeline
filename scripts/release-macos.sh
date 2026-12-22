@@ -550,6 +550,7 @@ APP_EXECUTABLE="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "${APP_
 [[ -n "${APP_EXECUTABLE}" ]] || die "Could not read CFBundleExecutable from ${APP_INFO_PLIST}"
 APP_BINARY_PATH="${APP_PATH}/Contents/MacOS/${APP_EXECUTABLE}"
 NATIVE_HOST_BINARY_PATH="${APP_PATH}/Contents/MacOS/PipelineNativeHost"
+MCP_HELPER_BINARY_PATH="${APP_PATH}/Contents/Helpers/pipeline-mcp"
 SAFARI_EXTENSION_BINARY_PATH="${APP_PATH}/Contents/PlugIns/PipelineSafariExtension.appex/Contents/MacOS/PipelineSafariExtension"
 TECTONIC_BINARY_PATH="${APP_PATH}/Contents/Resources/tectonic"
 
@@ -568,6 +569,7 @@ if [[ -f "${TECTONIC_BINARY_PATH}" ]]; then
 fi
 check_hardened_runtime "${APP_BINARY_PATH}" "Main app executable"
 check_hardened_runtime "${NATIVE_HOST_BINARY_PATH}" "PipelineNativeHost"
+check_hardened_runtime "${MCP_HELPER_BINARY_PATH}" "pipeline-mcp"
 check_hardened_runtime "${SAFARI_EXTENSION_BINARY_PATH}" "PipelineSafariExtension"
 if [[ -f "${TECTONIC_BINARY_PATH}" ]]; then
     check_hardened_runtime "${TECTONIC_BINARY_PATH}" "Bundled Tectonic"

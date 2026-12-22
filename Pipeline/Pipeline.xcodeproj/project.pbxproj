@@ -158,6 +158,10 @@
 		B00000000000000000000100 /* PipelineNativeHost in Embed Executables */ = {isa = PBXBuildFile; fileRef = B01000000000000000000200 /* PipelineNativeHost */; platformFilters = (macos, ); settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		B00000000000000000000200 /* io.github.digitaltracer.pipeline.discovery.plist in Embed LaunchAgents */ = {isa = PBXBuildFile; fileRef = B01000000000000000000030 /* io.github.digitaltracer.pipeline.discovery.plist */; platformFilters = (macos, ); };
 		C10000000000000000000001 /* PipelineTourUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* PipelineTourUITests.swift */; };
+		F4000000000000000000A001 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4000000000000000000B001 /* main.swift */; };
+		F4000000000000000000A002 /* PipelineMCPCore in Frameworks */ = {isa = PBXBuildFile; productRef = F4000000000000000000E001 /* PipelineMCPCore */; };
+		F4000000000000000000A003 /* pipeline-mcp in Embed Helpers */ = {isa = PBXBuildFile; fileRef = F4000000000000000000B003 /* pipeline-mcp */; platformFilters = (macos, ); settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		F4000000000000000000A004 /* PipelineMCPCore in Frameworks */ = {isa = PBXBuildFile; productRef = F4000000000000000000E002 /* PipelineMCPCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -181,6 +185,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 400000000000000000000001;
 			remoteInfo = Pipeline;
+		};
+		F4000000000000000000C001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 600000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F4000000000000000000D001;
+			remoteInfo = "pipeline-mcp";
 		};
 /* End PBXContainerItemProxy section */
 
@@ -216,6 +227,17 @@
 				B00000000000000000000200 /* io.github.digitaltracer.pipeline.discovery.plist in Embed LaunchAgents */,
 			);
 			name = "Embed LaunchAgents";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F4000000000000000000A010 /* Embed Helpers */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				F4000000000000000000A003 /* pipeline-mcp in Embed Helpers */,
+			);
+			name = "Embed Helpers";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -374,6 +396,9 @@
 		B01000000000000000000200 /* PipelineNativeHost */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = PipelineNativeHost; sourceTree = BUILT_PRODUCTS_DIR; };
 		C10000000000000000000002 /* PipelineTourUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineTourUITests.swift; sourceTree = "<group>"; };
 		C10000000000000000000003 /* PipelineUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PipelineUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F4000000000000000000B001 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		F4000000000000000000B002 /* PipelineMCP.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PipelineMCP.entitlements; sourceTree = "<group>"; };
+		F4000000000000000000B003 /* pipeline-mcp */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "pipeline-mcp"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -382,6 +407,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				800000000000000000000001 /* PipelineKit in Frameworks */,
+				F4000000000000000000A004 /* PipelineMCPCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -406,6 +432,14 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F4000000000000000000A011 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F4000000000000000000A002 /* PipelineMCPCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -452,6 +486,7 @@
 				A03000000000000000000010 /* PipelineSafariExtension */,
 				B03000000000000000000010 /* PipelineNativeHost */,
 				C10000000000000000000004 /* PipelineUITests */,
+				F4000000000000000000B010 /* PipelineMCP */,
 				300000000000000000000003 /* Products */,
 				A03000000000000000000030 /* Frameworks */,
 			);
@@ -481,6 +516,7 @@
 				A01000000000000000000200 /* PipelineSafariExtension.appex */,
 				B01000000000000000000200 /* PipelineNativeHost */,
 				C10000000000000000000003 /* PipelineUITests.xctest */,
+				F4000000000000000000B003 /* pipeline-mcp */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -763,6 +799,15 @@
 			path = PipelineUITests;
 			sourceTree = "<group>";
 		};
+		F4000000000000000000B010 /* PipelineMCP */ = {
+			isa = PBXGroup;
+			children = (
+				F4000000000000000000B001 /* main.swift */,
+				F4000000000000000000B002 /* PipelineMCP.entitlements */,
+			);
+			path = PipelineMCP;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -777,6 +822,7 @@
 				C00000000000000000000001 /* Codesign Tectonic */,
 				A04000000000000000000100 /* Embed Foundation Extensions */,
 				B04000000000000000000100 /* Embed Executables */,
+				F4000000000000000000A010 /* Embed Helpers */,
 				B04000000000000000000200 /* Embed LaunchAgents */,
 			);
 			buildRules = (
@@ -784,10 +830,12 @@
 			dependencies = (
 				A06000000000000000000010 /* PBXTargetDependency */,
 				B06000000000000000000010 /* PBXTargetDependency */,
+				F4000000000000000000C002 /* PBXTargetDependency */,
 			);
 			name = Pipeline;
 			packageProductDependencies = (
 				900000000000000000000001 /* PipelineKit */,
+				F4000000000000000000E002 /* PipelineMCPCore */,
 			);
 			productName = Pipeline;
 			productReference = 100000000000000000000000 /* Pipeline.app */;
@@ -849,6 +897,25 @@
 			productReference = C10000000000000000000003 /* PipelineUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		F4000000000000000000D001 /* pipeline-mcp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F4000000000000000000D010 /* Build configuration list for PBXNativeTarget "pipeline-mcp" */;
+			buildPhases = (
+				F4000000000000000000A012 /* Sources */,
+				F4000000000000000000A011 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "pipeline-mcp";
+			packageProductDependencies = (
+				F4000000000000000000E001 /* PipelineMCPCore */,
+			);
+			productName = "pipeline-mcp";
+			productReference = F4000000000000000000B003 /* pipeline-mcp */;
+			productType = "com.apple.product-type.tool";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -866,6 +933,9 @@
 						CreatedOnToolsVersion = 15.0;
 					};
 					B04000000000000000010010 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					F4000000000000000000D001 = {
 						CreatedOnToolsVersion = 15.0;
 					};
 				};
@@ -890,6 +960,7 @@
 				A04000000000000000010010 /* PipelineSafariExtension */,
 				B04000000000000000010010 /* PipelineNativeHost */,
 				C10000000000000000000005 /* PipelineUITests */,
+				F4000000000000000000D001 /* pipeline-mcp */,
 			);
 		};
 /* End PBXProject section */
@@ -1125,6 +1196,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F4000000000000000000A012 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F4000000000000000000A001 /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -1142,6 +1221,12 @@
 			isa = PBXTargetDependency;
 			target = 400000000000000000000001 /* Pipeline */;
 			targetProxy = C1000000000000000000000B /* PBXContainerItemProxy */;
+		};
+		F4000000000000000000C002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = macos;
+			target = F4000000000000000000D001 /* pipeline-mcp */;
+			targetProxy = F4000000000000000000C001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1494,6 +1579,52 @@
 			};
 			name = Release;
 		};
+		F4000000000000000000D011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
+				CODE_SIGN_ENTITLEMENTS = PipelineMCP/PipelineMCP.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				CURRENT_PROJECT_VERSION = 2503;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = N3B962X7RX;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.6;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.digitaltracer.pipeline.mcp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F4000000000000000000D012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
+				CODE_SIGN_ENTITLEMENTS = PipelineMCP/PipelineMCP.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				CURRENT_PROJECT_VERSION = 2503;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = N3B962X7RX;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.6;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.digitaltracer.pipeline.mcp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1542,6 +1673,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		F4000000000000000000D010 /* Build configuration list for PBXNativeTarget "pipeline-mcp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F4000000000000000000D011 /* Debug */,
+				F4000000000000000000D012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -1563,6 +1703,14 @@
 		B09000000000000000000010 /* PipelineKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PipelineKit;
+		};
+		F4000000000000000000E001 /* PipelineMCPCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PipelineMCPCore;
+		};
+		F4000000000000000000E002 /* PipelineMCPCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PipelineMCPCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

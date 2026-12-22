@@ -12,6 +12,10 @@ let package = Package(
         .library(
             name: "PipelineKit",
             targets: ["PipelineKit"]
+        ),
+        .library(
+            name: "PipelineMCPCore",
+            targets: ["PipelineMCPCore"]
         )
     ],
     dependencies: [
@@ -24,9 +28,15 @@ let package = Package(
                 .product(name: "GoogleSignIn", package: "GoogleSignIn-iOS")
             ]
         ),
+        // The MCP protocol, tools and socket, shared by the app and its pipeline-mcp helper; no dependencies.
+        .target(name: "PipelineMCPCore"),
         .testTarget(
             name: "PipelineKitTests",
-            dependencies: ["PipelineKit"]
+            dependencies: ["PipelineKit", "PipelineMCPCore"]
+        ),
+        .testTarget(
+            name: "PipelineMCPCoreTests",
+            dependencies: ["PipelineMCPCore"]
         )
     ]
 )
