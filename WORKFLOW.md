@@ -115,9 +115,10 @@ The parsing path is provider-aware and resilient to inconsistent model output.
 1. `AIParsingViewModel` refreshes configured providers based on saved API keys.
 2. URL is normalized and validated (`http/https` only).
 3. The saved API keys for the parse provider are loaded from Keychain and tried in order, primary first (`SettingsViewModel.withAPIKeyWaterfall`). The parse provider is the selected provider, or the first provider with a key when the selected one has none. The next key is tried only after an unauthorized, rate-limit or key-related API error. Any other error ends the read.
-4. Provider service fetches HTML from the job URL, strips markup, truncates content, and sends a strict JSON extraction prompt.
-5. `AIResponseParser` repairs/normalizes model output and maps aliases into `ParsedJobData`.
-6. When the read finishes, `AddApplicationView` copies the result into the form's view model and marks the fields that were read. The user checks them before saving.
+4. Provider service fetches HTML from the job URL, strips markup, truncates content, and sends a strict JSON extraction prompt. The model answers with the fields and the posting's first and last words, not the description itself.
+5. `AIResponseParser` repairs/normalizes model output and maps aliases into `ParsedJobData`. `JobPostingText` cuts the description out of the page between those words, so it is the posting's own text; when they aren't found, the whole page text is kept.
+6. Every AI request in the app goes through `AIRequestSender`. A 400 or 422 that names the output limit or the temperature is corrected and sent again, at most four times and never with the same body; what worked is remembered per address and model until the app closes. Any other refusal is sent once.
+7. When the read finishes, `AddApplicationView` copies the result into the form's view model and marks the fields that were read. The user checks them before saving.
 
 ```mermaid
 sequenceDiagram
@@ -156,6 +157,44 @@ sequenceDiagram
     Form->>ParseVM: applyToViewModel(formVM)
     ParseVM->>FormVM: Copy company, role, location, salary, description, URL
     Form-->>User: Filled fields marked as read
+```
+
+## Share panel workflow (iPhone)
+
+`PipelineShareExtension` is the panel in the share sheet. Its logic is in PipelineKit (`Services/SharePanel/`), where the tests are; the extension only collects what was shared and draws the panel.
+
+- **Only the app writes to the store.** The panel writes one folder per capture to the app group (`SharedJobQueue`) and reads the store read-only, closing it at once. If the store can't be opened as it is, such as after an update the app hasn't opened since, the panel only saves.
+- **Saved once.** The application takes the capture's id, so `SharedJobIngestor` can stop anywhere and run again.
+- **Settings.** An extension can't see the app's settings, so `ContentView` keeps a copy in the app group (`SharePanelSettings`): provider, model, domain, match preferences, theme and app lock. Keys stay in the shared Keychain group.
+- **Refused requests are final.** A request the provider refuses is recorded as failed and not sent again; a dropped connection is tried again when the app opens, three times at most.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Panel as Share panel
+    participant Queue as SharedJobQueue
+    participant Reader as SharedJobReader
+    participant App as SharedJobCoordinator
+    participant Store as SwiftData store
+
+    User->>Panel: Share, then Pipeline
+    Panel->>Queue: capture
+    alt app lock is on
+        Panel-->>User: Saved
+    else
+        Panel->>Store: resume and tracked links (read-only)
+        Panel->>Reader: page text, or one download of the link
+        Reader-->>Panel: details, then score
+        Panel->>Queue: reading
+        Panel-->>User: company, role, score, gaps
+    end
+    opt Undo
+        Panel->>Queue: undo
+    end
+    User->>App: opens or unlocks Pipeline
+    App->>Queue: captures
+    App->>Store: Saved application with its score
+    App->>Reader: captures nobody has read
 ```
 
 ## Reminder synchronization workflow

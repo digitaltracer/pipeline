@@ -49,7 +49,7 @@ The `Pipeline` scheme is a shared scheme file. A second shared scheme that also 
 
 ## High-Level Architecture
 
-This is a **cross-platform (macOS + iOS) job-application tracker** with **browser extensions** that pipe job postings into the app via a **Chrome native messaging host**. Reading any single folder will mislead — the moving parts span four pieces:
+This is a **cross-platform (macOS + iOS) job-application tracker** with **browser extensions** that pipe job postings into the app via a **Chrome native messaging host**. Reading any single folder will mislead — the moving parts span five pieces:
 
 ### 1. Two Swift modules
 
@@ -70,7 +70,11 @@ CloudKit sync is opt-in: `PipelineApp.init()` reads `Constants.UserDefaultsKeys.
 
 The Chrome extension talks to the app through `Pipeline/PipelineNativeHost/` (a separate executable bundled inside the .app). For local dev the Xcode build phase **"Register Chrome Native Host (Debug)"** writes the per-user `NativeMessagingHosts` manifest. For shipped builds the signed `.pkg` installer registers it system-wide via `packaging/macos/pkg-scripts/`.
 
-### 4. AI parsing pipeline
+### 4. The iPhone share panel
+
+`Pipeline/PipelineShareExtension/` is a share extension embedded on iOS only. It never writes to the store: it queues captures in the app group and the app turns them into applications (`PipelineKit/.../Services/SharePanel/`, diagram in WORKFLOW.md). It shares `DesignSystem.swift`, `AppIcon.swift`, `DesignComponents.swift`, `StageViews.swift` and `Assets.xcassets` with the app target, so those files can't use anything that lives only in the app. Its UI tests are `testShare...` in the tour and run on a simulator only.
+
+### 5. AI parsing pipeline
 
 In `PipelineKit/Sources/PipelineKit/Services/AI/`:
 
