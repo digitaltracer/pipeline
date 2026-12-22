@@ -29,7 +29,7 @@ public struct JobMatchAIAnalysis: Sendable, Equatable {
     }
 }
 
-public struct JobMatchAssessmentDraft: Sendable, Equatable {
+public struct JobMatchAssessmentDraft: Codable, Sendable, Equatable {
     public let overallScore: Int?
     public let skillsScore: Int?
     public let experienceScore: Int?

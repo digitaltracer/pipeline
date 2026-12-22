@@ -6,6 +6,7 @@ public enum Constants {
     public enum App {
         public static let name = "Pipeline"
         public static let legacyBundleID = "com.pipeline.app"
+        public static let appBundleID = "io.github.digitaltracer.pipeline"
         public static let bundleID: String = {
             let candidate = Bundle.main.bundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let candidate, !candidate.isEmpty, !candidate.contains("xctest") else {

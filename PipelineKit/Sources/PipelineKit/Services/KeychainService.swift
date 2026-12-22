@@ -149,7 +149,12 @@ public final class KeychainService {
     }
 
     private func serviceIdentifiersForLookup() -> [String] {
-        [Constants.App.bundleID, Constants.App.legacyBundleID].uniquedPreservingOrder()
+        #if os(iOS)
+        // An extension runs under its own bundle id; the app saved its keys under the app's.
+        return [Constants.App.bundleID, Constants.App.appBundleID, Constants.App.legacyBundleID].uniquedPreservingOrder()
+        #else
+        return [Constants.App.bundleID, Constants.App.legacyBundleID].uniquedPreservingOrder()
+        #endif
     }
 
     private func baseQuery(account: String, service: String, includeAccessGroup: Bool) -> [String: Any] {

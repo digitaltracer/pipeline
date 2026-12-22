@@ -88,6 +88,24 @@ public enum SharedContainer {
         )
     }
 
+    /// A store at a place of the caller's choosing, without iCloud. Used by tests and the UI tour.
+    public static func makeModelContainer(at url: URL) throws -> ModelContainer {
+        let schema = schema
+        return try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)]
+        )
+    }
+
+    /// For another process to read the store while the app owns it: no saving, no iCloud.
+    static func makeReadOnlyModelContainer(at url: URL) throws -> ModelContainer {
+        let schema = schema
+        return try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(schema: schema, url: url, allowsSave: false, cloudKitDatabase: .none)]
+        )
+    }
+
     /// Returns the same store URL that `makeModelContainer(...)` will use.
     public static func resolvedStoreURL() -> URL {
         appGroupStoreURL() ?? defaultStoreURL()

@@ -1,0 +1,136 @@
+#if DEBUG
+import Foundation
+import OSLog
+
+/// Answers AI requests and test pages from memory, so the UI tour runs the real prompts and parsers
+/// without a key or a network. Debug builds only.
+public final class CannedAI: URLProtocol {
+    /// Stands in for a saved API key; it is never sent anywhere.
+    public static let key = "canned-key"
+    /// Requests with this key are told the model doesn't exist, in OpenAI's words.
+    public static let refusedKey = "canned-key-refused"
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var requestCounts: [String: Int] = [:]
+
+    /// AI requests sent with a key; tests use a key of their own.
+    static func requestCount(forKey key: String) -> Int {
+        lock.withLock { requestCounts[key] ?? 0 }
+    }
+
+    /// One line per answered call, so a run can show that a job was paid for once.
+    private static let log = Logger(subsystem: "io.github.digitaltracer.pipeline.canned-ai", category: "calls")
+    private static let aiHosts: Set<String> = ["api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com"]
+
+    public static func install() {
+        URLProtocol.registerClass(CannedAI.self)
+    }
+
+    override public class func canInit(with request: URLRequest) -> Bool {
+        guard let host = request.url?.host else { return false }
+        // Package tests with a stub of their own mark their keys.
+        let keys = ["Authorization", "x-api-key", "x-goog-api-key"].compactMap { request.value(forHTTPHeaderField: $0) }
+        guard !keys.contains(where: { $0.contains("stub-") }) else { return false }
+        return aiHosts.contains(host) || isPage(host)
+    }
+
+    /// `localhost` is where the share-sheet walk serves its pages; the panel reads these copies instead.
+    private static func isPage(_ host: String) -> Bool { host.hasSuffix(".example.test") || host == "localhost" }
+
+    override public class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override public func startLoading() {
+        guard let url = request.url, let host = url.host else { return }
+        let status: Int
+        let body: Data
+        if host == "api.openai.com" {
+            let key = (request.value(forHTTPHeaderField: "Authorization") ?? "").replacingOccurrences(of: "Bearer ", with: "")
+            Self.lock.withLock { Self.requestCounts[key, default: 0] += 1 }
+            guard !key.contains("refused") else {
+                Self.log.notice("refused a call")
+                // A key that also says "declined" gets a refusal that has nothing to do with the model.
+                let isDeclined = key.contains("declined")
+                let error = isDeclined
+                    ? #"{"error": {"message": "This request was declined."}}"#
+                    : #"{"error": {"message": "The model does not exist or you do not have access to it.", "code": "model_not_found"}}"#
+                return reply(isDeclined ? 400 : 404, Data(error.utf8), to: url, after: 1)
+            }
+            status = 200
+            body = Self.chatReply(to: Self.bodyText(of: request))
+        } else if Self.aiHosts.contains(host) {
+            (status, body) = (401, Data())
+        } else if url.path.hasPrefix("/blocked") {
+            (status, body) = (403, Data())
+        } else if url.path.hasPrefix("/large") {
+            (status, body) = (200, Data((Self.jobPage + String(repeating: "<div class=\"card\"><b>Similar</b> <span>job</span></div>\n", count: 60_000)).utf8))
+        } else {
+            (status, body) = (200, Data(Self.jobPage.utf8))
+        }
+        // Slow enough for the tour to see the waiting state.
+        let isTour = !ProcessInfo.processInfo.processName.contains("test")
+        reply(status, body, to: url, after: Self.aiHosts.contains(host) && isTour ? 2 : 0)
+    }
+
+    private func reply(_ status: Int, _ body: Data, to url: URL, after delay: TimeInterval) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + delay) { [self] in
+            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: body)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    override public func stopLoading() {}
+
+    private static func bodyText(of request: URLRequest) -> String {
+        if let body = request.httpBody { return String(decoding: body, as: UTF8.self) }
+        guard let stream = request.httpBodyStream else { return "" }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 65_536)
+        while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
+            data.append(buffer, count: count)
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private static func chatReply(to prompt: String) -> Data {
+        let content: String
+        log.notice("answered a \(prompt.contains("skillsScore") ? "scoring" : "reading", privacy: .public) call")
+        if prompt.contains("skillsScore") {
+            content = """
+            {"skillsScore": 84, "experienceScore": 80, "matchedSkills": ["Go", "PostgreSQL", "Payments"],
+             "missingSkills": ["Kubernetes in production", "Leading incident response"],
+             "summary": "Strong on Go and PostgreSQL. The biggest gap is Kubernetes in production.",
+             "gapAnalysis": "Critical: Kubernetes in production. Minor: leading incident response."}
+            """
+        } else if prompt.contains("Tailwind Traders") {
+            content = """
+            {"companyName": "Tailwind Traders", "role": "Senior Backend Engineer", "location": "Remote",
+             "descriptionStart": "About the role You will own the ledger", "descriptionEnd": "holiday and a yearly learning budget",
+             "jobDescription": "", "salaryMin": null, "salaryMax": null, "currency": "EUR"}
+            """
+        } else {
+            content = """
+            {"companyName": "", "role": "", "location": "", "descriptionStart": "", "descriptionEnd": "",
+             "jobDescription": "", "salaryMin": null, "salaryMax": null, "currency": "USD"}
+            """
+        }
+        let reply: [String: Any] = [
+            "choices": [["message": ["content": content], "finish_reason": "stop"]],
+            "usage": ["prompt_tokens": 2_400, "completion_tokens": 180, "total_tokens": 2_580]
+        ]
+        return (try? JSONSerialization.data(withJSONObject: reply)) ?? Data()
+    }
+
+    private static let jobPage: String = {
+        let items = (1...30).map { "<li>Requirement \($0): production Go, PostgreSQL and Kubernetes, with on-call shared by the team.</li>" }
+        return """
+        <html><head><title>Senior Backend Engineer - Tailwind Traders</title></head><body><nav>Home Jobs Sign in</nav>
+        <h1>Senior Backend Engineer</h1><p>Tailwind Traders, Remote</p><h2>About the role</h2>
+        <p>You will own the ledger behind card payments.</p><ul>\(items.joined())</ul>
+        <p>We offer 30 days of holiday and a yearly learning budget.</p><footer>Cookie settings</footer></body></html>
+        """
+    }()
+}
+#endif

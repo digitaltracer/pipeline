@@ -1012,25 +1012,7 @@ final class SettingsViewModel {
             throw APIKeyValidationError.noConfiguredKeys(provider.rawValue)
         }
 
-        var lastError: Error?
-
-        for (index, key) in keys.enumerated() {
-            do {
-                return try await operation(key)
-            } catch {
-                lastError = error
-                let hasMoreKeys = index < keys.count - 1
-                guard hasMoreKeys, shouldFallbackToNextKey(after: error) else {
-                    throw error
-                }
-            }
-        }
-
-        if let lastError {
-            throw lastError
-        }
-
-        throw APIKeyValidationError.noConfiguredKeys(provider.rawValue)
+        return try await APIKeyWaterfall.run(keys: keys, operation: operation)
     }
 
     // MARK: - Private
@@ -1090,39 +1072,6 @@ final class SettingsViewModel {
     private func ensureSelectedAIModelIsValid() {
         guard selectedAIModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         selectedAIModel = listedModels(for: selectedAIProvider).first ?? ""
-    }
-
-    private func shouldFallbackToNextKey(after error: Error) -> Bool {
-        guard let aiError = error as? AIServiceError else {
-            return false
-        }
-
-        switch aiError {
-        case .unauthorized, .rateLimited:
-            return true
-        case .apiError(let message):
-            return isLikelyAPIKeyFailure(message)
-        default:
-            return false
-        }
-    }
-
-    private func isLikelyAPIKeyFailure(_ message: String) -> Bool {
-        let lowered = message.lowercased()
-        let indicators = [
-            "invalid api key",
-            "incorrect api key",
-            "unauthorized",
-            "forbidden",
-            "quota",
-            "rate limit",
-            "insufficient",
-            "billing",
-            "credit",
-            "permission denied",
-            "authentication"
-        ]
-        return indicators.contains(where: lowered.contains)
     }
 
     /// After a change of provider or custom domain, the model has to be one the new service lists.
