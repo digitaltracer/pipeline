@@ -136,6 +136,8 @@ private struct ToolkitSettingsCard: View {
         case .integrations:
             let calendar = calendarAccounts.contains(where: \.isConnected) ? "Google Calendar connected" : "Google Calendar not connected"
             return networkImports.isEmpty ? "\(calendar) · no LinkedIn import" : "\(calendar) · LinkedIn imported"
+        case .claude:
+            return "Assistants that update Pipeline"
         case .notifications:
             guard vm.notificationsEnabled else { return "Reminders off" }
             let timing: String = switch vm.reminderTiming {

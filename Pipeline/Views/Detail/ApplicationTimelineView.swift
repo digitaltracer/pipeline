@@ -168,6 +168,7 @@ private struct ActivityRowView: View {
         if activity.kind == .interview, let stage = activity.interviewStage { parts.append(stage.shortName) }
         if let minutes = activity.scheduledDurationMinutes, minutes > 0 { parts.append("\(minutes) min") }
         if activity.kind == .statusChange, let from = activity.fromStatus { parts.append("from \(from.displayName)") }
+        if activity.importOrigin != nil { parts.append("Via assistant") }
         return parts.joined(separator: " · ")
     }
 

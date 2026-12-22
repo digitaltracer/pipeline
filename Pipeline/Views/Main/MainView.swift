@@ -583,6 +583,8 @@ struct MainView: View {
                 return nil
             }
             guard !showingAddApplication, !showingAddContact, !showingSettings else { return event }
+            // Any sheet in front, such as the import review, handles its own Escape.
+            if let window = event.window, window.sheetParent != nil || window.attachedSheet != nil { return event }
 
             if selectedApplication != nil {
                 closeSelectedApplication()

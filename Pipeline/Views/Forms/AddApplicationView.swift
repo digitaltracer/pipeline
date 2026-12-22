@@ -41,6 +41,9 @@ struct AddApplicationView: View {
                     )
                     NewApplicationFields(viewModel: viewModel, readFields: readFields, isReading: aiViewModel.isLoading)
                     NewApplicationStageCard(viewModel: viewModel)
+                    #if os(iOS)
+                    PasteImportRow()
+                    #endif
                 }
                 .padding(.horizontal, DesignSystem.Spacing.margin)
                 .padding(.vertical, DesignSystem.Spacing.ms)

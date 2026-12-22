@@ -40,6 +40,7 @@ struct SettingsPaneView: View {
         case .searchProfile: SearchProfileSettingsView(viewModel: viewModel)
         case .notifications: NotificationSettingsView(viewModel: viewModel)
         case .integrations: IntegrationsSettingsView()
+        case .claude: ClaudeSettingsView()
         case .appearance: AppearanceSettingsView(viewModel: viewModel)
         case .privacy: PrivacySettingsView(viewModel: viewModel, onReplayOnboarding: onReplayOnboarding, onboardingGuidanceMuted: onboardingGuidanceMuted)
         case .about:

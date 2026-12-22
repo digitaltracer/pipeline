@@ -28,6 +28,7 @@ struct ContentView: View {
     @State private var settingsSheetPane: SettingsPane?
     @State private var searchText = ""
     @State private var pendingNotificationOpenRequest: NotificationOpenRequest?
+    @State private var importReview: ImportReviewRequest?
     @Bindable var settingsViewModel: SettingsViewModel
     @Bindable var onboardingStore: OnboardingStore
     @Environment(AppLockCoordinator.self) private var appLockCoordinator
@@ -105,6 +106,7 @@ struct ContentView: View {
         .onAppear {
             onboardingStore.presentIntroIfNeeded()
             presentPendingJobImportIfNeeded()
+            presentPendingPipelineImportsIfNeeded()
         }
         .onChange(of: showingSettings) { _, isShowing in
             if !isShowing {
@@ -124,6 +126,15 @@ struct ContentView: View {
             selectedDestination = .applications(.all)
             showingAddApplication = true
         }
+        .sheet(item: $importReview) { request in
+            ImportReviewView(request: request, colorScheme: settingsViewModel.getColorScheme())
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .pipelineImportsDidChange)) { _ in
+            _ = PipelineImportCoordinator.claimUnpresented()
+            ImportReviewPresenter.shared.openWaitingImports()
+        }
+        .onChange(of: ImportReviewPresenter.shared.queued?.id) { _, _ in presentQueuedImportReview() }
+        .onChange(of: appLockCoordinator.shouldObscureContent) { _, _ in presentQueuedImportReview() }
     }
 
     @ViewBuilder
@@ -150,6 +161,7 @@ struct ContentView: View {
         .preferredColorScheme(settingsViewModel.getColorScheme())
         .appWindowBackground()
         .focusedSceneValue(\.newApplicationAction, newApplicationAction)
+        .focusedSceneValue(\.pasteImportAction, pasteImportAction)
         .id("\(settingsViewModel.darkThemeStyle.rawValue)-\(settingsViewModel.lightThemeStyle.rawValue)")
         // Redacts the app switcher snapshot; kept below the launch tasks because iOS renders its content twice.
         .privacySensitive()
@@ -275,6 +287,14 @@ struct ContentView: View {
             showingAddApplication = true
         }
     }
+
+    #if os(macOS)
+    /// ⇧⌘V on Mac: unavailable while locked, during the tour, or with the review screen already up.
+    private var pasteImportAction: PasteImportAction? {
+        guard !appLockCoordinator.shouldObscureContent, !onboardingStore.isPresentingIntro, importReview == nil else { return nil }
+        return PasteImportAction { PasteImport.openClipboard() }
+    }
+    #endif
 
     #if os(iOS)
     private var sectionBinding: Binding<AppSection> {
@@ -599,6 +619,45 @@ struct ContentView: View {
         guard !PendingJobImportService.claimUnpresented().isEmpty else { return }
         selectedDestination = .applications(.all)
         showingAddApplication = true
+    }
+
+    /// Imports waiting since this device last looked; a browser capture opening at the same time goes first.
+    @MainActor
+    private func presentPendingPipelineImportsIfNeeded() {
+        let presenter = ImportReviewPresenter.shared
+        if presenter.queued == nil, !showingAddApplication, !PipelineImportCoordinator.claimUnpresented().isEmpty {
+            presenter.openWaitingImports()
+        }
+        presentQueuedImportReview()
+    }
+
+    /// Closes the app's own sheets first, since only one can be up; waits while the app is locked.
+    @MainActor
+    private func presentQueuedImportReview() {
+        let presenter = ImportReviewPresenter.shared
+        guard let request = presenter.queued, !appLockCoordinator.shouldObscureContent else { return }
+        presenter.queued = nil
+        let isDirect: Bool
+        switch request.content {
+        case .text, .unreadable: isDirect = true
+        case .waitingList, .pending: isDirect = false
+        }
+        // An open review screen picks up newly waiting imports in its own list.
+        if importReview != nil, !isDirect { return }
+
+        let othersOpen = importReview != nil || showingAddApplication || showingAddContact || settingsSheetPane != nil
+        importReview = nil
+        showingAddApplication = false
+        showingAddContact = false
+        settingsSheetPane = nil
+        guard othersOpen else {
+            importReview = request
+            return
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            importReview = request
+        }
     }
 
     @MainActor

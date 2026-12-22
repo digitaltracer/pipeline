@@ -80,7 +80,9 @@ struct PipelineApp: App {
                 cloudSyncEnabledAtLaunch: syncEnabledAtLaunch
             )
             _settingsViewModel = State(initialValue: settingsViewModel)
-            _appLockCoordinator = State(initialValue: AppLockCoordinator(settingsViewModel: settingsViewModel))
+            let appLockCoordinator = AppLockCoordinator(settingsViewModel: settingsViewModel)
+            _appLockCoordinator = State(initialValue: appLockCoordinator)
+            ClaudeConnectorService.shared.configure(container: container, appLock: appLockCoordinator)
 
             NotificationService.shared.registerCategories()
             #if os(macOS)
@@ -102,7 +104,9 @@ struct PipelineApp: App {
             .environment(appLockCoordinator)
             .inkSwitchOnPhone()
             .onOpenURL { url in
-                if !GoogleCalendarConfiguration.handleSignInURL(url) {
+                if PipelineImportCoordinator.handlesURL(url) {
+                    Task { @MainActor in PipelineImportCoordinator.open(url) }
+                } else if !GoogleCalendarConfiguration.handleSignInURL(url) {
                     Task { @MainActor in
                         if url.scheme == "pipeline", url.host == "job-imports" {
                             NotificationCenter.default.post(name: .pipelinePendingJobImportDidChange, object: nil)
@@ -119,6 +123,9 @@ struct PipelineApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 NewApplicationCommand()
+            }
+            CommandGroup(after: .pasteboard) {
+                PasteImportCommand()
             }
         }
         #endif

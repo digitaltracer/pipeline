@@ -49,6 +49,63 @@ enum UITestSupport {
         #endif
     }
 
+    // MARK: Imports waiting for review
+
+    static let pendingImportsArgument = "-uiTestPendingImports"
+
+    /// Two imports on the review screen's throwaway waiting list: one that reads cleanly against the sample data and
+    /// one with mistakes. Only with `-uiTestPendingImports`, so other tour runs don't open the review screen.
+    static func seedPendingImports(in defaults: UserDefaults?) {
+        #if DEBUG
+        guard usesIsolatedStore, ProcessInfo.processInfo.arguments.contains(pendingImportsArgument) else { return }
+        let calendar = Calendar.current
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        func local(days: Int, hour: Int? = nil) -> String {
+            let day = calendar.date(byAdding: .day, value: days, to: Date()) ?? Date()
+            guard let hour else { return formatter.string(from: day) }
+            return formatter.string(from: calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day) ?? day)
+        }
+        // The Northwind interview matches the seeded one four days out, so it shows as already on the timeline.
+        let readable = """
+        {
+          "pipelineImport": 1,
+          "source": { "kind": "email", "ref": "tour-inbox", "receivedAt": "\(local(days: 0, hour: 9))" },
+          "items": [
+            { "type": "interview", "match": { "company": "Contoso", "role": "Platform Engineer" },
+              "stage": "finalRound", "scheduledAt": "\(local(days: 6, hour: 15))", "durationMinutes": 60,
+              "with": ["Priya Shah", "Dan Brooks"], "evidence": "Could you join us for a final round next week at 3 pm?" },
+            { "type": "contact", "match": { "company": "Contoso" },
+              "fullName": "Priya Shah", "email": "priya@contoso.example", "title": "Technical Recruiter", "role": "recruiter" },
+            { "type": "activity", "match": { "company": "Contoso" }, "kind": "email", "occurredAt": "\(local(days: 0, hour: 9))",
+              "subject": "Final round", "summary": "Invited to a final round with the platform team.", "contactEmail": "priya@contoso.example" },
+            { "type": "followUp", "match": { "company": "Contoso" }, "date": "\(local(days: 8).prefix(10))" },
+            { "type": "interview", "match": { "company": "Northwind" }, "stage": "technicalRound2",
+              "scheduledAt": "\(local(days: 4))", "evidence": "Looking forward to your second technical round." },
+            { "type": "status", "match": { "company": "Litware", "role": "Senior Backend Engineer, Payments" },
+              "status": "interviewing", "evidence": "We'd like to move you to the interview stage." }
+          ]
+        }
+        """
+        let mistaken = """
+        Here is your Pipeline import:
+        { "pipelineImport": 1, "source": { "kind": "email", "ref": "tour-mistakes" },
+          "items": [
+            { "type": "status", "match": { "company": "Fabrikam" }, "status": "phone screen", "evidence": "Let's talk on Friday." },
+            { "type": "interview", "match": { "company": "Fabrikam" }, "scheduledAt": "2026-12-11", "salaryRange": "150k" }
+          ] }
+        """
+        let now = Date()
+        _ = try? PendingPipelineImportService.enqueue(
+            PendingPipelineImport(json: mistaken, origin: .paste, createdAt: now.addingTimeInterval(-3 * 3600)), in: defaults
+        )
+        _ = try? PendingPipelineImportService.enqueue(
+            PendingPipelineImport(json: readable, origin: .assistant, createdAt: now.addingTimeInterval(-20 * 60)), in: defaults
+        )
+        #endif
+    }
+
     static func seedSampleData(in context: ModelContext) {
         #if DEBUG
         let resumeJSON = """
@@ -96,13 +153,16 @@ enum UITestSupport {
         // Something due today and an interview this week, so Today has rows to show. The interview stays outside
         // the 48-hour brief window, which can crash in SwiftData (reported separately).
         context.insert(ApplicationTask(title: "Send the take-home questions", dueDate: Date(), application: application))
-        context.insert(ApplicationActivity(
+        // Marked as imported so the tour shows how an assistant's entry reads on the timeline.
+        let interview = ApplicationActivity(
             kind: .interview,
             occurredAt: Calendar.current.date(byAdding: .day, value: 4, to: Date()) ?? Date(),
             application: application,
             interviewStage: .technicalRound2,
             scheduledDurationMinutes: 45
-        ))
+        )
+        interview.importOrigin = .assistant
+        context.insert(interview)
 
         // Filled Match and Docs tabs, stamped fresh so nothing rescores them.
         application.matchAssessment = JobMatchAssessment(
@@ -279,6 +339,20 @@ enum UITestSupport {
             hoursPerWeek: 4,
             in: context
         )
+
+        // MARK: Import receipts for Settings › Claude
+        let receipts: [(PipelineImportItemType, PipelineImportOrigin, String, Double)] = [
+            (.interview, .assistant, "Added Technical round 2 for Northwind", 0.4),
+            (.contact, .assistant, "Added Priya Shah, recruiter at Northwind", 0.5),
+            (.followUp, .paste, "Set a follow-up for Northwind on Friday", 26),
+            (.application, .file, "Saved Senior Backend Engineer at Northwind", 75)
+        ]
+        for (index, (type, origin, summary, hoursAgo)) in receipts.enumerated() {
+            context.insert(PipelineImportReceipt(
+                sourceKey: "tour-\(index)", itemKey: "tour-\(index)", itemType: type, origin: origin,
+                applicationID: application.id, summary: summary, appliedAt: Date().addingTimeInterval(-hoursAgo * 3600)
+            ))
+        }
 
         try? context.save()
         #endif

@@ -5,7 +5,7 @@ private typealias DS = DesignSystem
 
 /// The settings panes: the Toolkit list on iPhone, the rail of the Settings window on Mac.
 enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
-    case aiProvider, searchProfile, notifications, integrations, appearance, privacy, about
+    case aiProvider, searchProfile, notifications, integrations, claude, appearance, privacy, about
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
         case .searchProfile: "Search profile"
         case .notifications: "Notifications"
         case .integrations: "Integrations"
+        case .claude: "Claude"
         case .appearance: "Appearance"
         case .privacy: "Privacy and sync"
         case .about: "About"
@@ -27,6 +28,7 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
         case .searchProfile: .goal
         case .notifications: .notifications
         case .integrations: .integrations
+        case .claude: .conversation
         case .appearance: .appearance
         case .privacy: .lock
         case .about: .info
@@ -34,8 +36,8 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
     }
 
     /// iPhone folds About into Privacy and sync.
-    static let phonePanes: [SettingsPane] = [.aiProvider, .searchProfile, .integrations, .notifications, .appearance, .privacy]
-    static let macPanes: [SettingsPane] = [.aiProvider, .searchProfile, .notifications, .integrations, .appearance, .privacy, .about]
+    static let phonePanes: [SettingsPane] = [.aiProvider, .searchProfile, .integrations, .claude, .notifications, .appearance, .privacy]
+    static let macPanes: [SettingsPane] = [.aiProvider, .searchProfile, .notifications, .integrations, .claude, .appearance, .privacy, .about]
 }
 
 /// Which pane the Mac Settings window shows; set before opening the window.

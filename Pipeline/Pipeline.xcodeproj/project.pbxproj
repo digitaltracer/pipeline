@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E70000000000000000000002 /* PipelineImportCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000001 /* PipelineImportCoordinator.swift */; };
+		E70000000000000000000004 /* ClaudeConnectorService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000003 /* ClaudeConnectorService.swift */; };
+		E70000000000000000000006 /* ClaudeBridgeRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000005 /* ClaudeBridgeRouter.swift */; };
+		E70000000000000000000008 /* ImportReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000007 /* ImportReviewView.swift */; };
+		E7000000000000000000000A /* PasteImportControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000009 /* PasteImportControl.swift */; };
+		E7000000000000000000000C /* ClaudeSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7000000000000000000000B /* ClaudeSettingsView.swift */; };
 		D67000000000000000005001 /* DateField.swift in Sources */ = {isa = PBXBuildFile; fileRef = D67000000000000000000001 /* DateField.swift */; };
 		D67000000000000000005002 /* DatePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D67000000000000000000002 /* DatePanel.swift */; };
 		D66000000000000000005005 /* OfferComparisonParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66000000000000000000005 /* OfferComparisonParts.swift */; };
@@ -243,6 +249,12 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		E70000000000000000000001 /* PipelineImportCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineImportCoordinator.swift; sourceTree = "<group>"; };
+		E70000000000000000000003 /* ClaudeConnectorService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeConnectorService.swift; sourceTree = "<group>"; };
+		E70000000000000000000005 /* ClaudeBridgeRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeBridgeRouter.swift; sourceTree = "<group>"; };
+		E70000000000000000000007 /* ImportReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportReviewView.swift; sourceTree = "<group>"; };
+		E70000000000000000000009 /* PasteImportControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteImportControl.swift; sourceTree = "<group>"; };
+		E7000000000000000000000B /* ClaudeSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeSettingsView.swift; sourceTree = "<group>"; };
 		D67000000000000000000001 /* DateField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateField.swift; sourceTree = "<group>"; };
 		D67000000000000000000002 /* DatePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatePanel.swift; sourceTree = "<group>"; };
 		D66000000000000000000005 /* OfferComparisonParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfferComparisonParts.swift; sourceTree = "<group>"; };
@@ -446,6 +458,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		E7000000000000000000000F /* Import */ = {
+			isa = PBXGroup;
+			children = (
+				E70000000000000000000007 /* ImportReviewView.swift */,
+				E70000000000000000000009 /* PasteImportControl.swift */,
+			);
+			path = Import;
+			sourceTree = "<group>";
+		};
 		D60000000000000000000001 /* Shell */ = {
 			isa = PBXGroup;
 			children = (
@@ -568,6 +589,7 @@
 				300000000000000000000020 /* Onboarding */,
 				300000000000000000000018 /* Kanban */,
 				300000000000000000000019 /* Contacts */,
+				E7000000000000000000000F /* Import */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -575,6 +597,9 @@
 		300000000000000000000007 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				E70000000000000000000001 /* PipelineImportCoordinator.swift */,
+				E70000000000000000000003 /* ClaudeConnectorService.swift */,
+				E70000000000000000000005 /* ClaudeBridgeRouter.swift */,
 				300000000000000000000017 /* AIService */,
 				100000000000000000000048 /* KeychainService.swift */,
 				100000000000000000000050 /* PlatformDetectionService.swift */,
@@ -677,6 +702,7 @@
 		300000000000000000000015 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				E7000000000000000000000B /* ClaudeSettingsView.swift */,
 				D66000000000000000000002 /* SettingsParts.swift */,
 				D66000000000000000000003 /* SearchProfileSettingsView.swift */,
 				D66000000000000000000004 /* NotificationSettingsView.swift */,
@@ -1044,6 +1070,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E70000000000000000000002 /* PipelineImportCoordinator.swift in Sources */,
+				E70000000000000000000004 /* ClaudeConnectorService.swift in Sources */,
+				E70000000000000000000006 /* ClaudeBridgeRouter.swift in Sources */,
+				E70000000000000000000008 /* ImportReviewView.swift in Sources */,
+				E7000000000000000000000A /* PasteImportControl.swift in Sources */,
+				E7000000000000000000000C /* ClaudeSettingsView.swift in Sources */,
 				000000000000000000000001 /* PipelineApp.swift in Sources */,
 				000000000000000000000002 /* ContentView.swift in Sources */,
 				000000000000000000000004 /* JobApplication.swift in Sources */,

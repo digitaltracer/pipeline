@@ -108,6 +108,8 @@ public enum Constants {
         public static let companySuggestionsPending = "companySuggestionsPending"
         public static let hiddenStatusesInAllApplications = "hiddenStatusesInAllApplications"
         public static let customApplicationStatuses = "customApplicationStatuses"
+        /// Whether the app listens for Claude Desktop and Claude Code on this Mac.
+        public static let claudeConnectorEnabled = "claudeConnectorEnabled"
         public static let customSources = "customSources"
         public static let customInterviewStages = "customInterviewStages"
         public static let lastSyncDate = "lastSyncDate"

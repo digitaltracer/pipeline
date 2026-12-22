@@ -339,6 +339,9 @@ private struct TodayPhoneLayout: View {
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer()
+            #if os(iOS)
+            PasteImportButton()
+            #endif
             IconButton(icon: showingSearch ? .close : .search, label: showingSearch ? "Close search" : "Search") {
                 showingSearch.toggle()
                 if !showingSearch { searchText = "" }
