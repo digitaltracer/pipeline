@@ -27,6 +27,7 @@ public final class CannedAI: URLProtocol {
 
     public static func install() {
         URLProtocol.registerClass(CannedAI.self)
+        WebPageReader.cannedPage = page(for:)
     }
 
     override public class func canInit(with request: URLRequest) -> Bool {
@@ -39,6 +40,16 @@ public final class CannedAI: URLProtocol {
 
     /// `localhost` is where the share-sheet walk serves its pages; the panel reads these copies instead.
     private static func isPage(_ host: String) -> Bool { host.hasSuffix(".example.test") || host == "localhost" }
+
+    /// What a web view shows. Every address gets one of these, so no real site is ever asked.
+    private static func page(for url: URL) -> String {
+        guard isPage(url.host ?? "") else { return "" }
+        if url.path.hasPrefix("/walled") { return walledPage }
+        if url.path.hasPrefix("/scripted") { return scriptedPage }
+        if url.path.hasPrefix("/signin") { return signInPage }
+        if url.path.hasPrefix("/heavy") { return heavyPage }
+        return "<html><body>Access denied</body></html>"
+    }
 
     override public class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
@@ -76,6 +87,10 @@ public final class CannedAI: URLProtocol {
             (status, body) = (401, Data())
         } else if url.path.hasPrefix("/blocked") {
             (status, body) = (403, Data())
+        } else if ["/walled", "/signin", "/heavy"].contains(where: url.path.hasPrefix) {
+            (status, body) = (429, Data())
+        } else if url.path.hasPrefix("/scripted") {
+            (status, body) = (200, Data("<html><body><noscript>Enable JavaScript</noscript></body></html>".utf8))
         } else if url.path.hasPrefix("/large") {
             (status, body) = (200, Data((Self.jobPage + String(repeating: "<div class=\"card\"><b>Similar</b> <span>job</span></div>\n", count: 60_000)).utf8))
         } else {
@@ -121,10 +136,12 @@ public final class CannedAI: URLProtocol {
              "gapAnalysis": "Critical: Kubernetes in production. Minor: leading incident response."}
             """
         } else if prompt.contains("Tailwind Traders") {
+            // A posting that names a yearly amount gets one read from it.
+            let salary = prompt.contains("a year for this role") ? "2800000" : "null"
             content = """
             {"companyName": "Tailwind Traders", "role": "Senior Backend Engineer", "location": "Remote",
              "descriptionStart": "About the role You will own the ledger", "descriptionEnd": "holiday and a yearly learning budget",
-             "jobDescription": "", "salaryMin": null, "salaryMax": null, "currency": "EUR"}
+             "jobDescription": "", "salaryMin": \(salary), "salaryMax": \(salary), "currency": "EUR"}
             """
         } else {
             content = """
@@ -139,14 +156,42 @@ public final class CannedAI: URLProtocol {
         return (try? JSONSerialization.data(withJSONObject: reply)) ?? Data()
     }
 
-    private static let jobPage: String = {
+    private static let jobPage = """
+    <html><head><title>Senior Backend Engineer - Tailwind Traders</title></head><body><nav>Home Jobs Sign in</nav>
+    <h1>Senior Backend Engineer</h1><p>Tailwind Traders, Remote</p>\(posting)<footer>Cookie settings</footer></body></html>
+    """
+
+    // MARK: - Pages only a web view can read
+
+    private static let posting: String = {
         let items = (1...30).map { "<li>Requirement \($0): production Go, PostgreSQL and Kubernetes, with on-call shared by the team.</li>" }
         return """
-        <html><head><title>Senior Backend Engineer - Tailwind Traders</title></head><body><nav>Home Jobs Sign in</nav>
-        <h1>Senior Backend Engineer</h1><p>Tailwind Traders, Remote</p><h2>About the role</h2>
-        <p>You will own the ledger behind card payments.</p><ul>\(items.joined())</ul>
-        <p>We offer 30 days of holiday and a yearly learning budget.</p><footer>Cookie settings</footer></body></html>
+        <h2>About the role</h2><p>You will own the ledger behind card payments.</p><ul>\(items.joined())</ul>
+        <p>We offer 30 days of holiday and a yearly learning budget.</p>
         """
     }()
+
+    /// Built like a public LinkedIn posting: the job in a block of its own, between a sign-in form and other jobs.
+    private static let walledPage = """
+    <html><head><title>Senior Backend Engineer at Tailwind Traders — Remote | Jobs</title></head><body>
+    <form>Sign in to see who you know <input type="password"></form><main><h1>Senior Backend Engineer</h1>
+    <div class="show-more-less-html__markup" style="max-height: 80px; overflow: hidden">\(posting)</div>
+    <section>Similar jobs: Staff Engineer at Fabrikam</section></main></body></html>
+    """
+
+    /// Empty until its script has run, a moment after the page has loaded.
+    private static let scriptedPage = """
+    <html><head><title>Tailwind Traders careers</title></head><body><div id="app"></div><template id="job">\(posting)</template>
+    <script>setTimeout(() => app.append(job.content), 700)</script></body></html>
+    """
+
+    private static let signInPage = """
+    <html><head><title>Sign in</title></head><body><h1>Sign in to see this job</h1><p>\(String(repeating: "Join to apply for this and many other jobs. ", count: 12))</p>
+    <form><input type="email"><input type="password"><button>Sign in</button></form></body></html>
+    """
+
+    private static let heavyPage = walledPage.replacingOccurrences(
+        of: "</main>", with: String(repeating: "<div class=\"card\"><b>Similar</b> <span>job</span></div>\n", count: 60_000) + "</main>"
+    )
 }
 #endif

@@ -1,26 +1,46 @@
 import Foundation
 
-/// One plain download of a shared link: no retries, no web view, no sign-in. It stops early and drops scripts before
-/// making text, because iOS ends a share extension that uses too much memory.
+/// Gets the text behind a shared link with one plain download, and when the site refuses that or sends no text, with one
+/// load in a web view. The download stops early and drops scripts before making text, because iOS ends a share extension
+/// that uses too much memory.
 enum SharedPageFetcher {
     enum Failure: Error {
         /// The site refused, or the page has no text.
         case unreadable
+        /// The site refuses plain downloads, or fills its page in with scripts.
+        case needsWebView
         /// The request never got an answer, so it may be tried later.
         case offline
     }
 
     static let downloadLimit = 4_000_000
     static let markupLimit = 600_000
+    /// What sites answer when they take a plain download for a robot.
+    static let refusals: Set<Int> = [403, 429, 999]
 
     static func text(from urlString: String) async throws -> String {
         guard URLHelpers.isValidWebURL(urlString), let url = URL(string: urlString) else { throw Failure.unreadable }
+        if !WebPageReader.shouldLoadDirectly(url) {
+            do {
+                return try await downloadedText(from: url)
+            } catch Failure.needsWebView {}
+        }
+        do {
+            return try await WebPageReader.text(from: url)
+        } catch WebPageReader.Failure.unreadable {
+            throw Failure.unreadable
+        } catch {
+            throw Failure.offline
+        }
+    }
+
+    private static func downloadedText(from url: URL) async throws -> String {
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent")
 
         let html = try await PageDownload().start(request, limit: downloadLimit)
         let text = text(fromHTML: html)
-        guard !text.isEmpty else { throw Failure.unreadable }
+        guard text.count >= WebPageReader.shortestText else { throw Failure.needsWebView }
         return text
     }
 
@@ -68,7 +88,7 @@ private final class PageDownload: NSObject, URLSessionDataDelegate, @unchecked S
     // Touched only on the session's serial delegate queue once the task has started.
     private var data = Data()
     private var limit = 0
-    private var isRefused = false
+    private var refusal: SharedPageFetcher.Failure?
     private var continuation: CheckedContinuation<Data, Error>?
 
     func start(_ request: URLRequest, limit: Int) async throws -> Data {
@@ -87,7 +107,8 @@ private final class PageDownload: NSObject, URLSessionDataDelegate, @unchecked S
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse) async -> URLSession.ResponseDisposition {
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            isRefused = true
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            refusal = SharedPageFetcher.refusals.contains(status) ? .needsWebView : .unreadable
             return .cancel
         }
         return .allow
@@ -99,8 +120,8 @@ private final class PageDownload: NSObject, URLSessionDataDelegate, @unchecked S
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if isRefused {
-            continuation?.resume(throwing: SharedPageFetcher.Failure.unreadable)
+        if let refusal {
+            continuation?.resume(throwing: refusal)
         } else if error != nil, data.count < limit {
             continuation?.resume(throwing: SharedPageFetcher.Failure.offline)
         } else {
