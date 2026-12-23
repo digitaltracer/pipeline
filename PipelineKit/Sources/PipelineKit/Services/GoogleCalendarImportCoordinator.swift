@@ -222,7 +222,7 @@ public final class GoogleCalendarImportCoordinator {
 
     private func upsertSubscriptions(_ calendars: [GoogleCalendarListEntry], in context: ModelContext) throws {
         let existing = fetchSubscriptions(in: context)
-        let existingByID = Dictionary(uniqueKeysWithValues: existing.map { ($0.calendarID, $0) })
+        let existingByID = Dictionary(existing.map { ($0.calendarID, $0) }, uniquingKeysWith: { first, _ in first })
         let hasSelection = existing.contains(where: \.isSelected)
         let hasWriteTarget = existing.contains(where: \.isWriteTarget)
 
@@ -266,7 +266,7 @@ public final class GoogleCalendarImportCoordinator {
         in context: ModelContext
     ) async throws {
         let existingRecords = fetchImportRecords(for: subscription.calendarID, in: context)
-        let recordsByID = Dictionary(uniqueKeysWithValues: existingRecords.map { ($0.remoteEventID, $0) })
+        let recordsByID = Dictionary(existingRecords.map { ($0.remoteEventID, $0) }, uniquingKeysWith: { first, _ in first })
         let aliases = fetchCompanyAliases(in: context)
 
         for event in events {
