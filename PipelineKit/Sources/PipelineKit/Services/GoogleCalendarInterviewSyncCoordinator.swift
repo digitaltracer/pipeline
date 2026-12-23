@@ -10,16 +10,27 @@ public final class GoogleCalendarInterviewSyncCoordinator {
         static let applicationID = "pipelineApplicationID"
         static let activityID = "pipelineActivityID"
         static let eventKind = "pipelineEventKind"
+        static let sourceEvent = "pipelineSourceEvent"
     }
 
     private let calendarService: GoogleCalendarService
+    private let connection: GoogleCalendarConnection
+    private let notifications: () -> NotificationService
     private let accessTokenProvider: @Sendable () async throws -> String
+    private var openWrites = 0
 
-    public init(
+    /// True while a request to Google holds on to a link, which must not be folded away meanwhile.
+    var isWriting: Bool { openWrites > 0 }
+
+    init(
         calendarService: GoogleCalendarService = .shared,
+        connection: GoogleCalendarConnection? = nil,
+        notifications: @escaping () -> NotificationService = { .shared },
         accessTokenProvider: (@Sendable () async throws -> String)? = nil
     ) {
+        self.notifications = notifications
         self.calendarService = calendarService
+        self.connection = connection ?? .shared
         self.accessTokenProvider = accessTokenProvider ?? {
             try await GoogleOAuthService.shared.accessToken()
         }
@@ -31,13 +42,13 @@ public final class GoogleCalendarInterviewSyncCoordinator {
         in context: ModelContext
     ) async {
         guard activity.kind == .interview else { return }
+        openWrites += 1
+        defer { openWrites -= 1 }
 
         let existingLink = fetchLink(activityID: activity.id, in: context)
 
-        guard let account = fetchAccount(in: context), account.isConnected else {
-            mark(existingLink, as: .orphaned, in: context)
-            return
-        }
+        // Another device may be the connected one, so its link stays as it is.
+        guard isConnected(in: context) else { return }
 
         guard activity.occurredAt > Date() else {
             await retireLink(existingLink, deleteRemoteInterview: existingLink?.ownership == .pipelineCreated, in: context)
@@ -48,6 +59,8 @@ public final class GoogleCalendarInterviewSyncCoordinator {
             mark(existingLink, as: .orphaned, in: context)
             return
         }
+        let writeCalendarID = writeTarget.calendarID
+        let writeCalendarName = writeTarget.title
 
         let accessToken: String
         do {
@@ -74,14 +87,15 @@ public final class GoogleCalendarInterviewSyncCoordinator {
             }
 
             if link.interviewEventID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let createdInterview = try await calendarService.createEvent(
-                    calendarID: writeTarget.calendarID,
-                    calendarName: writeTarget.title,
-                    accessToken: accessToken,
-                    draft: interviewDraft(for: activity, application: application)
+                let createdInterview = try await createEvent(
+                    interviewDraft(for: activity, application: application),
+                    id: GoogleCalendarEventID.interview(activityID: activity.id),
+                    calendarID: writeCalendarID,
+                    calendarName: writeCalendarName,
+                    accessToken: accessToken
                 )
-                link.remoteCalendarID = writeTarget.calendarID
-                link.remoteCalendarName = writeTarget.title
+                link.remoteCalendarID = writeCalendarID
+                link.remoteCalendarName = writeCalendarName
                 link.interviewEventID = createdInterview.eventID
                 link.interviewEventETag = createdInterview.etag
                 link.lastRemoteModifiedAt = Date()
@@ -97,8 +111,8 @@ public final class GoogleCalendarInterviewSyncCoordinator {
                 link.lastRemoteModifiedAt = Date()
             }
 
-            let prepTargetCalendarID = link.prepCalendarID ?? writeTarget.calendarID
-            let prepTargetCalendarName = link.prepCalendarName ?? writeTarget.title
+            let prepTargetCalendarID = link.prepCalendarID ?? writeCalendarID
+            let prepTargetCalendarName = link.prepCalendarName ?? writeCalendarName
             if let prepEventID = link.prepEventID,
                !prepEventID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let updatedPrep = try await calendarService.updateEvent(
@@ -106,18 +120,19 @@ public final class GoogleCalendarInterviewSyncCoordinator {
                     calendarName: prepTargetCalendarName,
                     eventID: prepEventID,
                     accessToken: accessToken,
-                    draft: prepDraft(for: activity, application: application)
+                    draft: prepDraft(for: activity, application: application, link: link)
                 )
                 link.prepEventETag = updatedPrep.etag
             } else {
-                let createdPrep = try await calendarService.createEvent(
-                    calendarID: writeTarget.calendarID,
-                    calendarName: writeTarget.title,
-                    accessToken: accessToken,
-                    draft: prepDraft(for: activity, application: application)
+                let createdPrep = try await createEvent(
+                    prepDraft(for: activity, application: application, link: link),
+                    id: prepEventID(for: activity, application: application, link: link),
+                    calendarID: writeCalendarID,
+                    calendarName: writeCalendarName,
+                    accessToken: accessToken
                 )
-                link.prepCalendarID = writeTarget.calendarID
-                link.prepCalendarName = writeTarget.title
+                link.prepCalendarID = writeCalendarID
+                link.prepCalendarName = writeCalendarName
                 link.prepEventID = createdPrep.eventID
                 link.prepEventETag = createdPrep.etag
             }
@@ -137,6 +152,9 @@ public final class GoogleCalendarInterviewSyncCoordinator {
         remoteEvent: GoogleCalendarEventPayload,
         in context: ModelContext
     ) async throws {
+        openWrites += 1
+        defer { openWrites -= 1 }
+
         let link = fetchLink(activityID: activity.id, in: context) ?? GoogleCalendarInterviewLink(
             activityID: activity.id,
             applicationID: application.id,
@@ -173,6 +191,9 @@ public final class GoogleCalendarInterviewSyncCoordinator {
         in context: ModelContext
     ) async {
         guard let link = fetchLink(activityID: activity.id, in: context) else { return }
+        openWrites += 1
+        defer { openWrites -= 1 }
+
         await retireLink(link, deleteRemoteInterview: link.ownership == .pipelineCreated, in: context)
         context.delete(link)
         try? context.save()
@@ -210,7 +231,7 @@ public final class GoogleCalendarInterviewSyncCoordinator {
             link.lastSyncedAt = Date()
             link.updateTimestamp()
             try? context.save()
-            await NotificationService.shared.syncReminderState(for: application)
+            await notifications().syncReminderState(for: application)
             return
         }
 
@@ -229,7 +250,7 @@ public final class GoogleCalendarInterviewSyncCoordinator {
         link.updateTimestamp()
 
         try? context.save()
-        await NotificationService.shared.syncReminderState(for: application)
+        await notifications().syncReminderState(for: application)
     }
 
     public func fetchLink(activityID: UUID, in context: ModelContext) -> GoogleCalendarInterviewLink? {
@@ -244,11 +265,93 @@ public final class GoogleCalendarInterviewSyncCoordinator {
         return (try? context.fetch(descriptor)) ?? []
     }
 
-    public func fetchLink(forRemoteEventID eventID: String, in context: ModelContext) -> GoogleCalendarInterviewLink? {
+    func fetchLinks(forRemoteEventID eventID: String, in context: ModelContext) -> [GoogleCalendarInterviewLink] {
         let descriptor = FetchDescriptor<GoogleCalendarInterviewLink>()
-        return (try? context.fetch(descriptor))?.first {
+        return ((try? context.fetch(descriptor)) ?? []).filter {
             $0.interviewEventID == eventID || $0.prepEventID == eventID
         }
+    }
+
+    func fetchLink(id: UUID, in context: ModelContext) -> GoogleCalendarInterviewLink? {
+        let descriptor = FetchDescriptor<GoogleCalendarInterviewLink>()
+        return (try? context.fetch(descriptor))?.first(where: { $0.id == id })
+    }
+
+    /// An event Pipeline wrote for an interview this device has; another device can write one before its link arrives here.
+    func isOwnEvent(_ event: GoogleCalendarEventPayload, in context: ModelContext) -> Bool {
+        guard event.privateMetadata[MetadataKey.eventKind] != "prep" else { return true }
+        guard event.privateMetadata[MetadataKey.managedBy] == "Pipeline",
+              let activityID = event.privateMetadata[MetadataKey.activityID].flatMap(UUID.init(uuidString:)) else { return false }
+        return fetchActivity(id: activityID, in: context) != nil
+    }
+
+    private func isConnected(in context: ModelContext) -> Bool {
+        connection.isConnected(to: GoogleCalendarAccount.followed(in: context))
+    }
+
+    /// Asks Google for an id of our choosing, so a second device writing the same event finds the first one's.
+    private func createEvent(
+        _ draft: GoogleCalendarEventDraft,
+        id: String,
+        calendarID: String,
+        calendarName: String,
+        accessToken: String
+    ) async throws -> GoogleCalendarEventPayload {
+        do {
+            return try await calendarService.createEvent(
+                calendarID: calendarID, calendarName: calendarName, accessToken: accessToken, draft: draft, eventID: id
+            )
+        } catch GoogleCalendarServiceError.transport(statusCode: 409, _) {
+            if try await isSameEvent(id, as: draft, calendarID: calendarID, calendarName: calendarName, accessToken: accessToken) {
+                return try await calendarService.updateEvent(
+                    calendarID: calendarID, calendarName: calendarName, eventID: id, accessToken: accessToken, draft: draft
+                )
+            }
+            // The id belongs to a deleted event, which Google never frees, or to something that isn't ours.
+            return try await calendarService.createEvent(
+                calendarID: calendarID, calendarName: calendarName, accessToken: accessToken, draft: draft
+            )
+        }
+    }
+
+    private func isSameEvent(
+        _ eventID: String,
+        as draft: GoogleCalendarEventDraft,
+        calendarID: String,
+        calendarName: String,
+        accessToken: String
+    ) async throws -> Bool {
+        let event: GoogleCalendarEventPayload
+        do {
+            event = try await calendarService.fetchEvent(
+                calendarID: calendarID, calendarName: calendarName, eventID: eventID, accessToken: accessToken
+            )
+        } catch let error as GoogleCalendarServiceError where error.isMissingEvent {
+            return false
+        }
+
+        let theirs = event.privateMetadata
+        let ours = draft.privateMetadata
+        func matches(_ key: String) -> Bool { theirs[key] != nil && theirs[key] == ours[key] }
+        return event.status.lowercased() != "cancelled"
+            && matches(MetadataKey.managedBy)
+            && matches(MetadataKey.eventKind)
+            && matches(MetadataKey.applicationID)
+            && (matches(MetadataKey.activityID) || matches(MetadataKey.sourceEvent))
+    }
+
+    private func sourceEvent(for link: GoogleCalendarInterviewLink) -> String? {
+        guard link.ownership == .importedExternal, !link.interviewEventID.isEmpty else { return nil }
+        return "\(link.remoteCalendarID)/\(link.interviewEventID)"
+    }
+
+    private func prepEventID(
+        for activity: ApplicationActivity,
+        application: JobApplication,
+        link: GoogleCalendarInterviewLink
+    ) -> String {
+        guard let source = sourceEvent(for: link) else { return GoogleCalendarEventID.prep(activityID: activity.id) }
+        return GoogleCalendarEventID.prep(sourceEvent: source, applicationID: application.id)
     }
 
     private func syncPrepEventOnly(
@@ -257,11 +360,15 @@ public final class GoogleCalendarInterviewSyncCoordinator {
         link: GoogleCalendarInterviewLink,
         in context: ModelContext
     ) async {
-        guard activity.occurredAt > Date(),
+        guard isConnected(in: context),
+              activity.occurredAt > Date(),
               let writeTarget = fetchWriteTarget(in: context) else {
             return
         }
 
+        let writeCalendarID = writeTarget.calendarID
+        let writeCalendarName = writeTarget.title
+        let draft = prepDraft(for: activity, application: application, link: link)
         let accessToken: String
         do {
             accessToken = try await accessTokenProvider()
@@ -271,16 +378,33 @@ public final class GoogleCalendarInterviewSyncCoordinator {
         }
 
         do {
-            let createdPrep = try await calendarService.createEvent(
-                calendarID: writeTarget.calendarID,
-                calendarName: writeTarget.title,
-                accessToken: accessToken,
-                draft: prepDraft(for: activity, application: application)
-            )
-            link.prepCalendarID = writeTarget.calendarID
-            link.prepCalendarName = writeTarget.title
-            link.prepEventID = createdPrep.eventID
-            link.prepEventETag = createdPrep.etag
+            if let prepEventID = link.prepEventID, link.hasPrepEvent {
+                do {
+                    let updatedPrep = try await calendarService.updateEvent(
+                        calendarID: link.prepCalendarID ?? writeCalendarID,
+                        calendarName: link.prepCalendarName ?? writeCalendarName,
+                        eventID: prepEventID,
+                        accessToken: accessToken,
+                        draft: draft
+                    )
+                    link.prepEventETag = updatedPrep.etag
+                } catch let error as GoogleCalendarServiceError where error.isMissingEvent {
+                    link.prepEventID = nil
+                }
+            }
+            if !link.hasPrepEvent {
+                let createdPrep = try await createEvent(
+                    draft,
+                    id: prepEventID(for: activity, application: application, link: link),
+                    calendarID: writeCalendarID,
+                    calendarName: writeCalendarName,
+                    accessToken: accessToken
+                )
+                link.prepCalendarID = writeCalendarID
+                link.prepCalendarName = writeCalendarName
+                link.prepEventID = createdPrep.eventID
+                link.prepEventETag = createdPrep.etag
+            }
             link.lastSyncedAt = Date()
             link.updateTimestamp()
             try context.save()
@@ -362,8 +486,16 @@ public final class GoogleCalendarInterviewSyncCoordinator {
 
     private func prepDraft(
         for activity: ApplicationActivity,
-        application: JobApplication
+        application: JobApplication,
+        link: GoogleCalendarInterviewLink
     ) -> GoogleCalendarEventDraft {
+        var metadata = [
+            MetadataKey.managedBy: "Pipeline",
+            MetadataKey.applicationID: application.id.uuidString,
+            MetadataKey.activityID: activity.id.uuidString,
+            MetadataKey.eventKind: "prep"
+        ]
+        metadata[MetadataKey.sourceEvent] = sourceEvent(for: link)
         let stageTitle = activity.interviewStage?.displayName ?? "Interview"
         let prepStart = Calendar.current.date(byAdding: .minute, value: -30, to: activity.occurredAt) ?? activity.occurredAt
         return GoogleCalendarEventDraft(
@@ -371,12 +503,7 @@ public final class GoogleCalendarInterviewSyncCoordinator {
             details: eventDescription(for: activity, application: application, includePrepLink: true),
             startDate: prepStart,
             endDate: activity.occurredAt,
-            privateMetadata: [
-                MetadataKey.managedBy: "Pipeline",
-                MetadataKey.applicationID: application.id.uuidString,
-                MetadataKey.activityID: activity.id.uuidString,
-                MetadataKey.eventKind: "prep"
-            ]
+            privateMetadata: metadata
         )
     }
 
@@ -419,7 +546,7 @@ public final class GoogleCalendarInterviewSyncCoordinator {
         ownership: GoogleCalendarInterviewLinkOwnership
     ) -> String? {
         let base = (existing ?? "")
-            .components(separatedBy: "\n\nGoogle Calendar Sync\n")
+            .components(separatedBy: ImportedInterview.syncBlockHeading)
             .first?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
@@ -446,11 +573,6 @@ public final class GoogleCalendarInterviewSyncCoordinator {
         }
 
         return "\(base)\n\n\(calendarBlock)"
-    }
-
-    private func fetchAccount(in context: ModelContext) -> GoogleCalendarAccount? {
-        let descriptor = FetchDescriptor<GoogleCalendarAccount>()
-        return try? context.fetch(descriptor).first
     }
 
     private func fetchWriteTarget(in context: ModelContext) -> GoogleCalendarSubscription? {

@@ -39,6 +39,7 @@ struct PipelineApp: App {
             if UITestSupport.usesIsolatedStore {
                 #if DEBUG
                 NotificationService.isSuppressed = true
+                GoogleCalendarStandIn.install()
                 if UITestSupport.usesCannedAI {
                     CannedAI.install()
                     // The walk opens the app again within seconds.
@@ -81,6 +82,7 @@ struct PipelineApp: App {
             }
 
             self.modelContainer = container
+            GoogleCalendarImportCoordinator.shared.loadSavedSignIn()
 
             let migrationContext = ModelContext(container)
             _ = try? ApplicationTimelineMigrationService.migrateLegacyInterviewLogs(in: migrationContext)

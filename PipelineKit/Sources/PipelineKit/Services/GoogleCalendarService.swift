@@ -109,6 +109,16 @@ public enum GoogleCalendarServiceError: LocalizedError {
     }
 }
 
+extension GoogleCalendarServiceError {
+    /// Google has no such event: not found, gone, or a deleted one without its dates.
+    var isMissingEvent: Bool {
+        switch self {
+        case .transport(statusCode: 404, _), .invalidSyncToken, .missingEventDate: return true
+        default: return false
+        }
+    }
+}
+
 public actor GoogleCalendarService {
     public static let shared = GoogleCalendarService()
 
@@ -196,10 +206,11 @@ public actor GoogleCalendarService {
         calendarID: String,
         calendarName: String,
         accessToken: String,
-        draft: GoogleCalendarEventDraft
+        draft: GoogleCalendarEventDraft,
+        eventID: String? = nil
     ) async throws -> GoogleCalendarEventPayload {
         let url = try eventsMutationURL(calendarID: calendarID)
-        let body = try JSONEncoder().encode(EventMutationRequest(draft: draft))
+        let body = try JSONEncoder().encode(EventMutationRequest(draft: draft, id: eventID))
         let item: EventItem = try await request(
             url: url,
             accessToken: accessToken,
@@ -446,6 +457,7 @@ private struct EventExtendedProperties: Decodable {
 }
 
 private struct EventMutationRequest: Encodable {
+    let id: String?
     let summary: String
     let location: String?
     let description: String?
@@ -453,7 +465,8 @@ private struct EventMutationRequest: Encodable {
     let end: EventMutationDateValue
     let extendedProperties: EventMutationExtendedProperties?
 
-    init(draft: GoogleCalendarEventDraft) {
+    init(draft: GoogleCalendarEventDraft, id: String? = nil) {
+        self.id = id
         summary = draft.summary
         location = draft.location
         description = draft.details

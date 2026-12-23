@@ -98,7 +98,7 @@ struct ToolkitHubView: View {
 
 /// The settings panes, each pushed in the Toolkit stack.
 private struct ToolkitSettingsCard: View {
-    @Query private var calendarAccounts: [GoogleCalendarAccount]
+    @Query(sort: \GoogleCalendarAccount.createdAt) private var calendarAccounts: [GoogleCalendarAccount]
     @Query private var networkImports: [NetworkImportBatch]
     @Bindable var settingsViewModel: SettingsViewModel
     let onReplayOnboarding: () -> Void
@@ -134,7 +134,7 @@ private struct ToolkitSettingsCard: View {
         case .searchProfile:
             return "Titles, skills and pay you are aiming for"
         case .integrations:
-            let calendar = calendarAccounts.contains(where: \.isConnected) ? "Google Calendar connected" : "Google Calendar not connected"
+            let calendar = GoogleCalendarConnection.shared.isConnected(to: calendarAccounts.first) ? "Google Calendar connected" : "Google Calendar not connected"
             return networkImports.isEmpty ? "\(calendar) · no LinkedIn import" : "\(calendar) · LinkedIn imported"
         case .claude:
             return "Assistants that update Pipeline"

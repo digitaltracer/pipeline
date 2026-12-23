@@ -39,7 +39,7 @@ public struct IntegrationsSettingsContentView: View {
 
 private struct IntegrationsHubView: View {
     @Environment(\.modelContext) private var modelContext
-    @Query(sort: \GoogleCalendarAccount.updatedAt, order: .reverse) private var accounts: [GoogleCalendarAccount]
+    @Query(sort: \GoogleCalendarAccount.createdAt) private var accounts: [GoogleCalendarAccount]
     @Query(sort: \GoogleCalendarSubscription.title) private var subscriptions: [GoogleCalendarSubscription]
     @Query(sort: \GoogleCalendarImportRecord.startDate) private var importRecords: [GoogleCalendarImportRecord]
     @Query(sort: \GoogleCalendarInterviewLink.updatedAt, order: .reverse) private var interviewLinks: [GoogleCalendarInterviewLink]
@@ -67,7 +67,7 @@ private struct IntegrationsHubView: View {
     }
 
     private var connectedAccount: GoogleCalendarAccount? {
-        guard let account, account.isConnected else { return nil }
+        guard GoogleCalendarConnection.shared.isConnected(to: account) else { return nil }
         return account
     }
 
@@ -494,6 +494,10 @@ private struct IntegrationsHubView: View {
                             }
                         }
 
+                        Text("Disconnect signs out this device only. To remove Pipeline's access on every device, open your Google Account's settings and look under third-party apps and services.")
+                            .typography(.footnote)
+                            .foregroundStyle(DS.Colors.ink2)
+
                         Text("Pipeline reads selected calendars, writes Pipeline-managed interview events to one chosen calendar, and still holds unmatched external events in a review queue.")
                             .typography(.body)
                             .foregroundStyle(DS.Colors.ink2)
@@ -501,8 +505,8 @@ private struct IntegrationsHubView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         IntegrationEmptyState(
-                            title: "No Google account connected",
-                            message: "Connect Google Calendar to start importing interview events. Pipeline reads only the calendars you select and holds each event in a review queue first.",
+                            title: account == nil ? "No Google account connected" : "Not connected on this device",
+                            message: account.map { "Pipeline follows \($0.email). Connect with that account to sync from this device too. Another account takes its place on every device." } ?? "Connect Google Calendar to start importing interview events. Pipeline reads only the calendars you select and holds each event in a review queue first.",
                             systemImage: "person.crop.circle.badge.plus",
                             tint: DesignSystem.Colors.ink
                         )
@@ -971,7 +975,7 @@ private struct IntegrationsHubView: View {
     private var disconnectButton: some View {
         Button("Disconnect", role: .destructive) {
             runTask("Disconnecting Google Calendar…") {
-                await GoogleCalendarImportCoordinator.shared.disconnect(in: modelContext)
+                GoogleCalendarImportCoordinator.shared.disconnect()
             }
         }
         .buttonStyle(.quiet)
@@ -1027,6 +1031,8 @@ private struct IntegrationsHubView: View {
 
             do {
                 try await operation()
+            } catch is CancellationError {
+                // The person closed the sign-in page.
             } catch {
                 errorMessage = error.localizedDescription
             }

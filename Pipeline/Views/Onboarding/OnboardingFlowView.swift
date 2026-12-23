@@ -472,11 +472,11 @@ struct AppMark: View {
 private struct OnboardingSetup: View {
     let progress: OnboardingProgress
     let onAction: (OnboardingAction) -> Void
-    @Query private var calendarAccounts: [GoogleCalendarAccount]
+    @Query(sort: \GoogleCalendarAccount.createdAt) private var calendarAccounts: [GoogleCalendarAccount]
     @Query private var networkImports: [NetworkImportBatch]
 
     private var hasIntegration: Bool {
-        calendarAccounts.contains(where: \.isConnected) || !networkImports.isEmpty
+        GoogleCalendarConnection.shared.isConnected(to: calendarAccounts.first) || !networkImports.isEmpty
     }
 
     private var rows: [OnboardingSetupRow.Item] {

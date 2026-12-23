@@ -5,23 +5,58 @@ import SwiftData
 public final class GoogleCalendarImportCoordinator {
     public static let shared = GoogleCalendarImportCoordinator()
 
-    private let oauthService = GoogleOAuthService.shared
-    private let calendarService = GoogleCalendarService.shared
-    private let interviewSyncCoordinator = GoogleCalendarInterviewSyncCoordinator.shared
+    private let oauthService: GoogleOAuthService
+    private let calendarService: GoogleCalendarService
+    private let interviewSyncCoordinator: GoogleCalendarInterviewSyncCoordinator
+    private let notifications: () -> NotificationService
+    private var syncing: Task<Void, Error>?
 
-    private init() {}
+    init(
+        oauthService: GoogleOAuthService? = nil,
+        calendarService: GoogleCalendarService = .shared,
+        interviewSyncCoordinator: GoogleCalendarInterviewSyncCoordinator? = nil,
+        notifications: @escaping () -> NotificationService = { .shared }
+    ) {
+        self.notifications = notifications
+        self.oauthService = oauthService ?? .shared
+        self.calendarService = calendarService
+        self.interviewSyncCoordinator = interviewSyncCoordinator ?? .shared
+    }
+
+    private var connection: GoogleCalendarConnection { oauthService.connection }
+
+    /// Call once at launch, before any screen asks whether Google Calendar is connected.
+    public func loadSavedSignIn() {
+        oauthService.loadSavedSignIn()
+    }
 
     public func restoreSessionIfPossible(in context: ModelContext) async {
-        guard let credentials = await oauthService.restorePreviousSession() else {
-            markAccountDisconnected(in: context)
-            return
+        tidy(in: context)
+        // iCloud can remove an interview without this device's reminders for it.
+        if let activities = try? context.fetch(FetchDescriptor<ApplicationActivity>()) {
+            await notifications().removeInterviewNotifications(exceptFor: Set(activities.map(\.id)))
         }
+
+        guard case .restored(let credentials) = await oauthService.restorePreviousSession() else { return }
+        // Another device may have moved Pipeline to a different Google account; signing in here again is up to the person.
+        if let account = fetchAccount(in: context), !connection.isConnected(to: account) { return }
 
         do {
             try upsertAccount(with: credentials, in: context)
         } catch {
             context.rollback()
         }
+    }
+
+    /// Folds duplicates that iCloud brought in, unless a sync is holding on to rows.
+    private func tidy(in context: ModelContext) {
+        guard syncing == nil else { return }
+        try? foldDuplicates(in: context)
+    }
+
+    private func foldDuplicates(in context: ModelContext) throws {
+        guard !interviewSyncCoordinator.isWriting else { return }
+        try GoogleCalendarDuplicateMerger.merge(in: context)
     }
 
     public func connect(in context: ModelContext) async throws {
@@ -31,9 +66,9 @@ public final class GoogleCalendarImportCoordinator {
         try await syncNow(in: context)
     }
 
-    public func disconnect(in context: ModelContext) async {
-        await oauthService.disconnect()
-        markAccountDisconnected(in: context)
+    /// Signs out this device only; other devices stay connected.
+    public func disconnect() {
+        oauthService.disconnect()
     }
 
     public func refreshCalendarList(in context: ModelContext) async throws {
@@ -43,7 +78,7 @@ public final class GoogleCalendarImportCoordinator {
     }
 
     public func syncIfNeeded(in context: ModelContext) async {
-        guard let account = fetchAccount(in: context), account.isConnected else { return }
+        guard let account = fetchAccount(in: context), connection.isConnected(to: account) else { return }
         do {
             if account.lastSyncedAt == nil || abs(account.lastSyncedAt?.timeIntervalSinceNow ?? 0) > 60 {
                 try await syncNow(in: context)
@@ -53,56 +88,63 @@ public final class GoogleCalendarImportCoordinator {
         }
     }
 
+    /// One sync at a time, so an earlier answer can't overwrite a later sync position.
     public func syncNow(in context: ModelContext, referenceDate: Date = Date()) async throws {
-        guard let account = fetchAccount(in: context), account.isConnected else { return }
+        while let syncing { _ = await syncing.result }
+        let task = Task {
+            defer { syncing = nil }
+            try await performSync(in: context, referenceDate: referenceDate)
+        }
+        syncing = task
+        try await task.value
+    }
+
+    private func performSync(in context: ModelContext, referenceDate: Date) async throws {
+        guard connection.isConnected(to: fetchAccount(in: context)) else { return }
 
         let accessToken = try await oauthService.accessToken()
-        let subscriptions = fetchSelectedSubscriptions(in: context)
-        guard !subscriptions.isEmpty else { return }
+        try foldDuplicates(in: context)
+        let calendarIDs = fetchSelectedSubscriptions(in: context).map(\.calendarID)
+        guard !calendarIDs.isEmpty else { return }
 
-        let applications = fetchApplications(in: context)
+        for calendarID in calendarIDs {
+            guard let subscription = fetchSubscription(calendarID, in: context) else { continue }
+            let title = subscription.title
+            let syncToken = subscription.syncToken
 
-        for subscription in subscriptions {
+            let response: GoogleCalendarSyncResponse
             do {
-                let response = try await calendarService.syncEvents(
-                    calendarID: subscription.calendarID,
-                    calendarName: subscription.title,
+                response = try await calendarService.syncEvents(
+                    calendarID: calendarID,
+                    calendarName: title,
                     accessToken: accessToken,
-                    syncToken: subscription.syncToken,
+                    syncToken: syncToken,
                     referenceDate: referenceDate
                 )
-                try await apply(
-                    response.events,
-                    to: subscription,
-                    applications: applications,
-                    in: context
-                )
-                subscription.syncToken = response.nextSyncToken
             } catch let error as GoogleCalendarServiceError where error == .invalidSyncToken {
-                subscription.syncToken = nil
-                let response = try await calendarService.syncEvents(
-                    calendarID: subscription.calendarID,
-                    calendarName: subscription.title,
+                response = try await calendarService.syncEvents(
+                    calendarID: calendarID,
+                    calendarName: title,
                     accessToken: accessToken,
                     syncToken: nil,
                     referenceDate: referenceDate
                 )
-                try await apply(
-                    response.events,
-                    to: subscription,
-                    applications: applications,
-                    in: context
-                )
-                subscription.syncToken = response.nextSyncToken
             }
+            await apply(response.events, calendarID: calendarID, calendarName: title, in: context)
 
+            // iCloud may have replaced the row while Google was answering.
+            guard let subscription = fetchSubscription(calendarID, in: context) else { continue }
+            subscription.syncToken = response.nextSyncToken
             subscription.lastSyncedAt = referenceDate
             subscription.updateTimestamp()
         }
 
-        account.lastSyncedAt = referenceDate
-        account.updateTimestamp()
+        if let account = fetchAccount(in: context) {
+            account.lastSyncedAt = referenceDate
+            account.updateTimestamp()
+        }
         try context.save()
+        try foldDuplicates(in: context)
     }
 
     public func setCalendarSelection(
@@ -135,25 +177,13 @@ public final class GoogleCalendarImportCoordinator {
         in context: ModelContext
     ) async throws {
         let activity: ApplicationActivity
-        let eventPayload = GoogleCalendarEventPayload(
-            calendarID: record.remoteCalendarID,
-            calendarName: record.remoteCalendarName,
-            eventID: record.remoteEventID,
-            etag: record.remoteETag,
-            status: record.remoteStatus,
-            htmlLink: record.htmlLink,
-            summary: record.summary,
-            location: record.location,
-            details: record.details,
-            organizerEmail: record.organizerEmail,
-            startDate: record.startDate,
-            endDate: record.endDate,
-            isAllDay: record.isAllDay,
-            privateMetadata: [:]
-        )
+        let eventPayload = record.eventPayload
 
         if let importedActivity = record.importedActivity {
             activity = importedActivity
+        } else if let alreadyImported = importedInterview(for: record, in: application, context: context) {
+            activity = alreadyImported
+            if alreadyImported.importRecord == nil { record.importedActivity = alreadyImported }
         } else if let existingNearby = dedupeCandidate(for: application, event: eventPayload) {
             activity = existingNearby
             record.importedActivity = existingNearby
@@ -164,11 +194,12 @@ public final class GoogleCalendarImportCoordinator {
             record.importedActivity = activity
         }
 
+        let imported = ImportedInterview(record)
         activity.kind = .interview
-        activity.occurredAt = record.startDate
-        activity.scheduledDurationMinutes = scheduledDurationMinutes(start: record.startDate, end: record.endDate)
-        activity.interviewStage = GoogleCalendarMatchingService.inferInterviewStage(for: eventPayload)
-        activity.notes = composedActivityNotes(for: record)
+        activity.occurredAt = imported.occurredAt
+        activity.scheduledDurationMinutes = imported.durationMinutes
+        activity.interviewStage = imported.stage
+        activity.notes = imported.notes
         activity.emailSubject = nil
         activity.emailBodySnapshot = nil
         activity.updateTimestamp()
@@ -186,6 +217,21 @@ public final class GoogleCalendarImportCoordinator {
             remoteEvent: eventPayload,
             in: context
         )
+        tidy(in: context)
+    }
+
+    /// The interview another row for the same event already became, on this device or another.
+    private func importedInterview(
+        for record: GoogleCalendarImportRecord,
+        in application: JobApplication,
+        context: ModelContext
+    ) -> ApplicationActivity? {
+        let linkedIDs = Set(
+            interviewSyncCoordinator.fetchLinks(forRemoteEventID: record.remoteEventID, in: context)
+                .filter { $0.ownership == .importedExternal && $0.remoteCalendarID == record.remoteCalendarID }
+                .map(\.activityID)
+        )
+        return application.sortedInterviewActivities.first { linkedIDs.contains($0.id) }
     }
 
     public func ignoreImport(_ record: GoogleCalendarImportRecord, in context: ModelContext) throws {
@@ -194,13 +240,19 @@ public final class GoogleCalendarImportCoordinator {
         try context.save()
     }
 
+    /// `isConnected` syncs and is only read by versions before sign-in was kept per device: set on success, never cleared.
     private func upsertAccount(with credentials: GoogleOAuthCredentialBundle, in context: ModelContext) throws {
-        let account = fetchAccount(in: context) ?? GoogleCalendarAccount(
-            googleUserID: credentials.googleUserID,
-            email: credentials.email
-        )
-
-        if account.modelContext == nil {
+        let account: GoogleCalendarAccount
+        if let existing = fetchAccount(in: context) {
+            guard !existing.isConnected
+                || existing.googleUserID != credentials.googleUserID
+                || existing.email != credentials.email
+                || existing.displayName != credentials.displayName
+                || existing.avatarURLString != credentials.avatarURLString
+            else { return }
+            account = existing
+        } else {
+            account = GoogleCalendarAccount(googleUserID: credentials.googleUserID, email: credentials.email)
             context.insert(account)
         }
 
@@ -211,13 +263,6 @@ public final class GoogleCalendarImportCoordinator {
         account.isConnected = true
         account.updateTimestamp()
         try context.save()
-    }
-
-    private func markAccountDisconnected(in context: ModelContext) {
-        guard let account = fetchAccount(in: context) else { return }
-        account.isConnected = false
-        account.updateTimestamp()
-        try? context.save()
     }
 
     private func upsertSubscriptions(_ calendars: [GoogleCalendarListEntry], in context: ModelContext) throws {
@@ -261,21 +306,42 @@ public final class GoogleCalendarImportCoordinator {
 
     private func apply(
         _ events: [GoogleCalendarEventPayload],
-        to subscription: GoogleCalendarSubscription,
-        applications: [JobApplication],
+        calendarID: String,
+        calendarName: String,
         in context: ModelContext
-    ) async throws {
-        let existingRecords = fetchImportRecords(for: subscription.calendarID, in: context)
-        let recordsByID = Dictionary(existingRecords.map { ($0.remoteEventID, $0) }, uniquingKeysWith: { first, _ in first })
-        let aliases = fetchCompanyAliases(in: context)
-
+    ) async {
+        // Rows are looked up after the last wait, since iCloud can remove one during any of them.
+        var unlinked: [GoogleCalendarEventPayload] = []
         for event in events {
-            if let link = interviewSyncCoordinator.fetchLink(forRemoteEventID: event.eventID, in: context) {
-                await interviewSyncCoordinator.applyRemoteEvent(event, to: link, in: context)
+            let links = interviewSyncCoordinator.fetchLinks(forRemoteEventID: event.eventID, in: context)
+            guard !links.isEmpty else {
+                unlinked.append(event)
                 continue
             }
+            for linkID in links.map(\.id) {
+                guard let link = interviewSyncCoordinator.fetchLink(id: linkID, in: context) else { continue }
+                await interviewSyncCoordinator.applyRemoteEvent(event, to: link, in: context)
+            }
+        }
+        queue(unlinked, calendarID: calendarID, calendarName: calendarName, in: context)
+    }
 
-            if event.privateMetadata["pipelineEventKind"] == "prep" {
+    private func queue(
+        _ events: [GoogleCalendarEventPayload],
+        calendarID: String,
+        calendarName: String,
+        in context: ModelContext
+    ) {
+        guard !events.isEmpty else { return }
+        let applications = fetchApplications(in: context)
+        let aliases = fetchCompanyAliases(in: context)
+        let recordsByID = Dictionary(
+            fetchImportRecords(for: calendarID, in: context).map { ($0.remoteEventID, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        for event in events {
+            if interviewSyncCoordinator.isOwnEvent(event, in: context) {
                 continue
             }
 
@@ -289,8 +355,8 @@ public final class GoogleCalendarImportCoordinator {
                 aliases: aliases
             )?.application
             let record = recordsByID[event.eventID] ?? GoogleCalendarImportRecord(
-                remoteCalendarID: subscription.calendarID,
-                remoteCalendarName: subscription.title,
+                remoteCalendarID: calendarID,
+                remoteCalendarName: calendarName,
                 remoteEventID: event.eventID,
                 startDate: event.startDate,
                 endDate: event.endDate,
@@ -298,13 +364,16 @@ public final class GoogleCalendarImportCoordinator {
             )
 
             let previousETag = record.remoteETag
+            // A device reading from an older sync position sees events that were already decided.
+            let isDecided = record.state == .ignored || (record.state == .imported && record.importedActivity != nil)
+            let isUnchanged = record.modelContext != nil && previousETag == event.etag
 
             if record.modelContext == nil {
                 context.insert(record)
             }
 
-            record.remoteCalendarID = subscription.calendarID
-            record.remoteCalendarName = subscription.title
+            record.remoteCalendarID = calendarID
+            record.remoteCalendarName = calendarName
             record.remoteETag = event.etag
             record.remoteStatus = event.status
             record.htmlLink = event.htmlLink
@@ -318,7 +387,9 @@ public final class GoogleCalendarImportCoordinator {
             record.lastSeenAt = Date()
             record.suggestedApplication = record.importedActivity?.application ?? suggestion
 
-            if event.status.lowercased() == "cancelled" {
+            if isDecided, isUnchanged {
+                // The decision stands.
+            } else if event.status.lowercased() == "cancelled" {
                 record.state = .upstreamDeleted
             } else if record.importedActivity == nil {
                 record.state = .pendingReview
@@ -328,32 +399,6 @@ public final class GoogleCalendarImportCoordinator {
 
             record.updateTimestamp()
         }
-    }
-
-    private func composedActivityNotes(for record: GoogleCalendarImportRecord) -> String {
-        var sections: [String] = []
-
-        sections.append("Imported from Google Calendar")
-        sections.append("Calendar: \(record.remoteCalendarName)")
-
-        if let location = record.location?.trimmingCharacters(in: .whitespacesAndNewlines), !location.isEmpty {
-            sections.append("Location: \(location)")
-        }
-
-        if let organizerEmail = record.organizerEmail?.trimmingCharacters(in: .whitespacesAndNewlines), !organizerEmail.isEmpty {
-            sections.append("Organizer: \(organizerEmail)")
-        }
-
-        if let htmlLink = record.htmlLink?.trimmingCharacters(in: .whitespacesAndNewlines), !htmlLink.isEmpty {
-            sections.append("Join Link: \(htmlLink)")
-        }
-
-        if let details = record.details?.trimmingCharacters(in: .whitespacesAndNewlines), !details.isEmpty {
-            sections.append("")
-            sections.append(details)
-        }
-
-        return sections.joined(separator: "\n")
     }
 
     private func syncInterviewState(for application: JobApplication, context: ModelContext) {
@@ -377,15 +422,14 @@ public final class GoogleCalendarImportCoordinator {
         }
     }
 
-    private func scheduledDurationMinutes(start: Date, end: Date) -> Int? {
-        let minutes = Int(end.timeIntervalSince(start) / 60)
-        guard minutes > 0 else { return nil }
-        return min(max(minutes, 15), 8 * 60)
+    private func fetchAccount(in context: ModelContext) -> GoogleCalendarAccount? {
+        GoogleCalendarAccount.followed(in: context)
     }
 
-    private func fetchAccount(in context: ModelContext) -> GoogleCalendarAccount? {
-        let descriptor = FetchDescriptor<GoogleCalendarAccount>()
-        return try? context.fetch(descriptor).first
+    private func fetchSubscription(_ calendarID: String, in context: ModelContext) -> GoogleCalendarSubscription? {
+        GoogleCalendarDuplicateMerger.oldestFirst(
+            fetchSubscriptions(in: context).filter { $0.calendarID == calendarID }, \.createdAt, \.id
+        ).first
     }
 
     private func fetchSubscriptions(in context: ModelContext) -> [GoogleCalendarSubscription] {

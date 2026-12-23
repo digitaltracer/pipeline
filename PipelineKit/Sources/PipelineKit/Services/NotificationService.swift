@@ -742,6 +742,18 @@ public final class NotificationService: NSObject {
         notificationCenter.removePendingNotificationRequests(withIdentifiers: identifiersToRemove)
     }
 
+    /// Drops reminders for interviews that no longer exist, such as one deleted on another device.
+    func removeInterviewNotifications(exceptFor activityIDs: Set<UUID>) async {
+        let stale = await notificationCenter.pendingNotificationRequests().filter { request in
+            guard request.identifier.hasPrefix("interview-debrief-") || request.identifier.hasPrefix("interview-prep-"),
+                  let rawID = request.content.userInfo[NotificationUserInfoKey.interviewActivityID] as? String,
+                  let activityID = UUID(uuidString: rawID) else { return false }
+            return !activityIDs.contains(activityID)
+        }
+        guard !stale.isEmpty else { return }
+        notificationCenter.removePendingNotificationRequests(withIdentifiers: stale.map(\.identifier))
+    }
+
     public func removeWeeklyDigestNotifications() {
         notificationCenter.removePendingNotificationRequests(
             withIdentifiers: [NotificationIdentifier.weeklyDigestReminder]

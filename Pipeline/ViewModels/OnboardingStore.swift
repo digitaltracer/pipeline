@@ -52,7 +52,7 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
         case .ai:
             return "Parse jobs, tailor resumes, and compare offers after configuring a provider."
         case .googleCalendar:
-            return "On macOS, connect Google Calendar when you want interview events and review flows in one place."
+            return "Connect Google Calendar when you want interview events and review flows in one place."
         case .linkedInImport:
             return "Import your LinkedIn connections export to surface referral opportunities without cluttering contacts."
         case .launch:
