@@ -6,6 +6,7 @@ private typealias DS = DesignSystem
 /// The panel over the app the user shared from.
 struct SharePanelView: View {
     let model: SharePanelModel
+    let fillsSheet: Bool
     let onClose: () -> Void
 
     @State private var contentHeight: CGFloat = 0
@@ -18,11 +19,13 @@ struct SharePanelView: View {
     var body: some View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onClose)
-                    .accessibilityHidden(true)
-                card.frame(height: cardHeight(in: proxy.size.height))
+                if !fillsSheet {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onClose)
+                        .accessibilityHidden(true)
+                }
+                card.frame(height: fillsSheet ? proxy.size.height : cardHeight(in: proxy.size.height))
             }
         }
         .ignoresSafeArea(edges: .bottom)
@@ -53,7 +56,7 @@ struct SharePanelView: View {
         .padding(.top, DS.Spacing.lg)
         .padding(.bottom, DS.Spacing.xl)
         .background {
-            UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
+            UnevenRoundedRectangle(topLeadingRadius: fillsSheet ? 0 : 28, topTrailingRadius: fillsSheet ? 0 : 28, style: .continuous)
                 .fill(DS.Colors.surface)
                 .ignoresSafeArea()
         }

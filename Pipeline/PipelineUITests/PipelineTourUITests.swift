@@ -1120,7 +1120,22 @@ extension PipelineTourUITests {
         return safari.staticTexts["share-title"].firstMatch.waitForExistence(timeout: 10)
     }
 
-    private func sharePage(_ path: String) -> Bool {
+    /// The entry in the share sheet's list of actions, which is below the row of apps.
+    private func pickAction() -> Bool {
+        let app = safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'Pipeline'")).firstMatch
+        XCTAssertTrue(app.waitForExistence(timeout: 10), "Pipeline left the row of apps")
+        shot("share-sheet")
+        let action = safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'Save to Pipeline'")).firstMatch
+        for _ in 0..<4 where !(action.waitForExistence(timeout: 2) && action.isHittable) {
+            safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+                .press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+        }
+        shot("share-sheet-actions")
+        guard tap(action, "Save to Pipeline in the list of actions") else { return false }
+        return safari.staticTexts["share-title"].firstMatch.waitForExistence(timeout: 10)
+    }
+
+    private func sharePage(_ path: String, pick: (() -> Bool)? = nil) -> Bool {
         openPage(path)
         let more = safari.buttons["MoreMenuButton"].firstMatch
         let share = safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'Share' OR identifier == 'ShareButton'")).firstMatch
@@ -1128,13 +1143,13 @@ extension PipelineTourUITests {
             more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             _ = share.waitForExistence(timeout: 3)
         }
-        return tap(share, "Share in Safari") && pickPipeline()
+        return tap(share, "Share in Safari") && (pick ?? pickPipeline)()
     }
 
     /// Shares a link without its page, as most apps do. The page's button opens the share sheet itself.
-    private func shareLink(_ title: String) -> Bool {
+    private func shareLink(_ title: String, pick: (() -> Bool)? = nil) -> Bool {
         openPage("links")
-        return tap(safari.buttons[title].firstMatch, title) && pickPipeline()
+        return tap(safari.buttons[title].firstMatch, title) && (pick ?? pickPipeline)()
     }
 
     @discardableResult
@@ -1158,6 +1173,47 @@ extension PipelineTourUITests {
 
     private func pipelineRow(_ parts: String...) -> XCUIElement {
         app.buttons.matching(NSCompoundPredicate(andPredicateWithSubpredicates: parts.map { NSPredicate(format: "label CONTAINS %@", $0) })).firstMatch
+    }
+
+    /// The action does what the app in the row does, for a page and a link, and both together still save a job once.
+    func testSaveToPipelineAction() throws {
+        try launchForSharing()
+        closeApp()
+        guard sharePage("job", pick: pickAction) else { return }
+        panelShows("Match")
+        shot("action-page-scored")
+        closePanel()
+        guard shareLink("Open job", pick: pickAction) else { return }
+        panelShows("Match")
+        shot("action-link-scored")
+        closePanel()
+        guard shareLink("Open job") else { return }
+        panel(says: "Already in Pipeline")
+        closePanel()
+
+        try launchForSharing(keepingData: true)
+        tab("pipeline")
+        let rows = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Tailwind Traders'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+        sleep(3)
+        XCTAssertEqual(rows.count, 2)
+        shot("action-in-pipeline")
+        closeApp()
+        guard shareLink("Open job", pick: pickAction) else { return }
+        panel(says: "Already in Pipeline")
+        closePanel()
+    }
+
+    /// Pictures go through the action as well.
+    func testSaveToPipelineActionWithScreenshots() throws {
+        try launchForSharing()
+        guard shareLink("Three screenshots", pick: pickAction) else { return }
+        panelShows("Match", timeout: 40)
+        shot("action-screenshots-scored")
+        safari.buttons["share-undo"].firstMatch.tap()
+        panel(says: "Not saved")
+        shot("action-undone")
+        closePanel()
     }
 
     /// A page is read and scored with the app closed, then shows up scored in Pipeline, and isn't added twice.
@@ -1534,7 +1590,8 @@ private final class TestPages: @unchecked Sendable {
       return new File([Uint8Array.from(bytes, c => c.charCodeAt(0))], clock.replace(':', '') + '.png', {type: 'image/png'});
     }
     const one = () => [screen(lines.slice(0, 26), '9:41')];
-    const three = () => [screen(lines.slice(0, 20), '9:41'), screen(lines.slice(13, 32), '9:42'), screen(lines.slice(25), '9:43')];
+    // Newest first, as Files hands them over.
+    const three = () => [screen(lines.slice(25), '9:43'), screen(lines.slice(13, 32), '9:42'), screen(lines.slice(0, 20), '9:41')];
     const ten = () => [...Array(9).keys()].map(page => screen(page ? [...Array(26).keys()].map(row =>
       'Point ' + (page * 22 + row) + ' of this long and detailed list') : lines.slice(0, 26), '9:4' + page)).concat(screen(lines.slice(20), '9:50'));
     function pictures(make) { navigator.share({files: make()}) }

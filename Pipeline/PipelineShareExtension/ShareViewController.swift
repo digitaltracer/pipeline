@@ -3,8 +3,11 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// The share sheet's entry point: collects what was shared and hosts the panel.
+/// The share sheet's entry point: collects what was shared and hosts the panel. Two extensions are built from this folder:
+/// Pipeline in the row of apps, and "Save to Pipeline" in the list of actions.
 final class ShareViewController: UIViewController {
+    private let isAction = (Bundle.main.object(forInfoDictionaryKey: "NSExtension") as? [String: Any])?["NSExtensionPointIdentifier"]
+        as? String == "com.apple.ui-services"
     private var model: SharePanelModel?
 
     override func viewDidLoad() {
@@ -32,7 +35,8 @@ final class ShareViewController: UIViewController {
 
         let model = SharePanelModel(queue: queue, storeURL: storeURL, apiKeys: apiKeys)
         self.model = model
-        host(SharePanelView(model: model) { [weak self] in self?.close() })
+        // Behind an action is the darkened share sheet and not the app, so there the panel fills its sheet.
+        host(SharePanelView(model: model, fillsSheet: isAction) { [weak self] in self?.close() })
         Task {
             let (capture, images) = await sharedJob()
             model.start(with: capture, images: images)
@@ -52,6 +56,7 @@ final class ShareViewController: UIViewController {
     /// iOS gives an extension a full-height sheet and no say in its size. With its background cleared, the app the user
     /// came from stays visible above the panel; if a later iOS ignores this, the panel sits on a plain sheet.
     private func clearSheetBackground() {
+        guard !isAction else { return }
         var ancestor = view.superview
         while let current = ancestor {
             if current.backgroundColor != nil { current.backgroundColor = .clear }
