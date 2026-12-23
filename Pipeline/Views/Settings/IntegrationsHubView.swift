@@ -466,10 +466,19 @@ private struct IntegrationsHubView: View {
                                         .typography(.caption)
                                         .foregroundStyle(DS.Colors.ink2)
                                 }
+
+                                #if os(iOS)
+                                if let lastSyncedAt = connectedAccount.lastSyncedAt {
+                                    Text("Events synced \(lastSyncedAt.integrationRelativeDescription)")
+                                        .typography(.caption)
+                                        .foregroundStyle(DS.Colors.ink2)
+                                }
+                                #endif
                             }
 
-                            Spacer()
+                            Spacer(minLength: 0)
 
+                            #if os(macOS)
                             VStack(alignment: .trailing, spacing: 6) {
                                 IntegrationPill(text: "Read-only access", systemImage: "lock.shield", tint: DesignSystem.Colors.ink)
                                 if let lastSyncedAt = connectedAccount.lastSyncedAt {
@@ -478,6 +487,7 @@ private struct IntegrationsHubView: View {
                                         .foregroundStyle(DS.Colors.ink2)
                                 }
                             }
+                            #endif
                         }
 
                         ViewThatFits(in: .horizontal) {
@@ -1174,8 +1184,13 @@ private struct GoogleCalendarImportRecordRow: View {
                     Text(record.displayTitle)
                         .typography(.headline)
 
-                    HStack(spacing: 12) {
+                    #if os(iOS)
+                    statePill
+                    #endif
+
+                    eventDetailLayout {
                         Label(record.scheduleSummary, systemImage: "calendar")
+                            .fixedSize(horizontal: false, vertical: true)
                         Label(record.remoteCalendarName, systemImage: "tray")
                     }
                     .typography(.caption)
@@ -1188,9 +1203,11 @@ private struct GoogleCalendarImportRecordRow: View {
                     }
                 }
 
-                Spacer()
+                Spacer(minLength: 0)
 
-                IntegrationPill(text: record.state.displayName, systemImage: record.state.icon, tint: stateTint)
+                #if os(macOS)
+                statePill
+                #endif
             }
 
             if let location = record.location?.trimmingCharacters(in: .whitespacesAndNewlines), !location.isEmpty {
@@ -1270,6 +1287,19 @@ private struct GoogleCalendarImportRecordRow: View {
         )
     }
 
+    private var statePill: some View {
+        IntegrationPill(text: record.state.displayName, systemImage: record.state.icon, tint: stateTint)
+    }
+
+    /// Side by side on the Mac, stacked on a phone.
+    private var eventDetailLayout: AnyLayout {
+        #if os(macOS)
+        AnyLayout(HStackLayout(spacing: 12))
+        #else
+        AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+        #endif
+    }
+
     @ViewBuilder
     private var primaryActionButton: some View {
         if record.state != .upstreamDeleted, let targetApplication {
@@ -1319,59 +1349,7 @@ private struct GoogleCalendarSubscriptionRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 14) {
-            Circle()
-                .fill(tint)
-                .frame(width: 10, height: 10)
-
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
-                    Text(subscription.title)
-                        .typography(.headline)
-
-                    if subscription.isPrimary {
-                        IntegrationPill(text: "Primary", tint: DesignSystem.Colors.ink2)
-                    }
-                }
-
-                HStack(spacing: 12) {
-                    Text(subscription.isSelected ? "Read enabled" : "Read disabled")
-                    if subscription.isWriteTarget {
-                        Text("Write target")
-                    }
-                    if let lastSyncedAt = subscription.lastSyncedAt {
-                        Text("Last synced \(lastSyncedAt.integrationRelativeDescription)")
-                    }
-                }
-                .typography(.caption)
-                .foregroundStyle(DS.Colors.ink2)
-            }
-
-            Spacer()
-
-            HStack(spacing: 10) {
-                if subscription.isWriteTarget {
-                    Button("Write target") {
-                        onSetWriteTarget()
-                    }
-                    .buttonStyle(.ink)
-                    .disabled(!isConnected || isBusy)
-                } else {
-                    Button("Use for writes") {
-                        onSetWriteTarget()
-                    }
-                    .buttonStyle(.quiet)
-                    .disabled(!isConnected || isBusy)
-                }
-
-                Toggle("", isOn: Binding(
-                    get: { subscription.isSelected },
-                    set: onSelectionChange
-                ))
-                .labelsHidden()
-                .disabled(!isConnected || isBusy)
-            }
-        }
+        content
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(
@@ -1382,6 +1360,101 @@ private struct GoogleCalendarSubscriptionRow: View {
                         .strokeBorder(subscription.isSelected ? tint.opacity(0.35) : Color.primary.opacity(0.05))
                 )
         )
+    }
+
+    #if os(macOS)
+    private var content: some View {
+        HStack(spacing: 14) {
+            swatch
+
+            VStack(alignment: .leading, spacing: 5) {
+                titleRow
+
+                HStack(spacing: 12) {
+                    ForEach(statusParts, id: \.self) { Text($0) }
+                }
+                .typography(.caption)
+                .foregroundStyle(DS.Colors.ink2)
+            }
+
+            Spacer()
+
+            HStack(spacing: 10) {
+                writeTargetButton
+                readToggle
+            }
+        }
+    }
+    #else
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                swatch
+                titleRow
+                Spacer(minLength: 0)
+                readToggle
+            }
+            Text(statusParts.joined(separator: " · "))
+                .typography(.caption)
+                .foregroundStyle(DS.Colors.ink2)
+            writeTargetButton
+        }
+    }
+    #endif
+
+    private var swatch: some View {
+        Circle()
+            .fill(tint)
+            .frame(width: 10, height: 10)
+    }
+
+    private var titleRow: some View {
+        HStack(spacing: 8) {
+            Text(subscription.title)
+                .typography(.headline)
+                .layoutPriority(1)
+
+            if subscription.isPrimary {
+                IntegrationPill(text: "Primary", tint: DesignSystem.Colors.ink2)
+                    .fixedSize()
+            }
+        }
+    }
+
+    private var statusParts: [String] {
+        var parts = [subscription.isSelected ? "Read enabled" : "Read disabled"]
+        if subscription.isWriteTarget { parts.append("Write target") }
+        if let lastSyncedAt = subscription.lastSyncedAt {
+            parts.append("Last synced \(lastSyncedAt.integrationRelativeDescription)")
+        }
+        return parts
+    }
+
+    @ViewBuilder
+    private var writeTargetButton: some View {
+        if subscription.isWriteTarget {
+            Button("Write target") {
+                onSetWriteTarget()
+            }
+            .buttonStyle(.ink)
+            .disabled(!isConnected || isBusy)
+        } else {
+            Button("Use for writes") {
+                onSetWriteTarget()
+            }
+            .buttonStyle(.quiet)
+            .disabled(!isConnected || isBusy)
+        }
+    }
+
+    private var readToggle: some View {
+        Toggle("", isOn: Binding(
+            get: { subscription.isSelected },
+            set: onSelectionChange
+        ))
+        .labelsHidden()
+        .accessibilityLabel("Read \(subscription.title)")
+        .disabled(!isConnected || isBusy)
     }
 }
 
@@ -1681,6 +1754,7 @@ private extension GoogleCalendarImportRecord {
 
 private extension Date {
     var integrationRelativeDescription: String {
+        guard abs(timeIntervalSinceNow) >= 60 else { return "just now" }
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
         return formatter.localizedString(for: self, relativeTo: .now)
