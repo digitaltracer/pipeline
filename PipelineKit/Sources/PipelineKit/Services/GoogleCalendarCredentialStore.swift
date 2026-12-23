@@ -12,12 +12,28 @@ struct GoogleOAuthCredentialBundle: Codable, Equatable {
     var lastUpdatedAt: Date
 }
 
+/// The three keychain calls the store makes, so tests can answer them.
+struct KeychainCalls {
+    var copyMatching: (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus
+    var add: (CFDictionary) -> OSStatus
+    var delete: (CFDictionary) -> OSStatus
+
+    static let system = KeychainCalls(
+        copyMatching: SecItemCopyMatching,
+        add: { SecItemAdd($0, nil) },
+        delete: SecItemDelete
+    )
+}
+
 final class GoogleCalendarCredentialStore {
     static let shared = GoogleCalendarCredentialStore()
 
     private let account = "google.calendar.oauth.credentials"
+    private let keychain: KeychainCalls
 
-    private init() {}
+    init(keychain: KeychainCalls = .system) {
+        self.keychain = keychain
+    }
 
     func load() throws -> GoogleOAuthCredentialBundle? {
         guard let data = try readData() else { return nil }
@@ -90,9 +106,10 @@ final class GoogleCalendarCredentialStore {
             query[kSecMatchLimit as String] = kSecMatchLimitOne
 
             var result: AnyObject?
-            let status = SecItemCopyMatching(query as CFDictionary, &result)
+            let status = keychain.copyMatching(query as CFDictionary, &result)
 
-            if status == errSecItemNotFound {
+            // An iPhone refuses the unprefixed access group with a missing entitlement; the next variant finds the item.
+            if status == errSecItemNotFound || status == errSecMissingEntitlement {
                 continue
             }
 
@@ -123,13 +140,13 @@ final class GoogleCalendarCredentialStore {
         var lastStatus: OSStatus?
 
         for query in readQueryVariants() {
-            _ = SecItemDelete(query as CFDictionary)
+            _ = keychain.delete(query as CFDictionary)
         }
 
         for query in writeQueryVariants() {
             var addQuery = query
             addQuery[kSecValueData as String] = data
-            let status = SecItemAdd(addQuery as CFDictionary, nil)
+            let status = keychain.add(addQuery as CFDictionary)
             if status == errSecSuccess {
                 return
             }
@@ -154,8 +171,8 @@ final class GoogleCalendarCredentialStore {
         var sawAuthenticationFailure = false
 
         for query in readQueryVariants() {
-            let status = SecItemDelete(query as CFDictionary)
-            if status == errSecSuccess || status == errSecItemNotFound {
+            let status = keychain.delete(query as CFDictionary)
+            if status == errSecSuccess || status == errSecItemNotFound || status == errSecMissingEntitlement {
                 lastStatus = status
                 continue
             }
