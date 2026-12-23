@@ -398,6 +398,28 @@ extension PipelineTourUITests {
         }
     }
 
+    /// Connects a stand-in Google account; nothing reaches Google or the keychain.
+    func testCaptureGoogleCalendar() throws {
+        for theme in ["Light", "Dark"] {
+            try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme])
+            XCTAssertTrue(app.buttons["tab-today"].waitForExistence(timeout: 12))
+            guard openSettingsPane("integrations") else { return }
+            let name = "google-calendar-\(theme.lowercased())"
+            shot("\(name)-before")
+            guard scrollToAndTap(app.buttons["Connect Google Calendar"].firstMatch, "connect button"),
+                  app.buttons["Disconnect"].firstMatch.waitForExistence(timeout: 10) else { return XCTFail("didn't connect") }
+            app.swipeDown()
+            pages("\(name)-connected", limit: 5)
+            openToolkitHub()
+            XCTAssertTrue(scrollTo(app.buttons["settings-integrations"].firstMatch, limit: 4))
+            shot("\(name)-toolkit-row")
+            guard openSettingsPane("integrations"),
+                  scrollToAndTap(app.buttons["Disconnect"].firstMatch, "disconnect button"),
+                  app.buttons["Connect Google Calendar"].firstMatch.waitForExistence(timeout: 10) else { return XCTFail("didn't disconnect") }
+            shot("\(name)-disconnected")
+        }
+    }
+
     func testCaptureClaudeSettings() throws {
         try beginCapture()
         openToolkitHub()
