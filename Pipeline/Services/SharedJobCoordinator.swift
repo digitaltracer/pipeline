@@ -25,6 +25,10 @@ enum SharedJobCoordinator {
         guard let queue else { return }
         var result = SharedJobIngestor.ingest(from: queue, into: modelContext)
         guard !result.couldNotStart else { return }
+        if await queue.readWaitingScreenshots() {
+            result = SharedJobIngestor.ingest(from: queue, into: modelContext)
+            guard !result.couldNotStart else { return }
+        }
         showWaiting(result.unread, in: queue)
         let provider = settingsViewModel.selectedAIProvider
         let reader = SharedJobReader(
@@ -33,12 +37,13 @@ enum SharedJobCoordinator {
             apiKeys: result.unread.isEmpty ? [] : (try? settingsViewModel.apiKeys(for: provider)) ?? [],
             preferences: settingsViewModel.jobMatchPreferences
         )
-        var noConnection: UUID?
+        var noConnection: Set<UUID> = []
         if reader.isConfigured {
             for capture in result.unread where queue.reading(for: capture.id)?.retry?.isDue() ?? true {
                 guard let reading = await reader.read(capture, after: queue.reading(for: capture.id)) else {
-                    noConnection = capture.id
-                    break
+                    // One site may be down while the next one answers.
+                    noConnection.insert(capture.id)
+                    continue
                 }
                 do {
                     try queue.saveReading(reading, for: capture.id)
@@ -60,23 +65,24 @@ enum SharedJobCoordinator {
         WaitingJobs.shared.tryAgain(.reading, at: (retries + [panelIsDone].compactMap { $0 }).min())
     }
 
-    private static func showWaiting(_ unread: [SharedJobCapture], in queue: SharedJobQueue, noConnection: UUID? = nil) {
+    private static func showWaiting(_ unread: [SharedJobCapture], in queue: SharedJobQueue, noConnection: Set<UUID> = []) {
         WaitingJobs.shared.reading = Dictionary(uniqueKeysWithValues: unread.map { capture in
-            let message = capture.id == noConnection ? "There was no connection." : queue.reading(for: capture.id)?.retry?.message
+            let message = noConnection.contains(capture.id) ? "The page didn't load." : queue.reading(for: capture.id)?.retry?.message
             return (capture.id, message ?? "")
         })
     }
 
     /// Adds the panel's AI calls to AI spend, each once: a record keeps its call's id.
     private static func recordCalls(in queue: SharedJobQueue, modelContext: ModelContext) {
-        for capture in queue.captures() where queue.receipt(for: capture.id) != nil {
+        for capture in queue.captures() {
+            guard let receipt = queue.receipt(for: capture.id) else { continue }
             for call in queue.reading(for: capture.id)?.calls ?? [] {
                 let id = call.id
                 let known = (try? modelContext.fetchCount(FetchDescriptor<AIUsageRecord>(predicate: #Predicate { $0.id == id }))) ?? 0
                 guard known == 0, let provider = AIProvider.allCases.first(where: { $0.providerID == call.providerID }) else { continue }
                 _ = try? AIUsageLedgerService.record(
                     id: id, feature: call.feature, provider: provider, model: call.model, usage: call.usage,
-                    status: call.errorMessage == nil ? .succeeded : .failed, applicationID: capture.id,
+                    status: call.errorMessage == nil ? .succeeded : .failed, applicationID: receipt.applicationID,
                     startedAt: call.startedAt, finishedAt: call.finishedAt, errorMessage: call.errorMessage, in: modelContext
                 )
             }

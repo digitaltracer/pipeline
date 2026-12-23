@@ -46,6 +46,7 @@ public enum SharedJobIngestor {
             }
         }
         recoverStuckJobs(in: queue, context: context, now: now)
+        retryRefusedPages(in: queue, context: context, now: now)
         for capture in queue.captures() {
             do {
                 try ingest(capture, from: queue, into: context, now: now, result: &result)
@@ -61,35 +62,56 @@ public enum SharedJobIngestor {
         return result
     }
 
-    /// Earlier versions gave up on a job after three outages. Such a job goes back in the queue as if it had only been
-    /// saved, with its page text kept so the page isn't fetched again.
+    /// Earlier versions gave up on a job after three outages.
     private static func recoverStuckJobs(in queue: SharedJobQueue, context: ModelContext, now: Date) {
         let failed = (try? context.fetch(FetchDescriptor<JobMatchAssessment>())) ?? []
         for assessment in failed where assessment.status == .failed && AIRetryState.isOutage(assessment.lastErrorMessage) {
             guard let application = assessment.application, application.needsDetails, !queue.isUndone(application.id) else { continue }
-            let id = application.id
-            do {
-                let old = queue.receipt(for: id)
-                let wasUntouched = old?.fingerprint == fingerprint(of: application)
-                let text = queue.reading(for: id)?.pageText ?? application.jobDescription
-                if !queue.holds(id) {
-                    try queue.save(SharedJobCapture(id: id, url: application.jobURL, createdAt: application.createdAt))
-                }
-                try queue.saveReading(
-                    SharedJobReading(outcome: .failed, calls: queue.reading(for: id)?.calls ?? [], pageText: text), for: id
-                )
-                if application.jobDescription == text { application.jobDescription = nil }
+            let text = queue.reading(for: application.id)?.pageText ?? application.jobDescription
+            _ = requeue(application, pageText: text, in: queue, context: context, now: now)
+        }
+    }
+
+    /// Earlier versions couldn't read sites that refuse a plain download. Jobs saved from one get a single new try.
+    private static func retryRefusedPages(in queue: SharedJobQueue, context: ModelContext, now: Date) {
+        guard !queue.hasRetriedRefusedPages, let applications = try? context.fetch(FetchDescriptor<JobApplication>()) else { return }
+        let refused = applications.filter { application in
+            application.needsDetails && (application.jobDescription ?? "").isEmpty && !queue.isUndone(application.id)
+                && application.jobURL.flatMap(URL.init(string:)).map(WebPageReader.shouldLoadDirectly) == true
+        }
+        let results = refused.map { requeue($0, pageText: nil, in: queue, context: context, now: now) }
+        if !results.contains(false) { queue.markRefusedPagesRetried() }
+    }
+
+    /// Puts a job back in the queue as if it had only been saved, with any page text kept so the page isn't fetched again.
+    private static func requeue(
+        _ application: JobApplication, pageText: String?, in queue: SharedJobQueue, context: ModelContext, now: Date
+    ) -> Bool {
+        let id = application.id
+        do {
+            let old = queue.receipt(for: id)
+            let wasUntouched = old?.fingerprint == fingerprint(of: application)
+            if !queue.holds(id) {
+                try queue.save(SharedJobCapture(id: id, url: application.jobURL, createdAt: application.createdAt))
+            }
+            try queue.saveReading(
+                SharedJobReading(outcome: .failed, calls: queue.reading(for: id)?.calls ?? [], pageText: pageText), for: id
+            )
+            if application.jobDescription == pageText { application.jobDescription = nil }
+            if let assessment = application.matchAssessment {
                 application.matchAssessment = nil
                 context.delete(assessment)
-                try queue.markSaved(SharedJobReceipt(
-                    applicationID: id, isOwnApplication: true, fingerprint: wasUntouched ? fingerprint(of: application) : "",
-                    savedAt: old?.savedAt ?? now, appliedStep: 0
-                ), for: id)
-                try context.save()
-            } catch {
-                context.rollback()
-                print("Shared job \(id) not recovered yet: \(error)")
             }
+            try queue.markSaved(SharedJobReceipt(
+                applicationID: id, isOwnApplication: true, fingerprint: wasUntouched ? fingerprint(of: application) : "",
+                savedAt: old?.savedAt ?? now, appliedStep: 0
+            ), for: id)
+            try context.save()
+            return true
+        } catch {
+            context.rollback()
+            print("Shared job \(id) not recovered yet: \(error)")
+            return false
         }
     }
 
@@ -106,6 +128,7 @@ public enum SharedJobIngestor {
             result.isWaitingForPanel = true
             return
         }
+        if try complete(with: reading, from: capture, in: queue, context: context, now: now) { return }
         let receipt = try queue.receipt(for: capture.id) ?? save(capture, reading: reading, in: queue, context: context, now: now)
         try apply(reading, to: capture, receipt: receipt, in: queue, context: context)
 
@@ -181,6 +204,35 @@ public enum SharedJobIngestor {
         return try receipt(application, isOwn: true, step: 0)
     }
 
+    /// Gives a job saved without a description the one these screenshots hold, instead of adding a second job.
+    private static func complete(
+        with reading: SharedJobReading?, from capture: SharedJobCapture, in queue: SharedJobQueue, context: ModelContext, now: Date
+    ) throws -> Bool {
+        guard capture.screenshotCount != nil, let reading, let details = reading.details else { return false }
+        let old = queue.receipt(for: capture.id)
+        guard old == nil || (old!.isOwnApplication && old!.appliedStep == 0) else { return false }
+        // The app may have saved these screenshots as a job of their own before they were read.
+        let own = try application(capture.id, in: context)
+        if let old {
+            guard let own, old.fingerprint == fingerprint(of: own) else { return false }
+        }
+        let jobs = try context.fetch(FetchDescriptor<JobApplication>())
+        guard let match = TrackedJob.toComplete(with: details, from: capture, among: jobs.map(TrackedJob.init)),
+              let job = jobs.first(where: { $0.id == match.id }) else { return false }
+
+        let before = SharedJobDetails(
+            location: job.location, salaryMin: job.salaryMin, salaryMax: job.salaryMax, currency: job.currency
+        )
+        put(reading, from: capture, into: job, in: context)
+        if let own { context.delete(own) }
+        try context.save()
+        try queue.markSaved(SharedJobReceipt(
+            applicationID: job.id, isOwnApplication: false, fingerprint: fingerprint(of: job), savedAt: now,
+            appliedStep: 2, beforeCompleting: before
+        ), for: capture.id)
+        return true
+    }
+
     /// The cycle a job added by hand would join. Without it, the launch backfill would put the job in a second active cycle.
     private static func activeCycle(noting queue: SharedJobQueue, in context: ModelContext, now: Date) throws -> JobSearchCycle {
         if let active = try JobSearchCycleMigrationService.activeCycle(in: context) { return active }
@@ -221,7 +273,18 @@ public enum SharedJobIngestor {
         guard receipt.isOwnApplication, let reading, reading.step > receipt.appliedStep,
               let application = try application(capture.id, in: context) else { return }
         let wasUntouched = fingerprint(of: application) == receipt.fingerprint
+        put(reading, from: capture, into: application, in: context)
+        try context.save()
 
+        var updated = receipt
+        updated.appliedStep = reading.step
+        if wasUntouched { updated.fingerprint = fingerprint(of: application) }
+        try queue.markSaved(updated, for: capture.id)
+    }
+
+    private static func put(
+        _ reading: SharedJobReading, from capture: SharedJobCapture, into application: JobApplication, in context: ModelContext
+    ) {
         // After a refusal the page's own text is kept as the description, so the job can be read again later.
         if let details = reading.details ?? reading.pageText.map({ SharedJobDetails(description: $0) }) {
             fillEmptyFields(of: application, from: makeApplication(from: capture, details: details))
@@ -248,12 +311,6 @@ public enum SharedJobIngestor {
                 preferencesFingerprint: nil, scoringVersion: JobMatchScoringService.scoringVersion, errorMessage: problem
             )
         }
-        try context.save()
-
-        var updated = receipt
-        updated.appliedStep = reading.step
-        if wasUntouched { updated.fingerprint = fingerprint(of: application) }
-        try queue.markSaved(updated, for: capture.id)
     }
 
     private static func assessment(for application: JobApplication, in context: ModelContext) -> JobMatchAssessment {
@@ -290,6 +347,21 @@ public enum SharedJobIngestor {
 
     /// Deletes only the application this capture made, and only while it is as the capture left it.
     private static func undo(_ capture: SharedJobCapture, in queue: SharedJobQueue, context: ModelContext) throws {
+        if let receipt = queue.receipt(for: capture.id), let before = receipt.beforeCompleting {
+            if let job = try application(receipt.applicationID, in: context), receipt.fingerprint == fingerprint(of: job) {
+                job.jobDescription = nil
+                job.location = before.location
+                job.currency = before.currency
+                job.setSalaryRange(min: before.salaryMin, max: before.salaryMax)
+                if let assessment = job.matchAssessment {
+                    job.matchAssessment = nil
+                    context.delete(assessment)
+                }
+                try context.save()
+            }
+            queue.remove(capture.id)
+            return
+        }
         if let application = try application(capture.id, in: context) {
             let receipt = queue.receipt(for: capture.id)
             // Without a receipt the app stopped right after saving, before the user could have changed anything.

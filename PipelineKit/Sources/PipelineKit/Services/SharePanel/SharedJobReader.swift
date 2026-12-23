@@ -4,6 +4,8 @@ import Foundation
 public struct SharedJobReader: Sendable {
     /// Shorter shared text is a message about a job, such as LinkedIn's "Check out this job", not the posting.
     static let shortestPosting = 400
+    /// A picture with less text than this isn't worth asking the AI about.
+    static let shortestScreenshotText = 40
 
     public var provider: AIProvider
     public var model: String
@@ -38,7 +40,9 @@ public struct SharedJobReader: Sendable {
     ) async -> SharedJobReading? {
         var calls = previous?.calls ?? []
         let shared = capture.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        var source = previous?.pageText ?? (textIsPosting || shared.count >= Self.shortestPosting ? shared : "")
+        // One picture holds less than a page, but nobody shares a message as a picture.
+        let shortest = capture.screenshotCount == nil ? Self.shortestPosting : WebPageReader.shortestText
+        var source = previous?.pageText ?? (textIsPosting || shared.count >= shortest ? shared : "")
         if source.isEmpty, let url = capture.url {
             do {
                 source = try await SharedPageFetcher.text(from: url)
@@ -50,7 +54,9 @@ public struct SharedJobReader: Sendable {
         }
         let isOnlyMessage = source.isEmpty
         if isOnlyMessage { source = shared }
-        guard !source.isEmpty else { return SharedJobReading(outcome: .unreadable, calls: calls) }
+        guard source.count >= (capture.screenshotCount == nil ? 1 : Self.shortestScreenshotText) else {
+            return SharedJobReading(outcome: .unreadable, calls: calls)
+        }
         let pageText = isOnlyMessage ? nil : source
 
         let parsed: ParsedJobData
@@ -75,10 +81,11 @@ public struct SharedJobReader: Sendable {
             )
         }
 
+        let hasSalary = capture.screenshotCount == nil || ScreenshotReader.namesACurrency(source)
         let details = SharedJobDetails(
             company: parsed.companyName, role: parsed.role, location: parsed.location,
             description: isOnlyMessage ? "" : parsed.jobDescription,
-            salaryMin: parsed.salaryMin, salaryMax: parsed.salaryMax, currency: parsed.currency
+            salaryMin: hasSalary ? parsed.salaryMin : nil, salaryMax: hasSalary ? parsed.salaryMax : nil, currency: parsed.currency
         )
         guard !(details.company.isEmpty && details.role.isEmpty && details.description.isEmpty) else {
             return SharedJobReading(outcome: .unreadable, calls: calls, pageText: previous?.pageText)

@@ -112,6 +112,108 @@ final class SharePanelTests {
         #expect(try applications().count == 1)
     }
 
+    // MARK: Pages only a web view can read
+
+    /// Other tests load pages at the same time, so each looks for its own address.
+    private func isOpen(_ link: String) -> Bool { WebPageReader.openPages.contains { $0.absoluteString == link } }
+
+    @Test func aPageThatRefusesDownloadsIsReadInAWebView() async throws {
+        let key = "canned-key-\(UUID().uuidString)"
+        let capture = try capture("https://jobs.example.test/walled/1")
+        let text = try await SharedPageFetcher.text(from: try #require(capture.url))
+        #expect(text.hasPrefix("Senior Backend Engineer at Tailwind Traders"))
+        #expect(text.contains("Requirement 30"))
+        #expect(!text.contains("Similar jobs"))
+        #expect(!text.contains("Sign in"))
+
+        var openWhenScoring: Bool?
+        let reading = try #require(await reader(key: key, resume: resume).read(capture) { _ in openWhenScoring = self.isOpen("https://jobs.example.test/walled/1") })
+        #expect(reading.details?.company == "Tailwind Traders")
+        #expect(reading.details?.description.hasPrefix("About the role") == true)
+        #expect(reading.details?.description.hasSuffix("yearly learning budget.") == true)
+        #expect(reading.score?.skillsScore == 84)
+        #expect(openWhenScoring == false)
+        #expect(CannedAI.requestCount(forKey: key) == 2)
+    }
+
+    @Test func aPageFilledInByAScriptIsRead() async throws {
+        let text = try await SharedPageFetcher.text(from: "https://jobs.example.test/scripted/1")
+        #expect(text.contains("Requirement 30"))
+    }
+
+    @Test(arguments: ["signin", "blocked"]) func aWallStaysUnreadable(_ path: String) async throws {
+        let key = "canned-key-\(UUID().uuidString)"
+        let capture = try capture("https://jobs.example.test/\(path)/wall")
+        #expect(await reader(key: key).read(capture)?.outcome == .unreadable)
+        #expect(CannedAI.requestCount(forKey: key) == 0)
+        #expect(!isOpen("https://jobs.example.test/\(path)/wall"))
+    }
+
+    @Test func aHeavyPageGivesOnlyItsPosting() async throws {
+        let text = try await SharedPageFetcher.text(from: "https://jobs.example.test/heavy/1")
+        #expect(text.contains("Requirement 30"))
+        #expect(!text.contains("Similar"))
+    }
+
+    @Test func closingThePanelTakesTheWebViewDown() async throws {
+        let model = try panel()
+        let page = "https://jobs.example.test/walled/2"
+        model.start(with: SharedJobCapture(url: page))
+        let deadline = Date().addingTimeInterval(20)
+        while !isOpen(page), Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(isOpen(page))
+        model.close()
+        await model.finish()
+        #expect(!isOpen(page))
+    }
+
+    @Test func signInPagesAreToldApart() {
+        func page(_ path: String, password: Bool = false, length: Int = 5_000) -> WebPageReader.Page {
+            .init(title: "", posting: "", text: String(repeating: "a", count: length), path: path, hasPassword: password, isParsed: true)
+        }
+        #expect(page("/authwall").isSignIn)
+        #expect(page("/checkpoint/challenge/1").isSignIn)
+        #expect(page("/jobs/7", password: true, length: 600).isSignIn)
+        #expect(!page("/jobs/7", password: true).isSignIn)
+        #expect(!page("/jobs/login-engineer").isSignIn)
+    }
+
+    @Test func linkedInIsNeverAskedForAPlainDownload() throws {
+        for (link, direct) in [
+            ("https://www.linkedin.com/jobs/view/1/", true), ("https://in.linkedin.com/jobs/view/1", true),
+            ("https://linkedin.com.example.test/1", false), ("https://jobs.example.test/linkedin.com", false)
+        ] {
+            #expect(WebPageReader.shouldLoadDirectly(try #require(URL(string: link))) == direct)
+        }
+    }
+
+    @Test(arguments: [true, false]) func aLinkedInJobSavedWithoutDetailsGetsOneNewTry(_ folderIsGone: Bool) throws {
+        let linkedIn = try capture("https://www.linkedin.com/jobs/view/1/")
+        let other = try capture("https://jobs.example.test/blocked/9")
+        // As the earlier version left them; it had no note of a new try.
+        for capture in [linkedIn, other] { try queue.saveReading(SharedJobReading(outcome: .unreadable), for: capture.id) }
+        try ingest()
+        try FileManager.default.removeItem(at: queue.root.appendingPathComponent("refused-pages-retried"))
+        if folderIsGone { queue.remove(linkedIn.id) }
+
+        #expect(try ingest().unread.map(\.id) == [linkedIn.id])
+        #expect(try ingest().unread.map(\.id) == [linkedIn.id])
+        try queue.saveReading(SharedJobReading(outcome: .unreadable), for: linkedIn.id)
+        for _ in 0..<3 { #expect(try ingest().unread.isEmpty) }
+        #expect(try applications().count == 2)
+    }
+
+    @Test func aNewTryLeavesJobsWithTextOrNamesAlone() throws {
+        for (company, text) in [("Acme", nil), (JobApplication.unknownCompany, "Go services")] as [(String, String?)] {
+            context.insert(JobApplication(
+                companyName: company, role: "Engineer", location: "", jobURL: "https://www.linkedin.com/jobs/view/1/", jobDescription: text, status: .saved
+            ))
+        }
+        try context.save()
+        #expect(try ingest().unread.isEmpty)
+        #expect(queue.captures().isEmpty)
+    }
+
     // MARK: Outages
 
     private func outage(_ previous: AIRetryState? = nil, _ reason: AIServiceError.NoAnswerReason = .down(502), at now: Date = Date()) -> AIRetryState? {

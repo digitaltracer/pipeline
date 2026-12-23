@@ -33,7 +33,10 @@ final class ShareViewController: UIViewController {
         let model = SharePanelModel(queue: queue, storeURL: storeURL, apiKeys: apiKeys)
         self.model = model
         host(SharePanelView(model: model) { [weak self] in self?.close() })
-        Task { model.start(with: await sharedJob()) }
+        Task {
+            let (capture, images) = await sharedJob()
+            model.start(with: capture, images: images)
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -78,14 +81,19 @@ final class ShareViewController: UIViewController {
 
     // MARK: - What was shared
 
-    private func sharedJob() async -> SharedJobCapture? {
+    /// Screenshots count only when no link came with them; a link leads to the whole posting.
+    private func sharedJob() async -> (SharedJobCapture?, images: [URL]) {
         var link: URL?
+        var images: [NSItemProvider] = []
         var text: String?
         for item in (extensionContext?.inputItems ?? []).compactMap({ $0 as? NSExtensionItem }) {
             for provider in item.attachments ?? [] {
                 if let page = await safariPage(from: provider) {
                     link = link ?? page.link
                     text = text ?? page.text
+                } else if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+                    // Before links: a picture often comes with its file's address as well.
+                    images.append(provider)
                 } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
                     let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL
                     link = link ?? url
@@ -97,7 +105,30 @@ final class ShareViewController: UIViewController {
             // The message that goes with a link, such as LinkedIn's "Check out this job at Acme".
             text = text ?? item.attributedContentText?.string
         }
-        return SharedJobCapture.make(link: link, text: text)
+        let capture = SharedJobCapture.make(link: link, text: text)
+        guard capture?.url == nil, !images.isEmpty else { return (capture, []) }
+        var files: [URL] = []
+        for image in images {
+            if let file = await copy(of: image) { files.append(file) }
+        }
+        guard !files.isEmpty else { return (capture, []) }
+        return (SharedJobCapture(text: capture?.text, screenshotCount: files.count), files)
+    }
+
+    /// The picture as a file, without decoding it. The one iOS hands over is gone once the closure returns.
+    private func copy(of image: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            _ = image.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { file, _ in
+                let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                do {
+                    guard let file else { return continuation.resume(returning: nil) }
+                    try FileManager.default.copyItem(at: file, to: copy)
+                    continuation.resume(returning: copy)
+                } catch {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
     }
 
     private func safariPage(from provider: NSItemProvider) async -> (link: URL?, text: String?)? {

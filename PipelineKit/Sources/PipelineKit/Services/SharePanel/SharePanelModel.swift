@@ -40,6 +40,9 @@ public final class SharePanelModel {
     public private(set) var phase: Phase = .saving
     /// Another application for the same company and role under a different link.
     public private(set) var similarJob: TrackedJob?
+    /// The job saved earlier without a description that these screenshots complete, so no new one is added.
+    public private(set) var completedJob: TrackedJob?
+    public var isFromScreenshots: Bool { capture?.screenshotCount != nil }
 
     private let queue: SharedJobQueue?
     private let storeURL: URL
@@ -60,14 +63,17 @@ public final class SharePanelModel {
         }
     }
 
-    public func start(with capture: SharedJobCapture?) {
+    /// `images` are the shared screenshots' files, which are moved away.
+    public func start(with capture: SharedJobCapture?, images: [URL] = []) {
         guard phase == .saving, let queue, let capture else {
             phase = .notSaved
             return
         }
         do {
             try queue.save(capture)
+            try queue.addImages(images, to: capture.id)
         } catch {
+            queue.remove(capture.id)
             phase = .notSaved
             return
         }
@@ -97,6 +103,23 @@ public final class SharePanelModel {
     }
 
     private func run(_ capture: SharedJobCapture, queue: SharedJobQueue) async {
+        queue.markReading(capture.id)
+        let lease = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(SharedJobQueue.readingLease / 3))
+                if !Task.isCancelled { queue.markReading(capture.id) }
+            }
+        }
+        defer {
+            lease.cancel()
+            queue.stopReading(capture.id)
+        }
+        var capture = capture
+        if capture.screenshotCount != nil {
+            phase = .reading
+            capture = await queue.readScreenshots(of: capture)
+            guard !Task.isCancelled else { return }
+        }
         guard let settings = SharePanelSettings.load(from: queue) else {
             phase = .savedOnly(.app)
             return
@@ -130,17 +153,6 @@ public final class SharePanelModel {
         }
 
         phase = .reading
-        queue.markReading(capture.id)
-        let lease = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(SharedJobQueue.readingLease / 3))
-                if !Task.isCancelled { queue.markReading(capture.id) }
-            }
-        }
-        defer {
-            lease.cancel()
-            queue.stopReading(capture.id)
-        }
         let reading = await reader.read(capture) { [self] partial in
             guard !Task.isCancelled else { return }
             // Kept now, so closing the panel here doesn't pay for the reading again.
@@ -160,7 +172,10 @@ public final class SharePanelModel {
     }
 
     private func note(_ details: SharedJobDetails, in store: SharedStoreContents) {
-        similarJob = store.job(company: details.company, role: details.role)
+        if let capture, let queue {
+            completedJob = .toComplete(with: details, from: capture, among: store.jobs + queue.unsavedJobs())
+        }
+        similarJob = completedJob == nil ? store.job(company: details.company, role: details.role) : nil
     }
 
     private func show(_ reading: SharedJobReading, hasResume: Bool, store: SharedStoreContents) {

@@ -1288,6 +1288,139 @@ extension PipelineTourUITests {
         shot("scoring-down-over")
     }
 
+    /// A site that refuses the plain download, as LinkedIn does, is read in a web view: by the panel, then by the app.
+    func testSharePageThatRefusesDownloads() throws {
+        try launchForSharing()
+        guard shareLink("Walled job") else { return }
+        panelShows("Match", timeout: 30)
+        panelShows("Tailwind Traders", timeout: 2)
+        shot("share-walled")
+        closePanel()
+
+        try launchForSharing(["-uiTestShareAppLock"])
+        guard shareLink("Walled job") else { return }
+        panelShows("App lock is on", timeout: 5)
+        closePanel()
+        try launchForSharing(["-uiTestShareAppLock"], keepingData: true)
+        tab("pipeline")
+        XCTAssertTrue(pipelineRow("Senior Backend Engineer", "Tailwind Traders", "Match").waitForExistence(timeout: 30))
+        shot("walled-read-by-app")
+    }
+
+    /// A sign-in page is no posting: the job is saved and nothing is made up.
+    func testShareSignInPage() throws {
+        try launchForSharing()
+        guard shareLink("Sign-in job") else { return }
+        panel(says: "Saved, needs details", timeout: 30)
+        shot("share-sign-in-page")
+        closePanel()
+        try launchForSharing(keepingData: true)
+        tab("pipeline")
+        XCTAssertTrue(pipelineRow("Unknown Role", "Needs details").waitForExistence(timeout: 10))
+    }
+
+    /// One screenshot, then three that overlap, are read on the device and scored like shared text.
+    func testShareScreenshots() throws {
+        try launchForSharing()
+        guard shareLink("One screenshot") else { return }
+        shot("share-screenshot-reading")
+        panelShows("Match", timeout: 40)
+        shot("share-one-screenshot")
+        closePanel()
+        guard shareLink("Three screenshots") else { return }
+        panelShows("Match", timeout: 40)
+        shot("share-three-screenshots")
+        closePanel()
+
+        try launchForSharing(keepingData: true)
+        tab("pipeline")
+        let rows = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Tailwind Traders'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(rows.count, 2)
+        shot("screenshots-in-pipeline")
+        guard tap(rows.firstMatch, "the job from three screenshots") else { return }
+        sleep(1)
+        applicationTab("Overview")
+        app.swipeUp()
+        shot("screenshots-job-text")
+    }
+
+    /// Closing the panel before it has read the pictures leaves them to the app.
+    func testShareScreenshotsClosedEarly() throws {
+        try launchForSharing()
+        closeApp()
+        guard shareLink("Ten screenshots") else { return }
+        closePanel()
+        try launchForSharing(keepingData: true)
+        tab("pipeline")
+        XCTAssertTrue(pipelineRow("Senior Backend Engineer", "Tailwind Traders", "Match").waitForExistence(timeout: 60))
+        shot("closed-early-in-pipeline")
+    }
+
+    /// A job saved with its names but no text gets the text from screenshots shared later, and no second job is added.
+    func testShareScreenshotsCompleteAJob() throws {
+        try launchForSharing()
+        guard shareLink("Named job") else { return }
+        panel(says: "Saved, but the job text is missing", timeout: 30)
+        shot("share-named-job")
+        closePanel()
+        guard shareLink("Three screenshots") else { return }
+        panelShows("Match", timeout: 40)
+        panelShows("You saved this job earlier without its text", timeout: 2)
+        shot("share-completed-job")
+        closePanel()
+
+        try launchForSharing(keepingData: true)
+        tab("pipeline")
+        XCTAssertTrue(pipelineRow("Senior Backend Engineer", "Tailwind Traders", "Match").waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Tailwind Traders'")).count, 1)
+        shot("completed-in-pipeline")
+    }
+
+    /// Photos offers Pipeline for a picture. This one is no job, so it is saved and nothing is made up.
+    func testSharePhotoFromPhotos() throws {
+        try launchForSharing()
+        closeApp()
+        let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+        photos.launch()
+        shot("photos-opened")
+        for title in ["Continue", "Not Now", "Don’t Allow"] where photos.buttons[title].firstMatch.waitForExistence(timeout: 2) {
+            photos.buttons[title].firstMatch.tap()
+        }
+        let photo = photos.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
+        guard photo.waitForExistence(timeout: 10) else { return XCTFail("no photo") }
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        guard tap(photos.buttons["Share"].firstMatch, "Share in Photos") else { return }
+        let target = photos.descendants(matching: .any).matching(NSPredicate(format: "label == 'Pipeline'")).firstMatch
+        guard tap(target, "Pipeline in the share sheet") else { return }
+        let title = photos.staticTexts.matching(NSPredicate(format: "identifier == 'share-title' AND label == 'Saved, needs details'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 40))
+        shot("share-photo")
+        photos.buttons["share-done"].firstMatch.tap()
+    }
+
+    /// Ten full-size screenshots, held open so the extension's memory can be read from outside.
+    func testShareTenScreenshots() throws {
+        try launchForSharing()
+        closeApp()
+        guard shareLink("Ten screenshots") else { return }
+        panelShows("Match", timeout: 90)
+        shot("share-ten-screenshots")
+        sleep(4)
+        closePanel()
+    }
+
+    /// A heavy page in the web view, held open so the extension's memory can be read from outside.
+    func testShareHeavyWebPage() throws {
+        try launchForSharing()
+        closeApp()
+        guard shareLink("Heavy job") else { return }
+        panelShows("Match", timeout: 30)
+        shot("share-heavy-page")
+        sleep(6)
+        closePanel()
+    }
+
     /// A page of over 3 MB, held open so the extension's memory can be read from outside.
     func testShareLargePage() throws {
         try launchForSharing()
@@ -1358,7 +1491,7 @@ private final class TestPages: @unchecked Sendable {
         port = listener.port!.rawValue
     }
 
-    private static let style = "<meta name='viewport' content='width=device-width'><style>body{font:17px -apple-system;margin:20px}button{display:block;font:inherit;padding:14px;margin:14px 0}</style>"
+    private static let style = "<meta name='viewport' content='width=device-width'><style>body{font:17px -apple-system;margin:20px}button{font:inherit;padding:14px;margin:5px 0}</style>"
 
     private static let job = """
     <html><head><title>Senior Backend Engineer - Tailwind Traders</title>\(style)</head><body><nav>Home Jobs Sign in</nav>
@@ -1370,7 +1503,41 @@ private final class TestPages: @unchecked Sendable {
     private static let links = """
     <html><head><title>Job links</title>\(style)</head><body><h1>Job links</h1>
     <button onclick="share('/42')">Open job</button><button onclick="share('/blocked/7')">Blocked job</button>
-    <button onclick="share('/large')">Large job</button><script>function share(path){navigator.share({url:location.origin+path})}</script></body></html>
+    <button onclick="share('/large')">Large job</button><button onclick="share('/walled/1')">Walled job</button>
+    <button onclick="share('/signin/1')">Sign-in job</button><button onclick="share('/heavy/1')">Heavy job</button>
+    <button onclick="share('/blocked/8','Senior Backend Engineer at Tailwind Traders')">Named job</button>
+    <button onclick="pictures(one)">One screenshot</button><button onclick="pictures(three)">Three screenshots</button>
+    <button onclick="pictures(ten)">Ten screenshots</button>
+    <script>function share(path,text){navigator.share({url:location.origin+path,text})}\(screenshots)</script></body></html>
+    """
+
+    /// Draws phone screenshots of a posting, each overlapping the one before it.
+    private static let screenshots = """
+    const lines = ['Senior Backend Engineer','Tailwind Traders · Remote','','About the role','',
+      'You will own the ledger behind card payments,','from the first design to the pager at night.','',
+      '• Build services in Go and PostgreSQL that','settle two million payments a day.','',
+      '• Run them on Kubernetes with the platform','team, and share the on-call rota.','',
+      '• Lead incident reviews and turn what they','find into quarterly plans.','',
+      '• Review designs from three product teams.','','• Mentor engineers who are new to finance.','',
+      'What you bring','','Five years of backend work, some of it on','systems where a mistake costs real money.','',
+      'You write clearly and enjoy explaining why a','design was chosen over its alternatives.','',
+      'What we offer','','A salary between 90,000 and 110,000 euros,','shares, and a budget for your home office.','',
+      'We offer 30 days of holiday and a yearly','learning budget.'];
+    function screen(lines, clock) {
+      const canvas = document.createElement('canvas'), pen = canvas.getContext('2d');
+      canvas.width = 1206; canvas.height = 2622;
+      pen.fillStyle = '#fff'; pen.fillRect(0, 0, 1206, 2622); pen.fillStyle = '#111'; pen.font = '48px -apple-system';
+      pen.fillText(clock, 120, 108); pen.fillText('5G 87', 960, 108); pen.fillText('Job details', 440, 238);
+      ['Home','Network','Notices','Jobs'].forEach((name, index) => pen.fillText(name, 70 + 300 * index, 2548));
+      lines.forEach((line, index) => pen.fillText(line, 60, 378 + 78 * index));
+      const bytes = atob(canvas.toDataURL('image/png').split(',')[1]);
+      return new File([Uint8Array.from(bytes, c => c.charCodeAt(0))], clock.replace(':', '') + '.png', {type: 'image/png'});
+    }
+    const one = () => [screen(lines.slice(0, 26), '9:41')];
+    const three = () => [screen(lines.slice(0, 20), '9:41'), screen(lines.slice(13, 32), '9:42'), screen(lines.slice(25), '9:43')];
+    const ten = () => [...Array(9).keys()].map(page => screen(page ? [...Array(26).keys()].map(row =>
+      'Point ' + (page * 22 + row) + ' of this long and detailed list') : lines.slice(0, 26), '9:4' + page)).concat(screen(lines.slice(20), '9:50'));
+    function pictures(make) { navigator.share({files: make()}) }
     """
 }
 #endif

@@ -8,12 +8,17 @@ public struct SharedJobCapture: Codable, Equatable, Identifiable, Sendable {
     /// Text the other app handed over: a page's text from Safari, a selection or a message.
     public var text: String?
     public var createdAt: Date
+    /// Set when screenshots were shared; their text ends up in `text`.
+    public var screenshotCount: Int?
+    /// How often reading the screenshots was started. A picture that ends the process must not do so at every launch.
+    var screenshotTries: Int?
 
-    public init(id: UUID = UUID(), url: String? = nil, text: String? = nil, createdAt: Date = Date()) {
+    public init(id: UUID = UUID(), url: String? = nil, text: String? = nil, createdAt: Date = Date(), screenshotCount: Int? = nil) {
         self.id = id
         self.url = url
         self.text = text
         self.createdAt = createdAt
+        self.screenshotCount = screenshotCount
     }
 }
 
@@ -117,6 +122,8 @@ public struct SharedJobReceipt: Codable, Equatable, Sendable {
     public var savedAt: Date
     /// The last `SharedJobReading.step` put into the application.
     public var appliedStep: Int
+    /// Set when screenshots gave an application saved earlier its description: what it held before, for Undo.
+    var beforeCompleting: SharedJobDetails?
 }
 
 /// The search cycle that saving a shared job created or reopened, kept so Undo can put it back.
@@ -137,7 +144,7 @@ public struct SharedJobQueue: Sendable {
     static let keptAfterSaving: TimeInterval = 24 * 60 * 60
 
     private enum File: String {
-        case capture = "capture.json"      // panel
+        case capture = "capture.json"      // panel, or the app when it reads the screenshots
         case working = "working.json"      // panel
         case reading = "reading.json"      // panel, or the app once the panel's lease is over
         case undo = "undo"                 // panel
@@ -176,6 +183,61 @@ public struct SharedJobQueue: Sendable {
 
     public func markUndone(_ id: UUID) throws {
         try Data().write(to: url(.undo, id), options: .atomic)
+        removeImages(of: id)
+    }
+
+    // MARK: - Screenshots
+
+    static let mostScreenshots = 10
+    private static let imagePrefix = "image-"
+
+    /// Moves the pictures in, where they stay only until their text has been read.
+    public func addImages(_ images: [URL], to id: UUID) throws {
+        for (index, image) in images.prefix(Self.mostScreenshots).enumerated() {
+            let name = Self.imagePrefix + String(format: "%02d", index)
+            try FileManager.default.moveItem(at: image, to: folder(id).appendingPathComponent(name))
+        }
+    }
+
+    func images(of id: UUID) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: folder(id), includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix(Self.imagePrefix) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    func removeImages(of id: UUID) {
+        images(of: id).forEach { try? FileManager.default.removeItem(at: $0) }
+    }
+
+    /// Reads a capture's pictures on the device, keeps their text and deletes them. When cancelled, they stay for the app.
+    func readScreenshots(of capture: SharedJobCapture) async -> SharedJobCapture {
+        let images = images(of: capture.id)
+        guard !images.isEmpty else { return capture }
+        var capture = capture
+        capture.screenshotTries = (capture.screenshotTries ?? 0) + 1
+        try? write(capture, .capture, capture.id)
+        if capture.screenshotTries! <= 3 {
+            guard let read = try? await ScreenshotReader.text(of: images), !Task.isCancelled else { return capture }
+            let text = [capture.text, read].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+            capture.text = text.isEmpty ? nil : String(text.prefix(Constants.Limits.maxJobDescriptionLength))
+        }
+        do {
+            try write(capture, .capture, capture.id)
+            removeImages(of: capture.id)
+        } catch {
+            print("Shared job \(capture.id): the screenshots' text couldn't be kept: \(error)")
+        }
+        return capture
+    }
+
+    /// Reads the pictures of panels that closed before they were done. True when there were any.
+    public func readWaitingScreenshots() async -> Bool {
+        var hasRead = false
+        for capture in captures() where !images(of: capture.id).isEmpty && !isUndone(capture.id) && !isBeingRead(capture.id) {
+            _ = await readScreenshots(of: capture)
+            hasRead = true
+        }
+        return hasRead
     }
 
     // MARK: - Both
@@ -213,6 +275,14 @@ public struct SharedJobQueue: Sendable {
         }
     }
 
+    /// Jobs the panel has read that the app hasn't saved yet.
+    @MainActor func unsavedJobs() -> [TrackedJob] {
+        captures().compactMap { capture in
+            guard receipt(for: capture.id) == nil, !isUndone(capture.id), let details = reading(for: capture.id)?.details else { return nil }
+            return TrackedJob(SharedJobIngestor.makeApplication(from: capture, details: details))
+        }
+    }
+
     // MARK: - App
 
     func markSaved(_ receipt: SharedJobReceipt, for id: UUID) throws {
@@ -233,6 +303,14 @@ public struct SharedJobQueue: Sendable {
             return
         }
         try JSONEncoder().encode(change).write(to: cycleChangeURL, options: .atomic)
+    }
+
+    private var refusedPagesRetriedURL: URL { root.appendingPathComponent("refused-pages-retried") }
+    var hasRetriedRefusedPages: Bool { FileManager.default.fileExists(atPath: refusedPagesRetriedURL.path) }
+
+    func markRefusedPagesRetried() {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try? Data().write(to: refusedPagesRetriedURL, options: .atomic)
     }
 
     func holds(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: url(.capture, id).path) }

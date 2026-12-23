@@ -8,6 +8,49 @@ public struct TrackedJob: Equatable, Sendable {
     public let role: String
     public let status: ApplicationStatus
     let canonicalURL: String?
+    let location: String
+    let hasDescription: Bool
+    let createdAt: Date
+
+    init(_ application: JobApplication) {
+        self.init(
+            id: application.id, company: application.companyName, role: application.role, status: application.status,
+            canonicalURL: DiscoveryURLCanonicalizer.canonical(application.jobURL), location: application.location,
+            hasDescription: !(application.jobDescription ?? "").isEmpty, createdAt: application.createdAt
+        )
+    }
+
+    init(
+        id: UUID, company: String, role: String, status: ApplicationStatus, canonicalURL: String?, location: String,
+        hasDescription: Bool, createdAt: Date
+    ) {
+        self.id = id
+        self.company = company
+        self.role = role
+        self.status = status
+        self.canonicalURL = canonicalURL
+        self.location = location
+        self.hasDescription = hasDescription
+        self.createdAt = createdAt
+    }
+
+    /// The job saved in the day before these screenshots that lacks the description they hold. Nil unless exactly one fits.
+    static func toComplete(with details: SharedJobDetails, from capture: SharedJobCapture, among jobs: [TrackedJob]) -> TrackedJob? {
+        guard capture.screenshotCount != nil, !details.description.isEmpty,
+              let key = DiscoveryDedupe.key(companyName: details.company, title: details.role) else { return nil }
+        func words(_ place: String) -> Set<String> {
+            Set(place.lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { $0.count > 2 })
+        }
+        let place = words(details.location)
+        let fitting = jobs.filter { job in
+            let age = capture.createdAt.timeIntervalSince(job.createdAt)
+            let otherPlace = words(job.location)
+            return job.id != capture.id && job.status == .saved && !job.hasDescription && age >= 0 && age <= 24 * 60 * 60
+                && DiscoveryDedupe.key(companyName: job.company, title: job.role) == key
+                && (place.isEmpty || otherPlace.isEmpty || !place.isDisjoint(with: otherPlace))
+        }
+        return fitting.count == 1 ? fitting[0] : nil
+    }
 }
 
 /// The parts of the store the panel uses, copied out so the store can be closed at once.
@@ -48,14 +91,5 @@ public enum SharedStoreReader {
                 jobs: applications.map(TrackedJob.init)
             )
         }
-    }
-}
-
-private extension TrackedJob {
-    init(_ application: JobApplication) {
-        self.init(
-            id: application.id, company: application.companyName, role: application.role, status: application.status,
-            canonicalURL: DiscoveryURLCanonicalizer.canonical(application.jobURL)
-        )
     }
 }

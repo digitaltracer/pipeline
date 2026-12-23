@@ -13,7 +13,7 @@ struct SharePanelView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var copy: PanelCopy { PanelCopy(model.phase) }
+    private var copy: PanelCopy { PanelCopy(model) }
 
     var body: some View {
         GeometryReader { proxy in
@@ -106,6 +106,12 @@ struct SharePanelView: View {
             default:
                 EmptyView()
             }
+            if model.completedJob != nil, model.canUndo {
+                Text("You saved this job earlier without its text. The screenshots filled it in, so no second one was added.")
+                    .typography(.footnote)
+                    .foregroundStyle(DS.Colors.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let similar = model.similarJob, model.canUndo {
                 Text("You also have \(similar.role) at \(similar.company) from another link (\(similar.status.displayName.lowercased())).")
                     .typography(.footnote)
@@ -183,8 +189,8 @@ private struct PanelCopy {
     var message: String?
     var isWarning = false
 
-    init(_ phase: SharePanelModel.Phase) {
-        switch phase {
+    @MainActor init(_ model: SharePanelModel) {
+        switch model.phase {
         case .saving:
             title = "Saving"
         case .reading:
@@ -214,7 +220,7 @@ private struct PanelCopy {
             message = tracked == nil ? "You shared this link earlier. Nothing was added." : nil
         case .needsDetails:
             title = "Saved, needs details"
-            message = "Pipeline couldn't read this page. Open the job in Pipeline and paste its text to get a score."
+            message = "Pipeline couldn't read \(model.isFromScreenshots ? "a job here" : "this page"). Open the job in Pipeline and paste its text to get a score."
             isWarning = true
         case .savedOnly(.appLock):
             title = "Saved to Pipeline"
@@ -238,11 +244,11 @@ private struct PanelCopy {
         case .undone:
             icon = .close
             title = "Not saved"
-            message = "This job won't be added to Pipeline."
+            message = model.completedJob == nil ? "This job won't be added to Pipeline." : "The job you saved earlier stays as it was."
         case .notSaved:
             icon = .close
             title = "Nothing was saved"
-            message = "Pipeline found no link or text to save here."
+            message = "Pipeline found no link, text or picture to save here."
             isWarning = true
         }
         if isWarning, icon == .check { icon = .warning }
