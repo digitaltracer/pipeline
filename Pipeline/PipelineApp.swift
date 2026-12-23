@@ -39,7 +39,11 @@ struct PipelineApp: App {
             if UITestSupport.usesIsolatedStore {
                 #if DEBUG
                 NotificationService.isSuppressed = true
-                if UITestSupport.usesCannedAI { CannedAI.install() }
+                if UITestSupport.usesCannedAI {
+                    CannedAI.install()
+                    // The walk opens the app again within seconds.
+                    AIRetryState.firstPause = 2
+                }
                 #endif
                 if let shareTour = try UITestSupport.shareTourContainer() {
                     container = shareTour

@@ -7,10 +7,8 @@ import Foundation
 public struct SharePanelTour: Codable, Sendable {
     /// Ignored after this, so a tour that never cleaned up can't affect a later debug run.
     public var expiresAt: Date
-    /// The canned service answers 400, like a provider that doesn't accept the request.
-    public var refusesRequests = false
-
-    public var apiKey: String { refusesRequests ? CannedAI.refusedKey : CannedAI.key }
+    /// Decides how the canned service behaves.
+    public var apiKey = CannedAI.key
 
     private static var folder: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SharedContainer.appGroupID)?
@@ -27,12 +25,12 @@ public struct SharePanelTour: Codable, Sendable {
     public var storeURL: URL { Self.folder!.appendingPathComponent("Tour.store") }
 
     /// Starts a tour with an empty queue and store, or carries on with the last one's.
-    public static func begin(keepingData: Bool, refusesRequests: Bool) {
+    public static func begin(keepingData: Bool, apiKey: String) {
         guard let folder else { return }
         if !keepingData { try? FileManager.default.removeItem(at: folder) }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let tour = SharePanelTour(
-            expiresAt: Date().addingTimeInterval(15 * 60), refusesRequests: refusesRequests
+            expiresAt: Date().addingTimeInterval(15 * 60), apiKey: apiKey
         )
         try? JSONEncoder().encode(tour).write(to: folder.appendingPathComponent("tour.json"), options: .atomic)
     }

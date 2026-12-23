@@ -51,6 +51,7 @@ public struct SharedJobReader: Sendable {
         let isOnlyMessage = source.isEmpty
         if isOnlyMessage { source = shared }
         guard !source.isEmpty else { return SharedJobReading(outcome: .unreadable, calls: calls) }
+        let pageText = isOnlyMessage ? nil : source
 
         let parsed: ParsedJobData
         let started = Date()
@@ -62,14 +63,15 @@ public struct SharedJobReader: Sendable {
             }
             calls.append(call(.jobParsing, usage: parsed.usage, started: started))
         } catch {
-            let isTransient = (error as? AIServiceError)?.isTransient == true
-            if !isTransient { calls.append(call(.jobParsing, usage: nil, started: started, error: error)) }
+            let retry = AIRetryState.after(error, previous: previous?.retry)
+            if retry == nil || (error as? AIServiceError)?.isTimeout == true {
+                calls.append(call(.jobParsing, usage: nil, started: started, error: error))
+            }
             return SharedJobReading(
-                outcome: .failed, calls: calls,
-                failedAttempts: isTransient ? (previous?.failedAttempts ?? 0) + 1 : SharedJobReading.maxAttempts,
-                problem: error.localizedDescription,
+                outcome: .failed, calls: calls, failedAttempts: retry == nil ? SharedJobReading.refused : 0,
+                problem: retry?.message ?? error.localizedDescription, retry: retry,
                 // Kept so a later try doesn't fetch the page again, and so its text isn't lost.
-                pageText: isOnlyMessage ? nil : source
+                pageText: pageText
             )
         }
 
@@ -79,7 +81,7 @@ public struct SharedJobReader: Sendable {
             salaryMin: parsed.salaryMin, salaryMax: parsed.salaryMax, currency: parsed.currency
         )
         guard !(details.company.isEmpty && details.role.isEmpty && details.description.isEmpty) else {
-            return SharedJobReading(outcome: .unreadable, calls: calls)
+            return SharedJobReading(outcome: .unreadable, calls: calls, pageText: previous?.pageText)
         }
         var reading = SharedJobReading(outcome: .read, details: details, calls: calls)
         guard let resumeJSON, !details.description.isEmpty, !Task.isCancelled else { return reading }
@@ -100,8 +102,9 @@ public struct SharedJobReader: Sendable {
                 reading.resumeRevisionID = resumeRevisionID
             }
         } catch {
-            // The details stand on their own; the app scores the job once it is saved.
-            if (error as? AIServiceError)?.isTransient != true {
+            // The details stand on their own; when no answer came, the app scores the job once it is saved.
+            reading.retry = AIRetryState.after(error, previous: nil)
+            if reading.retry == nil {
                 reading.calls.append(call(.jobMatchScoring, usage: nil, started: scoringStarted, error: error))
                 reading.problem = error.localizedDescription
             }

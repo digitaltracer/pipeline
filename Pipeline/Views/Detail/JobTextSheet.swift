@@ -4,32 +4,45 @@ import SwiftUI
 
 private typealias DS = DesignSystem
 
-/// Shown on a job whose page couldn't be read: says so and takes the posting's text.
+/// Shown on a job without its details: that Pipeline will read it later, or that it couldn't and needs the posting's text.
 struct NeedsDetailsCard: View {
     let application: JobApplication
     let settingsViewModel: SettingsViewModel
     @State private var showingText = false
     @Environment(\.openURL) private var openURL
 
+    /// What it waits for; nil when Pipeline won't try again by itself.
+    private var waiting: String? { WaitingJobs.shared.reading[application.id] }
+
+    private var message: String {
+        guard let waiting else {
+            return "Pipeline saved this job but couldn't read it. Paste the job's text to fill in the company, role and score."
+        }
+        return (waiting.isEmpty ? "" : waiting + " ") + "Pipeline keeps trying while it is open, and reads this job as soon as it can."
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.ms) {
             HStack(alignment: .top, spacing: DS.Spacing.ms) {
-                Icon(.warning, size: 18).foregroundStyle(DS.Colors.warning)
+                Icon(waiting == nil ? .warning : .pending, size: 18)
+                    .foregroundStyle(waiting == nil ? DS.Colors.warning : DS.Colors.ink2)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Needs details")
+                    Text(waiting == nil ? "Needs details" : "Not read yet")
                         .typography(.body)
                         .fontWeight(.semibold)
                         .foregroundStyle(DS.Colors.ink)
-                    Text("Pipeline saved this job but couldn't read it. Paste the job's text to fill in the company, role and score.")
+                    Text(message)
                         .typography(.footnote)
                         .foregroundStyle(DS.Colors.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             HStack(spacing: DS.Spacing.sm) {
-                Button("Add job text") { showingText = true }
-                    .buttonStyle(.ink)
-                    .accessibilityIdentifier("add-job-text")
+                if waiting == nil {
+                    Button("Add job text") { showingText = true }
+                        .buttonStyle(.ink)
+                        .accessibilityIdentifier("add-job-text")
+                }
                 if let link = application.jobURL, let url = URL(string: link) {
                     Button("Open link") { openURL(url) }.buttonStyle(.quiet)
                 }

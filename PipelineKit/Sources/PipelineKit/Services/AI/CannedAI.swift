@@ -9,6 +9,10 @@ public final class CannedAI: URLProtocol {
     public static let key = "canned-key"
     /// Requests with this key are told the model doesn't exist, in OpenAI's words.
     public static let refusedKey = "canned-key-refused"
+    /// A service that is down: every call gets nginx's 502.
+    public static let downKey = "canned-key-down"
+    /// Reads jobs, but is down for scores.
+    public static let scoringDownKey = "canned-key-scoring-down"
     private static let lock = NSLock()
     nonisolated(unsafe) private static var requestCounts: [String: Int] = [:]
 
@@ -45,6 +49,18 @@ public final class CannedAI: URLProtocol {
         if host == "api.openai.com" {
             let key = (request.value(forHTTPHeaderField: "Authorization") ?? "").replacingOccurrences(of: "Bearer ", with: "")
             Self.lock.withLock { Self.requestCounts[key, default: 0] += 1 }
+            if key.contains("slow") {
+                Self.log.notice("left a call unanswered")
+                client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+                return
+            }
+            // A body stream can only be read once.
+            let prompt = Self.bodyText(of: request)
+            let isScoring = prompt.contains("skillsScore")
+            if key.contains("down"), isScoring || !key.contains("scoring") {
+                Self.log.notice("answered 502")
+                return reply(502, Data("<html><center><h1>502 Bad Gateway</h1></center><hr><center>nginx</center></html>".utf8), to: url, after: 0)
+            }
             guard !key.contains("refused") else {
                 Self.log.notice("refused a call")
                 // A key that also says "declined" gets a refusal that has nothing to do with the model.
@@ -55,7 +71,7 @@ public final class CannedAI: URLProtocol {
                 return reply(isDeclined ? 400 : 404, Data(error.utf8), to: url, after: 1)
             }
             status = 200
-            body = Self.chatReply(to: Self.bodyText(of: request))
+            body = Self.chatReply(to: prompt)
         } else if Self.aiHosts.contains(host) {
             (status, body) = (401, Data())
         } else if url.path.hasPrefix("/blocked") {

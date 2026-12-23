@@ -503,7 +503,7 @@ final class AIParsingViewModel {
         switch error {
         case .apiError, .parsingError, .noDataExtracted, .networkError:
             return true
-        case .invalidURL, .invalidResponse, .rateLimited, .unauthorized, .answerCutOff, .modelUnavailable:
+        case .invalidURL, .invalidResponse, .rateLimited, .unauthorized, .answerCutOff, .modelUnavailable, .noAnswer:
             return false
         }
     }

@@ -112,12 +112,178 @@ final class SharePanelTests {
         #expect(try applications().count == 1)
     }
 
-    @Test func aBusyServiceIsTriedAgainAFewTimesOnly() throws {
+    // MARK: Outages
+
+    private func outage(_ previous: AIRetryState? = nil, _ reason: AIServiceError.NoAnswerReason = .down(502), at now: Date = Date()) -> AIRetryState? {
+        AIRetryState.after(AIServiceError.noAnswer(service: "ai.example.com", reason: reason), previous: previous, now: now)
+    }
+
+    @Test func anOutageInThePanelIsNamedAndTheJobWaits() async throws {
+        let model = try panel(key: "canned-key-down-\(UUID().uuidString)")
+        let capture = await run(model)
+        #expect(model.phase == .savedOnly(.service("OpenAI isn't responding (error 502).")))
+        let reading = try #require(queue.reading(for: capture.id))
+        #expect(reading.step == 0)
+        #expect(reading.calls.isEmpty)
+        #expect(reading.pageText?.contains("Requirement 30") == true)
+        #expect(try ingest().unread == [capture])
+        let saved = try #require(try applications().first)
+        #expect(saved.matchAssessment == nil)
+        #expect(saved.needsDetails)
+    }
+
+    @Test func aJobSurvivesManyOpeningsDuringAnOutageAndIsReadAfterIt() async throws {
         let capture = try capture()
-        for attempt in 1...3 {
-            try queue.saveReading(SharedJobReading(outcome: .failed, failedAttempts: attempt, problem: "Busy", pageText: "The page"), for: capture.id)
-            #expect(try ingest().unread.isEmpty == (attempt == 3))
+        var retry: AIRetryState?
+        for opening in 0..<40 {
+            retry = outage(retry, opening.isMultiple(of: 3) ? .busy : .down(502))
+            try queue.saveReading(SharedJobReading(outcome: .failed, problem: retry?.message, retry: retry, pageText: "x"), for: capture.id)
+            // Two days in, too: a waiting job isn't cleared away.
+            #expect(try ingest(now: Date().addingTimeInterval(Double(opening) * 3_600)).unread == [capture])
         }
+        #expect(retry?.isExhausted == false)
+        let saved = try #require(try applications().first)
+        #expect(try applications().count == 1)
+        #expect(saved.matchAssessment == nil)
+
+        // The first real try meets the outage, the second a working service, and the page isn't fetched for either.
+        let page = String(repeating: "Tailwind Traders. About the role: You will own the ledger. We offer holiday and a yearly learning budget. ", count: 6)
+        let waiting = SharedJobReading(outcome: .failed, retry: retry, pageText: page)
+        let down = try #require(await reader(key: "canned-key-down-\(UUID().uuidString)").read(capture, after: waiting))
+        #expect(down.retry?.tries == 41)
+        #expect(down.pageText == page)
+        let read = try #require(await reader(resume: resume).read(capture, after: down))
+        #expect(read.retry == nil)
+        #expect(read.details?.description.contains("Requirement") == false)
+        try queue.saveReading(read, for: capture.id)
+        #expect(try ingest().unread.isEmpty)
+        #expect(saved.companyName == "Tailwind Traders")
+        #expect(saved.matchAssessment?.status == .ready)
+    }
+
+    @Test func triesPauseLongerEachTimeButNeverMoreThanAQuarterHour() throws {
+        let start = Date()
+        var retry = try #require(outage(at: start))
+        #expect(!retry.isDue(now: start.addingTimeInterval(59)))
+        #expect(retry.isDue(now: start.addingTimeInterval(61)))
+        retry = try #require(outage(retry, at: start))
+        #expect(!retry.isDue(now: start.addingTimeInterval(119)))
+        #expect(retry.isDue(now: start.addingTimeInterval(121)))
+        for _ in 0..<60 { retry = try #require(outage(retry, at: start)) }
+        #expect(!retry.isDue(now: start.addingTimeInterval(14 * 60)))
+        #expect(retry.isDue(now: start.addingTimeInterval(15 * 60 + 1)))
+        #expect(retry.isDue(now: start.addingTimeInterval(-3_600)))
+    }
+
+    @Test func timeoutsStopAfterThreeWhateverHappensBetween() throws {
+        let capture = try capture()
+        var retry: AIRetryState?
+        for reason in [AIServiceError.NoAnswerReason.timedOut, .down(503), .timedOut, .busy, .unreachable] { retry = outage(retry, reason) }
+        #expect(retry?.isExhausted == false)
+        retry = outage(retry, .timedOut)
+        #expect(retry?.isExhausted == true)
+        #expect(retry?.isDue(now: .distantFuture) == false)
+        try queue.saveReading(SharedJobReading(outcome: .failed, problem: retry?.message, retry: retry, pageText: "The page"), for: capture.id)
+        #expect(try ingest().unread.isEmpty)
+        let saved = try #require(try applications().first)
+        #expect(saved.matchAssessment?.lastErrorMessage?.contains("tried 3 times") == true)
+        #expect(saved.jobDescription == "The page")
+        // It stays that way, unlike an outage.
+        #expect(try ingest().unread.isEmpty)
+        #expect(saved.matchAssessment?.status == .failed)
+    }
+
+    @Test func aTimeoutIsKeptForAISpend() async throws {
+        let reading = try #require(await reader(key: "canned-key-slow-\(UUID().uuidString)").read(try capture()))
+        #expect(reading.retry?.timeouts == 1)
+        #expect(reading.calls.count == 1)
+        #expect(reading.problem == "OpenAI didn't answer in time.")
+    }
+
+    @Test func aScoreThatMeetsAnOutageWaitsAndTheDetailsStay() throws {
+        let capture = try capture()
+        let details = SharedJobDetails(company: "Acme", role: "Engineer", description: "Go services")
+        try queue.saveReading(SharedJobReading(outcome: .read, details: details, retry: outage()), for: capture.id)
+        #expect(try ingest().unread.isEmpty)
+        let saved = try #require(try applications().first)
+        #expect(saved.companyName == "Acme")
+        #expect(saved.matchAssessment == nil)
+        #expect(JobMatchScoringService.isDueForFirstScore(saved))
+    }
+
+    /// What the version of 22 December left behind: three outages counted, a failed score and the raw page as description.
+    private func leaveStuck(_ message: String, folderIsGone: Bool, touched: Bool = false) throws -> (SharedJobCapture, String) {
+        let capture = SharedJobCapture(url: link)
+        let page = String(repeating: "Tailwind Traders. About the role: You will own the ledger. We offer holiday and a yearly learning budget. ", count: 6)
+        let job = SharedJobIngestor.makeApplication(from: capture, details: nil)
+        job.jobDescription = page
+        context.insert(job)
+        let failed = JobMatchAssessment()
+        context.insert(failed)
+        job.assignMatchAssessment(failed)
+        failed.applyFailedState(resumeRevisionID: nil, jobDescriptionHash: nil, preferencesFingerprint: nil, scoringVersion: "1", errorMessage: message)
+        let print = SharedJobIngestor.fingerprint(of: job)
+        if touched { job.overviewMarkdown = "Ask Priya." }
+        try context.save()
+        guard !folderIsGone else { return (capture, page) }
+        try queue.save(capture)
+        // Written by hand in the old shape, which has no "retry".
+        let folder = queue.root.appendingPathComponent(capture.id.uuidString)
+        let old: [String: Any] = ["outcome": "failed", "calls": [], "failedAttempts": 3, "problem": message, "pageText": page]
+        try JSONSerialization.data(withJSONObject: [old]).write(to: folder.appendingPathComponent("reading.json"))
+        try queue.markSaved(SharedJobReceipt(applicationID: capture.id, isOwnApplication: true, fingerprint: print, savedAt: Date(), appliedStep: 2), for: capture.id)
+        return (capture, page)
+    }
+
+    @Test(arguments: ["API error: HTTP 502", "API error: [503] Service Unavailable", "Rate limited. Please try again later.", "Network error: The network connection was lost."], [true, false])
+    func aJobStuckByTheEarlierVersionRecovers(_ message: String, _ folderIsGone: Bool) async throws {
+        let (capture, page) = try leaveStuck(message, folderIsGone: folderIsGone)
+        #expect(try ingest().unread.map(\.id) == [capture.id])
+        let job = try #require(try applications().first)
+        #expect(job.matchAssessment == nil)
+        #expect(try context.fetchCount(FetchDescriptor<JobMatchAssessment>()) == 0)
+        #expect(queue.reading(for: capture.id)?.pageText == page)
+        #expect(try ingest().unread.map(\.id) == [capture.id])
+
+        let read = try #require(await reader(resume: resume).read(capture, after: queue.reading(for: capture.id)))
+        try queue.saveReading(read, for: capture.id)
+        #expect(try ingest().unread.isEmpty)
+        #expect(try applications().count == 1)
+        #expect(job.companyName == "Tailwind Traders")
+        #expect(job.jobDescription?.hasPrefix("About the role") == true)
+        #expect(job.matchAssessment?.status == .ready)
+    }
+
+    @Test func recoveringKeepsWhatTheUserAddedAndItsUndoRule() throws {
+        let (capture, _) = try leaveStuck("API error: HTTP 502", folderIsGone: false, touched: true)
+        try ingest()
+        #expect(try applications().first?.overviewMarkdown == "Ask Priya.")
+        try queue.markUndone(capture.id)
+        try ingest()
+        #expect(try applications().count == 1)
+
+        let (untouched, _) = try leaveStuck("API error: HTTP 502", folderIsGone: false)
+        try ingest()
+        try queue.markUndone(untouched.id)
+        try ingest()
+        #expect(try applications().map(\.id) == [capture.id])
+    }
+
+    @Test(arguments: ["API error: [400] This request was declined.", "Network error: The request timed out.", "Network error: The operation couldn’t be completed. (NSURLErrorDomain error -1001.)", "gpt-5 isn't available from OpenAI. Choose another model in Settings › AI provider."])
+    func aRealFailureStaysOne(_ message: String) throws {
+        _ = try leaveStuck(message, folderIsGone: false)
+        #expect(try ingest().unread.isEmpty)
+        #expect(try applications().first?.matchAssessment?.status == .failed)
+    }
+
+    @Test func aJobFilledInByHandIsNoLongerWaiting() throws {
+        let capture = try capture()
+        try queue.saveReading(SharedJobReading(outcome: .failed, retry: outage(), pageText: "x"), for: capture.id)
+        try ingest()
+        let job = try #require(try applications().first)
+        (job.companyName, job.role, job.jobDescription) = ("Acme", "Engineer", "Go services")
+        try context.save()
+        #expect(try ingest().unread.isEmpty)
     }
 
     // MARK: Stopping and starting

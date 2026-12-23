@@ -893,7 +893,7 @@ final class SettingsViewModel {
     func apiKeys(for provider: AIProvider) throws -> [String] {
         #if DEBUG
         if UITestSupport.usesCannedAI {
-            return provider == .openAI ? [UITestSupport.refusesAI ? CannedAI.refusedKey : CannedAI.key] : []
+            return provider == .openAI ? [UITestSupport.cannedAIKey] : []
         }
         #endif
         guard Self.usesKeychain else { return [] }

@@ -138,7 +138,9 @@ struct JobMatchSection: View {
                 ApplicationStateLine(text: assessment.lastErrorMessage ?? "Job match scoring failed.", tone: .failure)
             }
         } else {
-            ApplicationStateLine(text: "No match score has been generated yet.")
+            ApplicationStateLine(text: WaitingJobs.shared.scoring[application.id].map {
+                $0 + " Pipeline keeps trying while it is open, and scores this job as soon as it can."
+            } ?? "No match score has been generated yet.")
         }
     }
 

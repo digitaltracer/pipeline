@@ -313,6 +313,57 @@ struct AIRequestSenderTests {
         #expect(AIStub.sent(with: key).count == 1)
     }
 
+    // MARK: No answer
+
+    @Test(arguments: [(502, 3, "models.example.test isn't responding (error 502)."), (429, 3, "models.example.test is turning requests away: too many at once, or the account is out of credit."), (504, 1, "models.example.test didn't answer in time.")])
+    func anOutageNamesTheService(_ status: Int, _ requests: Int, _ message: String) async {
+        let key = AIStub.register(FakeModel(refusal: (status, "nginx")))
+        do {
+            try await run(.scoring, .custom, key: key)
+            Issue.record("accepted")
+        } catch {
+            #expect(error.localizedDescription == message)
+            #expect((error as? AIServiceError)?.isTransient == true)
+        }
+        #expect(AIStub.sent(with: key).count == requests)
+    }
+
+    @Test func storedOutagesAreRecognised() {
+        for reason in [AIServiceError.NoAnswerReason.down(500), .unreachable, .busy] {
+            #expect(AIRetryState.isOutage(AIServiceError.noAnswer(service: "a.example.com", reason: reason).localizedDescription))
+        }
+        for other in [AIServiceError.noAnswer(service: "a", reason: .timedOut), .unauthorized, .apiError("[400] no"), .answerCutOff, .modelUnavailable(model: "m", service: "s"), .networkError(URLError(.timedOut))] {
+            #expect(!AIRetryState.isOutage(other.localizedDescription))
+        }
+        #expect(!AIRetryState.isOutage(nil))
+    }
+
+    @Test func aFirstScoreLostToAnOutageIsDueAgain() {
+        func job(_ message: String, daysOld: Double = 0, company: String = "Acme") -> JobApplication {
+            let job = JobApplication(companyName: company, role: "Engineer", location: "", jobDescription: "Go", createdAt: Date().addingTimeInterval(-daysOld * 86_400))
+            let failed = JobMatchAssessment(status: .failed)
+            failed.lastErrorMessage = message
+            job.matchAssessment = failed
+            return job
+        }
+        #expect(JobMatchScoringService.isDueForFirstScore(job("API error: HTTP 502")))
+        #expect(JobMatchScoringService.isWaitingAfterOutage(job("OpenAI isn't responding (error 502).")))
+        #expect(!JobMatchScoringService.isDueForFirstScore(job("API error: [400] no")))
+        #expect(!JobMatchScoringService.isWaitingAfterOutage(job("API error: HTTP 502", daysOld: 8)))
+    }
+
+    @Test func theRetryLogKeepsAndClearsEntries() throws {
+        let name = "retry-log-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let log = AIRetryLog(defaults: defaults), id = UUID()
+        #expect(log[id] == nil)
+        log[id] = AIRetryState.after(AIServiceError.noAnswer(service: "a", reason: .timedOut), previous: nil)
+        #expect(AIRetryLog(defaults: defaults)[id]?.timeouts == 1)
+        log[id] = nil
+        #expect(log[id] == nil)
+    }
+
     @Test func aServiceThatKeepsRefusingIsGivenUpOn() async {
         // Names the limit each time and never accepts it.
         let key = AIStub.register(FakeModel(refusal: (400, "Unsupported parameter: 'max_tokens' or 'max_completion_tokens'")))

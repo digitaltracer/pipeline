@@ -28,6 +28,7 @@ enum AIRequestSender {
         serviceName: String
     ) async throws -> [String: Any] {
         guard let requestURL = URL(string: url) else { throw AIServiceError.invalidURL }
+        let service = displayName(ofHost: requestURL.host ?? "")
         let key = "\(url)|\(model)"
         var fit = AIModelFit.remembered(for: key) ?? AIModelFit.expected(format: format, host: requestURL.host ?? "", model: model)
         var lasting = fit
@@ -40,7 +41,7 @@ enum AIRequestSender {
             guard sent.insert(data).inserted else { break }
             do {
                 let answer = try await AIRequestRetry.withRetry {
-                    try await post(data, to: requestURL, headers: headers, serviceName: serviceName)
+                    try await post(data, to: requestURL, headers: headers, service: service, serviceName: serviceName)
                 }
                 AIModelFit.remember(lasting, for: key)
                 guard !isCutOff(answer, format: format) else { throw AIServiceError.answerCutOff }
@@ -48,7 +49,7 @@ enum AIRequestSender {
             } catch let refused as AIRefusal {
                 refusal = refused
                 if refused.isAboutModel(model) {
-                    throw AIServiceError.modelUnavailable(model: model, service: displayName(ofHost: requestURL.host ?? ""))
+                    throw AIServiceError.modelUnavailable(model: model, service: service)
                 }
                 guard let correction = AIModelFit.correction(for: refused, to: request, model: model, fit: fit) else { break }
                 AIParseDebugLogger.warning("\(serviceName): adjusting the request after HTTP \(refused.status).")
@@ -57,8 +58,6 @@ enum AIRequestSender {
                 let knownCeiling = lasting.maxOutput
                 lasting = fit
                 if !correction.isLasting { lasting.maxOutput = knownCeiling }
-            } catch is StillWaiting {
-                throw AIServiceError.networkError(URLError(.timedOut))
             }
         }
         throw refusal?.error ?? AIServiceError.invalidResponse
@@ -89,11 +88,13 @@ enum AIRequestSender {
         }
     }
 
-    /// A timed-out request may already be paid for, so unlike a dropped connection it isn't sent again.
-    private struct StillWaiting: Error {}
+    /// This device has no connection, which says nothing about the service.
+    private static let offlineCodes: Set<URLError.Code> = [
+        .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .callIsActive, .cancelled
+    ]
 
     private static func post(
-        _ body: Data, to url: URL, headers: [String: String], serviceName: String
+        _ body: Data, to url: URL, headers: [String: String], service: String, serviceName: String
     ) async throws -> [String: Any] {
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = "POST"
@@ -106,8 +107,8 @@ enum AIRequestSender {
             (data, response) = try await URLSession.shared.data(for: request)
         } catch {
             AIParseDebugLogger.error("\(serviceName): network error: \(error.localizedDescription).")
-            if (error as? URLError)?.code == .timedOut { throw StillWaiting() }
-            throw AIServiceError.networkError(error)
+            guard let code = (error as? URLError)?.code, !offlineCodes.contains(code) else { throw AIServiceError.networkError(error) }
+            throw AIServiceError.noAnswer(service: service, reason: code == .timedOut ? .timedOut : .unreachable)
         }
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw AIServiceError.invalidResponse }
         AIParseDebugLogger.info("\(serviceName): HTTP \(status) bytes=\(data.count).")
@@ -121,7 +122,12 @@ enum AIRequestSender {
         case 401, 403:
             throw AIServiceError.unauthorized
         case 429:
-            throw AIServiceError.rateLimited
+            throw AIServiceError.noAnswer(service: service, reason: .busy)
+        case 408, 504, 524:
+            // A gateway gave up waiting; the model behind it may have finished, and charged.
+            throw AIServiceError.noAnswer(service: service, reason: .timedOut)
+        case 500...:
+            throw AIServiceError.noAnswer(service: service, reason: .down(status))
         default:
             let refusal = AIRefusal(status: status, data: data)
             AIParseDebugLogger.error("\(serviceName): API error status=\(status).")

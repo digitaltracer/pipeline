@@ -23,13 +23,17 @@ public final class SharePanelModel {
 
     /// Why a job that was read has no score.
     public enum MissingScore: Equatable {
-        case noDescription, noResume, later
+        case noDescription, noResume
+        /// Not worked out yet; with what the AI service's trouble is, if that is why.
+        case later(String?)
         case failed(String)
     }
 
     /// Why a job was saved and not read.
     public enum WaitingFor: Equatable {
         case appLock, apiKey, app, connection
+        /// The AI service gave no answer; says which one.
+        case service(String)
         case failed(String)
     }
 
@@ -164,7 +168,7 @@ public final class SharePanelModel {
             if reading.outcome == .unreadable {
                 phase = .needsDetails
             } else {
-                phase = .savedOnly(reading.step == 0 ? .connection : .failed(reading.problem ?? ""))
+                phase = .savedOnly(reading.step == 0 ? .service(reading.retry?.message ?? "") : .failed(reading.problem ?? ""))
             }
             return
         }
@@ -176,7 +180,7 @@ public final class SharePanelModel {
         } else if let problem = reading.problem {
             phase = .read(details, .failed(problem))
         } else {
-            phase = .read(details, hasResume ? .later : .noResume)
+            phase = .read(details, hasResume ? .later(reading.retry?.message) : .noResume)
         }
     }
 }

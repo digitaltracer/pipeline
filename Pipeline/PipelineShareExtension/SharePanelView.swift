@@ -202,9 +202,9 @@ private struct PanelCopy {
         case .read(_, .noResume):
             title = "Saved to Pipeline"
             message = "Add your resume in Pipeline to get a match score."
-        case .read(_, .later):
+        case .read(_, .later(let problem)):
             title = "Saved to Pipeline"
-            message = "There is no score yet. Pipeline works it out when you open it."
+            message = [problem, "There is no score yet. Pipeline works it out when you open it."].compactMap { $0 }.joined(separator: " ")
         case .read(_, .failed(let problem)):
             title = "Saved, but scoring failed"
             message = problem
@@ -227,7 +227,10 @@ private struct PanelCopy {
             message = "Open Pipeline to read the job and score it."
         case .savedOnly(.connection):
             title = "Saved to Pipeline"
-            message = "The job couldn't be read right now. Pipeline tries again when you open it."
+            message = "There was no connection to read the job. Pipeline tries again when you open it."
+        case .savedOnly(.service(let problem)):
+            title = "Saved, not read yet"
+            message = "\(problem) Pipeline tries again when you open it."
         case .savedOnly(.failed(let problem)):
             title = "Saved, but reading and scoring failed"
             message = "The AI request failed, and Pipeline won't send it again by itself. \(problem)"

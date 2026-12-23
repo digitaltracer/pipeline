@@ -6,8 +6,6 @@ import SwiftData
 /// Moves jobs from the share panel into the store when the app is open, and reads the ones the panel didn't.
 @MainActor
 enum SharedJobCoordinator {
-    private static var laterPass: Task<Void, Never>?
-
     /// Nil during the UI tour, except in the walk that drives the share sheet, which has a queue of its own.
     static var queue: SharedJobQueue? {
         UITestSupport.usesIsolatedStore && !UITestSupport.usesShareTour ? nil : SharedJobQueue.shared
@@ -27,6 +25,7 @@ enum SharedJobCoordinator {
         guard let queue else { return }
         var result = SharedJobIngestor.ingest(from: queue, into: modelContext)
         guard !result.couldNotStart else { return }
+        showWaiting(result.unread, in: queue)
         let provider = settingsViewModel.selectedAIProvider
         let reader = SharedJobReader(
             provider: provider,
@@ -34,9 +33,13 @@ enum SharedJobCoordinator {
             apiKeys: result.unread.isEmpty ? [] : (try? settingsViewModel.apiKeys(for: provider)) ?? [],
             preferences: settingsViewModel.jobMatchPreferences
         )
+        var noConnection: UUID?
         if reader.isConfigured {
-            for capture in result.unread {
-                guard let reading = await reader.read(capture, after: queue.reading(for: capture.id)) else { break }
+            for capture in result.unread where queue.reading(for: capture.id)?.retry?.isDue() ?? true {
+                guard let reading = await reader.read(capture, after: queue.reading(for: capture.id)) else {
+                    noConnection = capture.id
+                    break
+                }
                 do {
                     try queue.saveReading(reading, for: capture.id)
                 } catch {
@@ -45,18 +48,23 @@ enum SharedJobCoordinator {
                 }
                 result = SharedJobIngestor.ingest(from: queue, into: modelContext)
                 guard !result.couldNotStart else { return }
+                // The next job would meet the same silence.
+                if reading.retry != nil { break }
             }
         }
+        showWaiting(result.unread, in: queue, noConnection: noConnection)
         recordCalls(in: queue, modelContext: modelContext)
 
-        laterPass?.cancel()
-        if result.isWaitingForPanel {
-            laterPass = Task {
-                try? await Task.sleep(for: .seconds(SharedJobQueue.readingLease))
-                guard !Task.isCancelled else { return }
-                NotificationCenter.default.post(name: .sharedJobsNeedAnotherPass, object: nil)
-            }
-        }
+        let retries = result.unread.compactMap { queue.reading(for: $0.id)?.retry?.nextTryAt }
+        let panelIsDone = result.isWaitingForPanel ? Date().addingTimeInterval(SharedJobQueue.readingLease) : nil
+        WaitingJobs.shared.tryAgain(.reading, at: (retries + [panelIsDone].compactMap { $0 }).min())
+    }
+
+    private static func showWaiting(_ unread: [SharedJobCapture], in queue: SharedJobQueue, noConnection: UUID? = nil) {
+        WaitingJobs.shared.reading = Dictionary(uniqueKeysWithValues: unread.map { capture in
+            let message = capture.id == noConnection ? "There was no connection." : queue.reading(for: capture.id)?.retry?.message
+            return (capture.id, message ?? "")
+        })
     }
 
     /// Adds the panel's AI calls to AI spend, each once: a record keeps its call's id.
@@ -74,9 +82,5 @@ enum SharedJobCoordinator {
             }
         }
     }
-}
-
-extension Notification.Name {
-    static let sharedJobsNeedAnotherPass = Notification.Name("sharedJobsNeedAnotherPass")
 }
 #endif

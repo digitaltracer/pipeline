@@ -104,6 +104,7 @@ struct PipelineRowSummary {
     let reached: Int
     let label: String
 
+    @MainActor
     init(_ application: JobApplication, now: Date = Date()) {
         let stage = DesignSystem.Stage(application.status)
         self.stage = stage
@@ -138,7 +139,7 @@ struct PipelineRowSummary {
         case .saved:
             reached = 1
             if application.needsDetails {
-                label = "Needs details"
+                label = WaitingJobs.shared.reading[application.id] == nil ? "Needs details" : "Not read yet"
             } else if let deadline = application.applicationDeadline, deadline >= now {
                 label = "Apply by " + deadline.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
             } else {

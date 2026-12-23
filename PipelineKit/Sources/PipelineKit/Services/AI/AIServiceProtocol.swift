@@ -163,12 +163,29 @@ public enum AIServiceError: LocalizedError {
     case answerCutOff
     /// The service says it has no such model, or no longer offers it.
     case modelUnavailable(model: String, service: String)
+    /// No answer came from the service, so nothing was learnt about the request.
+    case noAnswer(service: String, reason: NoAnswerReason)
+
+    public enum NoAnswerReason: Equatable, Sendable {
+        /// A server error, with its status.
+        case down(Int)
+        case unreachable
+        case busy
+        /// May have been charged for all the same.
+        case timedOut
+    }
+
+    /// Also how `AIRetryState.isOutage` recognises a stored message.
+    static let notResponding = "isn't responding"
+    static let turningAway = "is turning requests away"
 
     /// Whether this error is transient and the request should be retried.
     public var isRetryable: Bool {
         switch self {
         case .rateLimited:
             return true
+        case .noAnswer(_, let reason):
+            return reason != .timedOut
         case .networkError(let underlying):
             // Do not retry cancelled requests — the caller intentionally abandoned the work.
             if (underlying as? URLError)?.code == .cancelled {
@@ -186,8 +203,18 @@ public enum AIServiceError: LocalizedError {
 
     /// Whether the request failed on its way, a cancelled one included, so nothing was learnt from it.
     public var isTransient: Bool {
-        if case .networkError = self { return true }
-        return isRetryable
+        switch self {
+        case .networkError, .noAnswer: return true
+        default: return isRetryable
+        }
+    }
+
+    public var isTimeout: Bool {
+        switch self {
+        case .noAnswer(_, .timedOut): return true
+        case .networkError(let error): return (error as? URLError)?.code == .timedOut
+        default: return false
+        }
     }
 
     public var errorDescription: String? {
@@ -212,6 +239,14 @@ public enum AIServiceError: LocalizedError {
             return "The AI model ran out of room before it finished its answer. Try again, or choose another model in Settings."
         case .modelUnavailable(let model, let service):
             return "\(model) isn't available from \(service). Choose another model in Settings › AI provider."
+        case .noAnswer(let service, .down(let status)):
+            return "\(service) \(Self.notResponding) (error \(status))."
+        case .noAnswer(let service, .unreachable):
+            return "\(service) \(Self.notResponding)."
+        case .noAnswer(let service, .busy):
+            return "\(service) \(Self.turningAway): too many at once, or the account is out of credit."
+        case .noAnswer(let service, .timedOut):
+            return "\(service) didn't answer in time."
         }
     }
 }

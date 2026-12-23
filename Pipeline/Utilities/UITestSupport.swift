@@ -36,14 +36,22 @@ enum UITestSupport {
     }
 
     static var sharesWithAppLock: Bool { usesShareTour && ProcessInfo.processInfo.arguments.contains("-uiTestShareAppLock") }
-    static var refusesAI: Bool { usesCannedAI && ProcessInfo.processInfo.arguments.contains("-uiTestRefuseAI") }
+    #if DEBUG
+    /// Which canned service answers: a working one, one without the model, or one that is down.
+    static var cannedAIKey: String {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-uiTestRefuseAI") { return CannedAI.refusedKey }
+        if arguments.contains("-uiTestScoringDown") { return CannedAI.scoringDownKey }
+        return arguments.contains("-uiTestAIDown") ? CannedAI.downKey : CannedAI.key
+    }
+    #endif
 
     /// The share walk's store, or nil when this launch isn't one.
     static func shareTourContainer() throws -> ModelContainer? {
         #if DEBUG && targetEnvironment(simulator)
         guard usesShareTour else { return nil }
         let keeps = ProcessInfo.processInfo.arguments.contains(keepShareTourArgument)
-        SharePanelTour.begin(keepingData: keeps, refusesRequests: refusesAI)
+        SharePanelTour.begin(keepingData: keeps, apiKey: cannedAIKey)
         guard let tour = SharePanelTour.current else { return nil }
         let container = try SharedContainer.makeModelContainer(at: tour.storeURL)
         if !keeps { seedSampleData(in: ModelContext(container)) }

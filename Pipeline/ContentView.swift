@@ -138,6 +138,14 @@ struct ContentView: View {
         .sheet(item: $importReview) { request in
             ImportReviewView(request: request, colorScheme: settingsViewModel.getColorScheme())
         }
+        .onReceive(NotificationCenter.default.publisher(for: .waitingJobsAreDue)) { _ in
+            Task {
+                #if os(iOS)
+                await saveSharedJobs()
+                #endif
+                await Self.matchScoring.request { await scoreUnscoredApplications() }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .pipelineImportsDidChange)) { _ in
             _ = PipelineImportCoordinator.claimUnpresented()
             ImportReviewPresenter.shared.openWaitingImports()
@@ -190,6 +198,8 @@ struct ContentView: View {
             Task {
                 await refreshAppState()
             }
+            // Picks up a job whose first score got no answer.
+            Task { await Self.matchScoring.request { await scoreUnscoredApplications() } }
         }
         #else
         GeometryReader { proxy in
@@ -285,9 +295,6 @@ struct ContentView: View {
         .onChange(of: appLockCoordinator.shouldObscureContent) { _, isLocked in
             if !isLocked { Task { await saveSharedJobs() } }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .sharedJobsNeedAnotherPass)) { _ in
-            Task { await saveSharedJobs() }
-        }
         .task(id: applyQueueNotificationToken) {
             await syncApplyQueueReminder()
         }
@@ -300,7 +307,7 @@ struct ContentView: View {
                 await refreshAppState()
             }
             Task { await saveSharedJobs() }
-            // Picks up a job whose first score failed for lack of a connection.
+            // Picks up a job whose first score got no answer.
             Task { await Self.matchScoring.request { await scoreUnscoredApplications() } }
         }
         #endif
@@ -764,6 +771,7 @@ struct ContentView: View {
     /// The Mac keeps every score current; the iPhone only scores new jobs, so a job isn't paid for twice.
     @MainActor
     private func scoreUnscoredApplications() async {
+        defer { JobMatchScoringCoordinator.shared.planNextTry(for: applications) }
         #if os(macOS)
         await JobMatchScoringCoordinator.shared.processEligibleApplications(
             applications,

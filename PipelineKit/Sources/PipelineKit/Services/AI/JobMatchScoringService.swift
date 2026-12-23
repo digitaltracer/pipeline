@@ -282,7 +282,17 @@ public enum JobMatchScoringService {
         guard jobDescriptionHash(for: application) != nil,
               application.status != .archived, application.status != .rejected,
               referenceDate.timeIntervalSince(application.createdAt) < firstScoreWindow else { return false }
-        return application.matchAssessment.map { $0.status == .blocked } ?? true
+        guard let assessment = application.matchAssessment else { return true }
+        return assessment.status == .blocked || isWaitingAfterOutage(application, referenceDate: referenceDate)
+    }
+
+    /// A recent, open job whose stored failure was only an outage. A shared job still waiting to be read isn't one:
+    /// it gets its details first.
+    public static func isWaitingAfterOutage(_ application: JobApplication, referenceDate: Date = Date()) -> Bool {
+        guard let assessment = application.matchAssessment, assessment.status == .failed,
+              AIRetryState.isOutage(assessment.lastErrorMessage), !application.needsDetails else { return false }
+        return application.status != .archived && application.status != .rejected
+            && referenceDate.timeIntervalSince(application.createdAt) < firstScoreWindow
     }
 
     public static func shouldAutoRefresh(

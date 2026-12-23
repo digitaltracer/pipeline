@@ -1232,6 +1232,62 @@ extension PipelineTourUITests {
         XCTAssertFalse(pipelineRow("Tailwind Traders").exists)
     }
 
+    /// The AI service is down when the job is shared and through several openings of the app. The job waits, says why,
+    /// and is read and scored once the service is back.
+    func testShareDuringAnOutage() throws {
+        try launchForSharing(["-uiTestAIDown"])
+        guard sharePage("job") else { return }
+        panel(says: "Saved, not read yet", timeout: 25)
+        panelShows("OpenAI isn't responding (error 502)", timeout: 3)
+        shot("share-outage")
+        closePanel()
+
+        try launchForSharing(["-uiTestAIDown"], keepingData: true)
+        tab("pipeline")
+        for _ in 0..<4 {
+            sleep(5)
+            XCUIDevice.shared.press(.home)
+            sleep(1)
+            app.activate()
+        }
+        let row = pipelineRow("Unknown Role", "Not read yet")
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        shot("outage-row")
+        guard tap(row, "the waiting job") else { return }
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS \"OpenAI isn't responding (error 502). Pipeline keeps trying\"")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(button("add-job-text").exists)
+        shot("outage-card")
+
+        try launchForSharing(keepingData: true)
+        tab("pipeline")
+        XCTAssertTrue(pipelineRow("Senior Backend Engineer", "Tailwind Traders", "Match").waitForExistence(timeout: 25), "the job was not read after the outage")
+        shot("outage-over")
+    }
+
+    /// Reading works and scoring is down: the details show at once, and the score follows once the service is back.
+    func testShareWhileScoringIsDown() throws {
+        try launchForSharing(["-uiTestScoringDown"])
+        guard sharePage("job") else { return }
+        panelShows("OpenAI isn't responding (error 502). There is no score yet.", timeout: 25)
+        panelShows("Tailwind Traders", timeout: 2)
+        shot("scoring-down-panel")
+        closePanel()
+
+        try launchForSharing(["-uiTestScoringDown"], keepingData: true)
+        tab("pipeline")
+        let row = pipelineRow("Senior Backend Engineer", "Tailwind Traders")
+        guard tap(row, "the unscored job") else { return }
+        sleep(12)
+        applicationTab("Match")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS \"OpenAI isn't responding (error 502). Pipeline keeps trying\"")).firstMatch.waitForExistence(timeout: 8))
+        shot("scoring-down-match")
+
+        try launchForSharing(keepingData: true)
+        tab("pipeline")
+        XCTAssertTrue(pipelineRow("Senior Backend Engineer", "Tailwind Traders", "Match").waitForExistence(timeout: 25), "the score never came")
+        shot("scoring-down-over")
+    }
+
     /// A page of over 3 MB, held open so the extension's memory can be read from outside.
     func testShareLargePage() throws {
         try launchForSharing()

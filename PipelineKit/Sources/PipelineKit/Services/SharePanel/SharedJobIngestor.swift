@@ -45,6 +45,7 @@ public enum SharedJobIngestor {
                 return result
             }
         }
+        recoverStuckJobs(in: queue, context: context, now: now)
         for capture in queue.captures() {
             do {
                 try ingest(capture, from: queue, into: context, now: now, result: &result)
@@ -58,6 +59,38 @@ public enum SharedJobIngestor {
             try? queue.setCycleChange(nil)
         }
         return result
+    }
+
+    /// Earlier versions gave up on a job after three outages. Such a job goes back in the queue as if it had only been
+    /// saved, with its page text kept so the page isn't fetched again.
+    private static func recoverStuckJobs(in queue: SharedJobQueue, context: ModelContext, now: Date) {
+        let failed = (try? context.fetch(FetchDescriptor<JobMatchAssessment>())) ?? []
+        for assessment in failed where assessment.status == .failed && AIRetryState.isOutage(assessment.lastErrorMessage) {
+            guard let application = assessment.application, application.needsDetails, !queue.isUndone(application.id) else { continue }
+            let id = application.id
+            do {
+                let old = queue.receipt(for: id)
+                let wasUntouched = old?.fingerprint == fingerprint(of: application)
+                let text = queue.reading(for: id)?.pageText ?? application.jobDescription
+                if !queue.holds(id) {
+                    try queue.save(SharedJobCapture(id: id, url: application.jobURL, createdAt: application.createdAt))
+                }
+                try queue.saveReading(
+                    SharedJobReading(outcome: .failed, calls: queue.reading(for: id)?.calls ?? [], pageText: text), for: id
+                )
+                if application.jobDescription == text { application.jobDescription = nil }
+                application.matchAssessment = nil
+                context.delete(assessment)
+                try queue.markSaved(SharedJobReceipt(
+                    applicationID: id, isOwnApplication: true, fingerprint: wasUntouched ? fingerprint(of: application) : "",
+                    savedAt: old?.savedAt ?? now, appliedStep: 0
+                ), for: id)
+                try context.save()
+            } catch {
+                context.rollback()
+                print("Shared job \(id) not recovered yet: \(error)")
+            }
+        }
     }
 
     private static func ingest(
@@ -81,8 +114,10 @@ public enum SharedJobIngestor {
             try undo(capture, in: queue, context: context)
             return
         }
-        // A job the user deleted meanwhile isn't worth paying to read.
-        if receipt.isOwnApplication, (reading?.step ?? 0) == 0, try application(capture.id, in: context) != nil {
+        // A job the user deleted or filled in meanwhile isn't worth paying to read.
+        let application = try application(capture.id, in: context)
+        let isIncomplete = application.map { $0.needsDetails || ($0.jobDescription ?? "").isEmpty } ?? false
+        if receipt.isOwnApplication, (reading?.step ?? 0) == 0, isIncomplete {
             result.unread.append(capture)
         } else if now.timeIntervalSince(receipt.savedAt) > SharedJobQueue.keptAfterSaving {
             queue.remove(capture.id)

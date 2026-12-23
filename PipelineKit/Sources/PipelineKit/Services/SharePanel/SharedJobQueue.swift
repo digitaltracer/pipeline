@@ -59,19 +59,21 @@ public struct SharedJobReading: Codable, Equatable, Sendable {
         case read
         /// The page is blocked, or holds no job posting. It isn't fetched again.
         case unreadable
-        /// The AI call failed. The app tries again after a dropped connection or a busy service, never after a refusal.
+        /// The AI call failed. The app tries again when no answer came (`retry`), never after a refusal.
         case failed
     }
 
-    static let maxAttempts = 3
+    static let refused = 3
 
     public var outcome: Outcome
     public var details: SharedJobDetails?
     public var score: JobMatchAssessmentDraft?
     public var resumeRevisionID: UUID?
     public var calls: [SharedJobAICall]
-    /// Failed AI calls so far, by the panel and the app together; a refusal counts as all of them.
-    public var failedAttempts: Int
+    /// `refused` after a refusal. Earlier versions counted outages here too, up to the same number.
+    var failedAttempts: Int
+    /// Set while the AI service gives no answer: when to try again and what to say. With details present, the score waits.
+    public var retry: AIRetryState?
     /// Why the last AI call failed. With details present, it is the scoring that failed.
     public var problem: String?
     /// The fetched page after a failed AI call, so the link isn't fetched twice.
@@ -80,7 +82,9 @@ public struct SharedJobReading: Codable, Equatable, Sendable {
     /// How far the reading got; the app applies each step once.
     var step: Int {
         switch outcome {
-        case .failed: return failedAttempts >= Self.maxAttempts ? 2 : 0
+        case .failed:
+            if let retry { return retry.isExhausted ? 2 : 0 }
+            return failedAttempts >= Self.refused && !AIRetryState.isOutage(problem) ? 2 : 0
         case .unreadable: return 1
         case .read: return score == nil && problem == nil ? 1 : 2
         }
@@ -89,8 +93,9 @@ public struct SharedJobReading: Codable, Equatable, Sendable {
     public init(
         outcome: Outcome, details: SharedJobDetails? = nil, score: JobMatchAssessmentDraft? = nil,
         resumeRevisionID: UUID? = nil, calls: [SharedJobAICall] = [], failedAttempts: Int = 0, problem: String? = nil,
-        pageText: String? = nil
+        retry: AIRetryState? = nil, pageText: String? = nil
     ) {
+        self.retry = retry
         self.problem = problem
         self.failedAttempts = failedAttempts
         self.pageText = pageText
@@ -229,6 +234,8 @@ public struct SharedJobQueue: Sendable {
         }
         try JSONEncoder().encode(change).write(to: cycleChangeURL, options: .atomic)
     }
+
+    func holds(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: url(.capture, id).path) }
 
     func remove(_ id: UUID) {
         try? FileManager.default.removeItem(at: folder(id))

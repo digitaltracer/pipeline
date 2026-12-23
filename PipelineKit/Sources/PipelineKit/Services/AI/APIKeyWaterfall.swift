@@ -21,7 +21,7 @@ public enum APIKeyWaterfall {
         }
 
         switch aiError {
-        case .unauthorized, .rateLimited:
+        case .unauthorized, .rateLimited, .noAnswer(_, .busy):
             return true
         case .apiError(let message):
             return isLikelyAPIKeyFailure(message)
