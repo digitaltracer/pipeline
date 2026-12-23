@@ -72,7 +72,7 @@ The Chrome extension talks to the app through `Pipeline/PipelineNativeHost/` (a 
 
 ### 4. The iPhone share panel
 
-`Pipeline/PipelineShareExtension/` is a share extension embedded on iOS only. It never writes to the store: it queues captures in the app group and the app turns them into applications (`PipelineKit/.../Services/SharePanel/`, diagram in WORKFLOW.md). It shares `DesignSystem.swift`, `AppIcon.swift`, `DesignComponents.swift`, `StageViews.swift` and `Assets.xcassets` with the app target, so those files can't use anything that lives only in the app. Its UI tests are `testShare...` in the tour and run on a simulator only.
+`Pipeline/PipelineShareExtension/` is a share extension embedded on iOS only. It never writes to the store: it queues captures in the app group and the app turns them into applications (`PipelineKit/.../Services/SharePanel/`, diagram in WORKFLOW.md). It shares `DesignSystem.swift`, `AppIcon.swift`, `DesignComponents.swift`, `StageViews.swift` and `Assets.xcassets` with the app target, so those files can't use anything that lives only in the app. `Pipeline/PipelineActionExtension/` holds only the Info.plist and icon of a second extension, "Save to Pipeline" in the share sheet's list of actions, which is built from the same sources. Its UI tests are `testShare...` and `testSaveToPipeline...` in the tour and run on a simulator only.
 
 ### 5. AI parsing pipeline
 

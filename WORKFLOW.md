@@ -161,12 +161,15 @@ sequenceDiagram
 
 ## Share panel workflow (iPhone)
 
-`PipelineShareExtension` is the panel in the share sheet. Its logic is in PipelineKit (`Services/SharePanel/`), where the tests are; the extension only collects what was shared and draws the panel.
+`PipelineShareExtension` is the panel in the share sheet. Its logic is in PipelineKit (`Services/SharePanel/`), where the tests are; the extension only collects what was shared and draws the panel. `PipelineActionExtension` is the same code as "Save to Pipeline" in the list of actions; there the panel fills its sheet.
 
 - **Only the app writes to the store.** The panel writes one folder per capture to the app group (`SharedJobQueue`) and reads the store read-only, closing it at once. If the store can't be opened as it is, such as after an update the app hasn't opened since, the panel only saves.
 - **Saved once.** The application takes the capture's id, so `SharedJobIngestor` can stop anywhere and run again.
 - **Settings.** An extension can't see the app's settings, so `ContentView` keeps a copy in the app group (`SharePanelSettings`): provider, model, domain, match preferences, theme and app lock. Keys stay in the shared Keychain group.
-- **Refused requests are final.** A request the provider refuses is recorded as failed and not sent again; a dropped connection is tried again when the app opens, three times at most.
+- **One look at a link.** `SharedPageFetcher` downloads it once. If the site refuses that (403, 429, 999) or sends no text, and at once for LinkedIn, `WebPageReader` loads it in a web view that keeps no cookies and is gone before the AI is asked. A sign-in page counts as unreadable.
+- **Screenshots become text.** The panel moves the pictures into the capture's folder and `ScreenshotReader` reads them on the device, one at a time, into the capture's text; then they are deleted. Their order comes from what they share, since Files hands them over newest first. If the panel closes first, the app does this. `TrackedJob.toComplete` decides whether they fill in a job saved in the last day without a description; the panel says so and the ingestor does it.
+- **Refused requests are final.** A request the provider refuses is recorded as failed and not sent again.
+- **Outages are not failures.** When no answer comes (5xx, 429, no connection), the job waits and is tried again when the app opens, comes to the front or stays open, after a pause that grows from 1 to 15 minutes (`AIRetryState`). There is no limit. A timeout may have been charged for, so three of those end it. First automatic scores follow the same rule.
 
 ```mermaid
 sequenceDiagram
@@ -183,7 +186,7 @@ sequenceDiagram
         Panel-->>User: Saved
     else
         Panel->>Store: resume and tracked links (read-only)
-        Panel->>Reader: page text, or one download of the link
+        Panel->>Reader: page or screenshot text, or the link to read
         Reader-->>Panel: details, then score
         Panel->>Queue: reading
         Panel-->>User: company, role, score, gaps

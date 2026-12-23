@@ -1,6 +1,6 @@
 # Plan: share a job to Pipeline from any iPhone app
 
-22 December 2026. Approved by the owner. Status: both phases built and tested on the simulator on 22 December 2026, not committed. Still to do by the owner: build once from Xcode for the phone, which registers the new bundle id `io.github.digitaltracer.pipeline.share`, and the checks at the end of this plan.
+22 December 2026. Approved by the owner. Status, 23 December 2026: everything in this plan is built, tested on the simulator and running on the owner's phone. Both phases and the follow-up on AI requests and search cycles are committed and pushed. The work since then is not committed: outages, LinkedIn pages, screenshots and 'Save to Pipeline'. What nobody has tried is listed under 'Not checked yet'.
 
 ## What the owner gets
 
@@ -21,7 +21,7 @@ If the panel is closed before the score is ready, nothing is lost: the job is al
 - A job that can't be read (a blocked LinkedIn page, a link with no text) is still saved, marked as needing details, with a clear way to add the text later. Never invent a company, role or score.
 - A job already tracked shows as already in Pipeline instead of being added twice. DiscoveryURLCanonicalizer already normalises LinkedIn, Indeed and Naukri links.
 - With app lock on, the panel saves but shows no score and nothing about existing applications, as the App Intents already do.
-- No LinkedIn crawling: one ordinary fetch of a link the user shared, as the app does today, and no sign-in workarounds.
+- No LinkedIn crawling: one look at a link the user shared, in a web view where a site refuses a plain download, and no sign-in workarounds.
 
 ## Phase A: scoring that works on the phone
 
@@ -50,21 +50,37 @@ Screenshots, PDFs, match scores for assistants, sending assistant-found jobs to 
 - UI tour additions: the real share sheet driven from Safari on the simulator with a local test page, for the scored, needs-details, already-saved and app-lock cases, plus the job appearing in Pipeline with its score. Light and dark. Screenshots opened and looked at.
 - AI replies in tests are canned. No real API key is read or used.
 
-## Waiting for the owner's phone
+## On the owner's phone
 
-- Saved AI keys: in the simulator, the code a phone runs could save a key and then not read it back. That is fixed, but nobody has seen the problem or the fix on a phone. Once the owner's phone confirms it, add to the changelog under Fixed: "Fixed saved AI provider keys not being readable on a real iPhone, which left AI features unavailable there."
+23 December 2026: the first run worked with their own key and custom domain. The saved key survives a relaunch, and a page shared from Safari was scored in 27 seconds. An outage of their AI service then showed that the app gave up on a waiting job after three tries. It now keeps waiting, and jobs stuck by that version recover.
+
+Later the same day, on the final code:
+- Both jobs stuck by the outage filled in and were scored within seconds of opening the app.
+- The LinkedIn job saved as 'Needs details' filled in from the real page within 12 seconds, and a new LinkedIn job was read in under 5 seconds.
+- 'Save to Pipeline' was on by itself and visible in LinkedIn's list without scrolling. A new LinkedIn job through it was scored in 15 seconds, and the same link through both ways stayed one job.
+- Five overlapping LinkedIn screenshots shared from Files, newest first, gave one text in the right order without repeats, in 13 seconds. iOS did not end the panel.
 
 ## Found, not fixed
 
 - Google Calendar's saved sign-in uses the same keychain lookup that failed for AI keys.
 
-## Can't be checked here
+## Not checked yet
 
-What LinkedIn, Naukri and WhatsApp hand over, how long a real score takes, and running on a physical iPhone. The owner does these.
+On a phone:
+- Ten screenshots at once. The simulator peaked at 135 MB, and iOS may end the panel near 120 MB; the pictures are saved first, so the app would read them.
+- Sharing from Photos (works in the simulator) and from the screenshot editor (can't be opened there).
+- App lock (works in the simulator).
+- What Naukri and WhatsApp hand over.
+
+Anywhere:
+- A live model through an OpenAI or Anthropic key. The phone runs used a custom domain.
+- The web view's own user agent on the Mac against real sites.
+- The real Chrome and Safari extensions joining the active search cycle.
+- Selected text through 'Save to Pipeline', and its panel at large text sizes.
 
 ## Follow-up: AI requests and search cycles
 
-Approved by the owner on 22 December 2026. Status: built and tested with a stub on 22 December 2026, not committed. No live model has been called.
+Approved by the owner on 22 December 2026. Status: built, tested with a stub, committed and pushed. Reading and scoring also work with a live model on the owner's phone, through a custom domain; an OpenAI or Anthropic key has not been tried.
 
 The owner may use an OpenAI key, an Anthropic key, or a custom domain that passes requests to either. AI features must work with all three without the owner having to know which model accepts what.
 
@@ -86,3 +102,53 @@ The owner may use an OpenAI key, an Anthropic key, or a custom domain that passe
 1. Jobs saved from Discover, by an assistant import, and by the Chrome and Safari extensions join the active search cycle, as jobs added by hand do.
 2. The launch step that adopts jobs without a cycle puts them in the active cycle when there is one, instead of creating a second active one.
 3. Existing data is not rearranged. Say in the report what an owner who already has two active cycles would see and how they could fix it.
+
+## Follow-up: LinkedIn and screenshots
+
+Approved by the owner on 23 December 2026. Work on top of report 8, uncommitted.
+
+Status, 23 December 2026: both parts built, tested on the simulator and confirmed on the owner's phone, not committed. Found while building part 2:
+- The phone's text recognition doesn't know ₹ and reads it as a 2. It is put back where the digits prove it; otherwise no salary is taken from a screenshot unless it names a currency.
+- Text recognition needs around 100 MB by itself. In the simulator the panel peaked at 135 MB with 10 screenshots, and iOS may end it near 120 MB on a phone. The pictures are saved first, so the app reads them then. On the owner's phone five screenshots were read and iOS did not end the panel; ten are untried.
+- Files hands pictures over newest first, so their order is worked out from what they share, then from the time taken, the file date and the order shared.
+
+### Measured on the owner's iPhone (iOS 27, LinkedIn 9.32), not assumed
+- LinkedIn's Share hands over one `public.url`, of the form https://www.linkedin.com/jobs/view/<id>/. No title, no text.
+- A plain URLSession request for it gets HTTP 429 with an empty page, with or without the browser user agent. The panel then says 'Saved, needs details'.
+- A WKWebView in the share extension, non-persistent data store, default user agent, no sign-in, gets the public page: a title of the form '<role> at <company> — <place> | LinkedIn Jobs', 10,755 characters of text, the whole 5,591-character description in `.show-more-less-html__markup`. 2.6 seconds, extension memory 18 MB (web content runs in its own process).
+- LPMetadataProvider also works there but only gives the title, so it isn't needed.
+- Outside Safari the share sheet can be full height; the panel looked right over it.
+
+### 1. Read blocked pages with a web view, in the panel and in the app
+- When the plain download is refused (403, 429, 999) or has no usable text, load the link once in a web view and read it. Same code in the panel and in the app's pass. This replaces the plan's 'no web view' line.
+- One load per try, non-persistent store, the web view's own user agent (don't claim to be another browser), no sign-in, no cookies kept, no clicking through walls. If the page is a sign-in or challenge page, it is unreadable, as now.
+- For known hosts that always refuse the plain request, going straight to the web view saves a refused request. LinkedIn is one.
+- Prefer the posting's own block when the page has one, else the page text, so 'similar jobs' and sign-in prompts don't reach the AI. The full text rule from Phase A still holds.
+- The web view must be torn down before scoring starts and when the panel closes. Limit the wait. Measure memory again on a heavy page.
+- Jobs already saved as 'Needs details' because LinkedIn refused should get this once at the next opening. The owner has one.
+- The app's existing web view fallback claims to be Chrome on a Mac. Use the web view's own user agent there too, unless a test shows that breaks a site it was added for.
+
+### 2. Share screenshots
+- The share sheet offers Pipeline for images: one or several, up to 10. Text is read on the device with Vision. The images are not sent anywhere and not kept after reading.
+- Several screenshots of one posting become one text: in the order shared, with the overlap between neighbours removed.
+- The text then goes the same way as shared text: saved first, read, scored, Undo.
+- Nothing links a screenshot to a link shared before. If company and role match a job saved in the last day that has no description, fill that job instead of adding a second one, and say so. When unsure, save separately.
+- Too little text or not a job: 'Saved, needs details' as now, never an invented company or role.
+- Large images: scale down before reading and keep one in memory at a time. Measure with 10 full-size screenshots.
+- Photos and the screenshot editor both share images; the activation rule must cover both and must not hide Pipeline for links, text or pages.
+
+### Checks
+Package tests for both, with canned pages and generated images. Share walks for: a page that refuses the plain request but loads in a web view, a sign-in page, one screenshot, three overlapping screenshots, and a screenshot completing a job saved without text. All earlier walks, package tests and builds. Don't contact LinkedIn from tests. I do the runs on the owner's phone.
+Report 9 after part 1, so I can try it on the phone while you build part 2. Report 10 after part 2.
+
+### 3. 'Save to Pipeline' in the share sheet's action list
+
+Status, 23 December 2026: built, tested on the simulator and confirmed on the owner's phone, not committed.
+
+Asked for by the owner on 23 December 2026. On their phone Pipeline sits behind More in the row of apps, while entries such as 'Find on District', 'Ask ChatGPT' and 'Find products on Amazon' are in the list of actions, visible in LinkedIn without scrolling.
+
+- An iOS action extension called 'Save to Pipeline', with a template icon, that opens the same panel and does exactly what the share extension does: links, text, Safari pages and images. One shared implementation, no second copy of the panel or of the input reading. The share extension stays.
+- Same app group and keychain group, same rule that only the app writes to the store, embedded on iOS only, in the existing scheme.
+- Sharing the same job through both is still one job.
+- Say what iOS does with a newly installed action: whether it shows by itself, where, and whether the owner has to turn it on under Edit Actions.
+- Share walks: the action from Safari on a page and on a link. Check that Pipeline still appears in the row of apps.
