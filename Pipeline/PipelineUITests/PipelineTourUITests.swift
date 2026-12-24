@@ -114,6 +114,9 @@ final class PipelineTourUITests: XCTestCase {
         }
         app = XCUIApplication()
         app.launchArguments = ["-uiTestIsolatedStore"] + extraArguments
+        if let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"], !extraArguments.contains("-appearanceMode") {
+            app.launchArguments += ["-appearanceMode", theme]
+        }
         app.launch()
     }
 
@@ -220,14 +223,44 @@ final class PipelineTourUITests: XCTestCase {
             XCTFail("intro did not appear")
             return
         }
-        shot("onboarding-1")
-        for step in 2...7 {
-            guard app.buttons["Next"].firstMatch.exists else { break }
-            app.buttons["Next"].firstMatch.tap()
-            shot("onboarding-\(step)")
-            app.swipeUp()
-            shot("onboarding-\(step)-lower")
+        for moment in 1...5 { shot("onboarding-opening-\(moment)") }
+        let start = app.buttons["Get started"].firstMatch
+        sleep(3)
+        shot("onboarding-opening")
+        start.tap()
+        let practice = app.buttons["try-save"].firstMatch
+        XCTAssertTrue(practice.waitForExistence(timeout: 5))
+        sleep(1)
+        shot("onboarding-save")
+        practice.tap()
+        shot("onboarding-saving")
+        sleep(2)
+        shot("onboarding-saved")
+        app.buttons["first-run-next"].firstMatch.tap()
+        let add = app.buttons["first-run-add"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        XCTAssertFalse(add.isEnabled, "nothing to add yet")
+        sleep(1)
+        shot("onboarding-add")
+        for (field, value) in [("company", "Tailwind Test"), ("role", "Staff Engineer"), ("location", "Remote")] {
+            app.textFields["first-run-\(field)"].firstMatch.tap()
+            app.typeText(value)
         }
+        shot("onboarding-add-typing")
+        app.typeText("\n")
+        app.buttons["Applied"].firstMatch.tap()
+        add.tap()
+        let finish = app.buttons["first-run-finish"].firstMatch
+        XCTAssertTrue(finish.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Tailwind Test is in"].exists)
+        sleep(2)
+        shot("onboarding-in")
+        finish.tap()
+        XCTAssertTrue(app.buttons["tab-pipeline"].firstMatch.waitForExistence(timeout: 5))
+        shot("onboarding-today")
+        app.buttons["tab-pipeline"].firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Tailwind Test'")).firstMatch.waitForExistence(timeout: 5), "the first job was saved")
+        shot("onboarding-pipeline")
         #endif
     }
 
@@ -547,7 +580,7 @@ extension PipelineTourUITests {
             guard choose("log-activity") else { return }
             if !choose(kind) { _ = choose("Cancel"); continue }
             pages("application-" + slug(kind))
-            if kind == "Interview", choose("Save Activity") { continue }
+            if kind == "Interview", choose("Save activity") { continue }
             _ = choose("Cancel")
         }
         for item in ["Follow up", "Cover letter", "Interview prep", "Interview learnings", "Debrief latest"] {
@@ -661,13 +694,27 @@ extension PipelineTourUITests {
         }
     }
 
+    /// Leaving the first run early, from the opening and from the last form.
     func testCaptureOnboardingPages() throws {
         try launch(extraArguments: ["-hasCompletedOnboarding", "NO"])
-        guard button("Skip Tour").waitForExistence(timeout: 12) else { return }
-        for step in 1...7 {
-            pages("intro-step-\(step)")
-            if step < 7, !choose("Next") { break }
-        }
+        XCTAssertTrue(button("Skip Tour").waitForExistence(timeout: 12))
+        XCTAssertTrue(choose("Skip Tour"))
+        XCTAssertTrue(button("tab-today").waitForExistence(timeout: 5))
+        app.terminate()
+
+        try launch(extraArguments: ["-hasCompletedOnboarding", "NO"])
+        XCTAssertTrue(button("Skip Tour").waitForExistence(timeout: 12))
+        point(0.5, 0.3).tap()
+        sleep(1)
+        shot("intro-hurried")
+        XCTAssertTrue(choose("Get started"))
+        XCTAssertTrue(button("first-run-next").waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertTrue(choose("first-run-next"))
+        XCTAssertTrue(button("I'll do this later").waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertTrue(choose("I'll do this later"))
+        XCTAssertTrue(button("tab-today").waitForExistence(timeout: 5))
     }
 
     func testCapturePrepPages() throws {
@@ -720,19 +767,15 @@ extension PipelineTourUITests {
             if input.isHittable {
                 input.tap()
                 input.typeText("Kubernetes")
-                if choose("Next") {
-                    shot("resume-skill-evidence")
-                    let experience = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Acme'")).firstMatch
-                    if experience.isHittable {
-                        experience.tap()
-                        let bullet = app.textViews.firstMatch
-                        if bullet.isHittable {
-                            bullet.tap()
-                            bullet.typeText("Deployed a sample Go service to Kubernetes.")
-                            if choose("Next") { pages("resume-skill-category") }
-                        }
-                    }
-                }
+                shot("resume-skill-evidence")
+                let bullet = app.textFields["New bullet for this job"].firstMatch
+                XCTAssertTrue(bullet.waitForExistence(timeout: 3))
+                bullet.tap()
+                bullet.typeText("Deployed a sample Go service to Kubernetes.")
+                shot("resume-skill-ready")
+                XCTAssertTrue(button("Add skill").isEnabled)
+                XCTAssertTrue(choose("Add skill"))
+                XCTAssertTrue(input.waitForNonExistence(timeout: 5), "saved and closed")
             }
         }
         try beginCapture()
@@ -904,8 +947,8 @@ extension PipelineTourUITests {
         } else {
             app.staticTexts["Interview"].firstMatch.tap()
         }
-        guard choose("Save Activity"), choose("AI tools"), choose("Interview learnings"),
-              choose("Question bank") else { XCTFail("Could not open Question bank"); return }
+        guard choose("Save activity"), choose("AI tools"), choose("Interview learnings"),
+              choose("segment-Question bank") else { XCTFail("Could not open Question bank"); return }
         pages("application-question-bank")
         for label in ["All categories", "All companies", "All stages"] {
             if choose(label) {
@@ -1288,7 +1331,7 @@ extension PipelineTourUITests {
         guard tap(editor, "job text field") else { return }
         editor.typeText("Tailwind Traders. About the role: You will own the ledger. We offer holiday and a yearly learning budget.")
         shot("needs-details-pasted")
-        guard tap(button("read-job-text"), "Read and score") else { return }
+        guard tap(button("Read and score"), "Read and score") else { return }
         XCTAssertTrue(app.staticTexts["Senior Backend Engineer"].firstMatch.waitForExistence(timeout: 15))
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Match 8'")).firstMatch.waitForExistence(timeout: 15))
         shot("needs-details-filled")
@@ -1670,6 +1713,8 @@ extension PipelineTourUITests {
     }
 
     private func macShot(_ name: String, target: XCUIElement? = nil) {
+        // Without system screen recording, nothing else connects the runner to the window server and screenshots crash.
+        _ = NSApplication.shared
         usleep(280_000)
         macAttach((target ?? surface).screenshot(), name)
     }
@@ -1754,7 +1799,14 @@ extension PipelineTourUITests {
     /// Menu items belong to the app, not the window, and appear a moment after the click.
     private func macMenuItem(_ name: String) -> Bool {
         let item = app.menuItems[name].firstMatch
-        guard item.waitForExistence(timeout: 2) else { app.typeKey(.escape, modifierFlags: []); return false }
+        guard item.waitForExistence(timeout: 2) else {
+            // Some menus open without showing their items to the test, so pick by typing the name.
+            app.typeText(name)
+            app.typeKey(.return, modifierFlags: [])
+            if window.sheets.firstMatch.waitForExistence(timeout: 2) { return true }
+            app.typeKey(.escape, modifierFlags: [])
+            return false
+        }
         item.click()
         return true
     }
@@ -1781,6 +1833,11 @@ extension PipelineTourUITests {
             macPages("application-edit")
             macDismiss()
         }
+    }
+
+    private func macResize(to width: CGFloat) {
+        let corner = macPoint(window, 0, 0).withOffset(CGVector(dx: window.frame.width - 2, dy: window.frame.height - 2))
+        corner.click(forDuration: 0.15, thenDragTo: corner.withOffset(CGVector(dx: width - window.frame.width, dy: 0)))
     }
 
     private func macApplications() {
@@ -1881,13 +1938,60 @@ extension PipelineTourUITests {
             }
         }
         macApplications()
-        app.terminate()
-        try launch(extraArguments: ["-hasCompletedOnboarding", "NO", "-appearanceMode", theme])
-        guard window.waitForExistence(timeout: 10), surface.buttons["Skip Tour"].firstMatch.waitForExistence(timeout: 5) else { return }
-        for step in 1...7 {
-            macPages("onboarding-\(step)")
-            if !macClick("Next") { break }
+    }
+
+    /// A third column in a narrow window turns the sidebar into icons; it is never left half-squeezed.
+    func testMacSidebarWidth() throws {
+        try macLaunchSample()
+        let row = surface.buttons.matching(NSPredicate(format: "label == 'Contacts'")).firstMatch
+        func check(_ when: String) {
+            sleep(1)
+            macShot("sidebar-" + when)
+            let width = row.frame.width
+            XCTAssertTrue(width > 150 || width < 60, "\(when): \(width)pt wide")
         }
+        guard macSection("Contacts") else { XCTFail("no Contacts section"); return }
+        for size in [1070.0, 1300.0] {
+            macResize(to: size)
+            check("\(Int(size))-two")
+        }
+        macResize(to: 1070)
+        XCTAssertTrue(macSection("All Applications"))
+        XCTAssertTrue(macOpenRow("Northwind"))
+        check("1070-three")
+        macResize(to: 1300)
+        check("1300-three")
+        app.terminate()
+    }
+
+    /// The Mac first run, adding a job, then the sections with the new icons.
+    func testMacFirstRun() throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
+        try launch(extraArguments: ["-hasCompletedOnboarding", "NO", "-appearanceMode", theme])
+        guard window.waitForExistence(timeout: 10), surface.buttons["Skip Tour"].firstMatch.waitForExistence(timeout: 5) else {
+            XCTFail("intro did not appear")
+            return
+        }
+        sleep(5)
+        macShot("first-run-opening")
+        XCTAssertTrue(macClick("Get started"))
+        sleep(2)
+        macShot("first-run-browser")
+        XCTAssertTrue(macClick("first-run-next"))
+        sleep(1)
+        for (field, value) in [("company", "Tailwind Test"), ("role", "Staff Engineer"), ("location", "Remote")] {
+            let box = surface.textFields["first-run-\(field)"].firstMatch
+            box.click()
+            box.typeText(value)
+        }
+        macShot("first-run-add")
+        XCTAssertTrue(macClick("first-run-add"))
+        sleep(3)
+        macShot("first-run-in")
+        XCTAssertTrue(macClick("first-run-finish"))
+        sleep(1)
+        macShot("first-run-today")
+        if macClick("Discover") { sleep(1); macShot("first-run-discover") }
         app.terminate()
     }
 }
@@ -1907,7 +2011,7 @@ extension PipelineTourUITests {
             field.typeText(value)
         } else {
             let form = window.sheets.firstMatch
-            guard form.exists, form.buttons["add-to-pipeline"].exists else { return false }
+            guard form.exists, form.buttons["Add to pipeline"].exists else { return false }
             macPoint(form, x, y).click()
             app.typeText(value)
         }
@@ -1966,7 +2070,7 @@ extension PipelineTourUITests {
             guard macClick("log-activity") else { break }
             _ = macClick(kind)
             macPages("activity-" + kind.lowercased())
-            if kind == "Interview", macClick("Save Activity") {
+            if kind == "Interview", macClick("Save activity") {
                 macShot("interview-logged")
             } else { macDismiss() }
         }
@@ -2204,8 +2308,8 @@ extension PipelineTourUITests {
         try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-selectedAIProvider", "OpenAI"])
         guard macSection("All Applications"), macOpenRow("Northwind"), macClick("log-activity") else { return }
         _ = macClick("Interview")
-        guard macClick("Save Activity"), macClick("AI tools"), macMenuItem("Interview learnings") else { return }
-        if macClick("Question bank") { macPages("interview-question-bank") }
+        guard macClick("Save activity"), macClick("AI tools"), macMenuItem("Interview learnings") else { return }
+        if macClick("segment-Question bank") { macPages("interview-question-bank") }
         app.terminate()
     }
 }
