@@ -4,6 +4,12 @@ import PipelineKit
 
 private typealias DS = DesignSystem
 
+enum SidebarMetrics {
+    static let railWidth: CGFloat = 64
+    /// Below this the names and counts no longer fit.
+    static let namesNeed: CGFloat = 180
+}
+
 #if os(macOS)
 import AppKit
 
@@ -21,33 +27,24 @@ struct SidebarView: View {
     let offeredCount: Int
     let isOfferComparisonEnabled: Bool
 
+    /// Too narrow for names: icons only, with the names as tooltips.
+    @State private var isRail = false
+
     private var canCompareOffers: Bool {
         offeredCount >= 2 && isOfferComparisonEnabled
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: isRail ? .center : .leading, spacing: 18) {
             HStack(spacing: 9) {
-                Icon(.pipeline, size: 16)
-                    .foregroundStyle(DS.Colors.onInk)
-                    .frame(width: 26, height: 26)
-                    .background(DS.Colors.ink, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                Text("Pipeline").typography(.headline).foregroundStyle(DS.Colors.ink)
+                AppMark(side: 26)
+                if !isRail { Text("Pipeline").typography(.headline).foregroundStyle(DS.Colors.ink).lineLimit(1) }
             }
-            .padding(.horizontal, 6)
-            .accessibilityElement(children: .combine)
+            .padding(.horizontal, isRail ? 0 : 6)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Pipeline")
 
-            Button {
-                showingAddApplication = true
-            } label: {
-                HStack {
-                    Text("New application")
-                    Spacer()
-                    Text("⌘N").fontWeight(.medium).opacity(0.6)
-                }
-            }
-            .buttonStyle(.ink)
-            .sidebarHandCursor()
+            newApplicationButton
 
             VStack(spacing: 2) {
                 item(.today, count: todayCount, destination: .today)
@@ -57,11 +54,15 @@ struct SidebarView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Toolkit")
-                    .typography(.caption)
-                    .foregroundStyle(DS.Colors.ink3)
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 4)
+                if isRail {
+                    Hairline().padding(.horizontal, 8).padding(.bottom, 6)
+                } else {
+                    Text("Toolkit")
+                        .typography(.caption)
+                        .foregroundStyle(DS.Colors.ink3)
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 4)
+                }
                 SidebarItem(icon: .resume, title: "Resume", isOn: selectedDestination == .resume) {
                     selectedDestination = .resume
                 }
@@ -85,11 +86,42 @@ struct SidebarView: View {
                 showingSettings = true
             }
         }
-        .padding(.horizontal, 14)
+        .environment(\.sidebarIsRail, isRail)
+        .padding(.horizontal, isRail ? 8 : 14)
         .padding(.top, 20)
         .padding(.bottom, 14)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(DS.Colors.sidebar)
+        .onGeometryChange(for: Bool.self) { $0.size.width < SidebarMetrics.namesNeed } action: { isRail = $0 }
+    }
+
+    @ViewBuilder
+    private var newApplicationButton: some View {
+        if isRail {
+            Button { showingAddApplication = true } label: {
+                Icon(.add, size: 16)
+                    .foregroundStyle(DS.Colors.onInk)
+                    .frame(width: 34, height: 34)
+                    .background(DS.Colors.ink, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .sidebarHandCursor()
+            .help("New application")
+            .accessibilityLabel("New application")
+        } else {
+            Button {
+                showingAddApplication = true
+            } label: {
+                HStack {
+                    Text("New application")
+                    Spacer()
+                    Text("⌘N").fontWeight(.medium).opacity(0.6)
+                }
+            }
+            .buttonStyle(.ink)
+            .sidebarHandCursor()
+        }
     }
 
     private func item(_ section: AppSection, count: Int?, destination: MainDestination) -> some View {
@@ -112,6 +144,17 @@ struct SidebarView: View {
     }
 }
 
+private struct SidebarIsRailKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var sidebarIsRail: Bool {
+        get { self[SidebarIsRailKey.self] }
+        set { self[SidebarIsRailKey.self] = newValue }
+    }
+}
+
 /// One sidebar row: icon, name and an optional count or shortcut hint.
 private struct SidebarItem: View {
     var icon: AppIcon?
@@ -123,6 +166,7 @@ private struct SidebarItem: View {
     let action: () -> Void
     @State private var isHovering = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.sidebarIsRail) private var isRail
 
     init(icon: AppIcon, title: String, count: Int? = nil, hint: String? = nil, isOn: Bool, action: @escaping () -> Void) {
         self.icon = icon
@@ -146,25 +190,28 @@ private struct SidebarItem: View {
             HStack(spacing: 10) {
                 Group {
                     if let section {
-                        SectionIcon(section: section, size: 18, filled: isOn)
+                        Icon(section.icon, size: 18, filled: isOn)
                     } else if let icon {
                         Icon(icon, size: 18, filled: isOn)
                     }
                 }
                 .foregroundStyle(isOn ? DS.Colors.ink : DS.Colors.ink2)
-                Text(title)
-                    .font(.system(size: 13.5, weight: isOn ? .semibold : .medium))
-                    .foregroundStyle(isOn ? DS.Colors.ink : DS.Colors.ink2)
-                Spacer(minLength: 0)
-                if let trailing {
-                    Text(trailing)
-                        .font(.system(size: 12, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(DS.Colors.ink3)
+                if !isRail {
+                    Text(title)
+                        .font(.system(size: 13.5, weight: isOn ? .semibold : .medium))
+                        .foregroundStyle(isOn ? DS.Colors.ink : DS.Colors.ink2)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if let trailing {
+                        Text(trailing)
+                            .font(.system(size: 12, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(DS.Colors.ink3)
+                    }
                 }
             }
-            .padding(.horizontal, 10)
-            .frame(height: 34)
+            .padding(.horizontal, isRail ? 0 : 10)
+            .frame(width: isRail ? 40 : nil, height: 34)
             .background {
                 if isOn || (isHovering && isEnabled) {
                     RoundedRectangle(cornerRadius: 9, style: .continuous).fill(DS.Colors.inset)
@@ -176,6 +223,8 @@ private struct SidebarItem: View {
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .sidebarHandCursor()
+        .help(isRail ? title : "")
+        .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
         .accessibilityValue(count.map { "\($0)" } ?? "")
     }

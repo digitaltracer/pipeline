@@ -46,6 +46,9 @@ struct MainView: View {
     @State private var viewModel = ApplicationListViewModel()
     @State private var contactsViewModel = ContactsListViewModel()
     @State private var viewMode: ViewMode = .grid
+    /// Whether the window is too narrow for the sidebar's names beside the other columns.
+    @State private var usesRail = false
+    @State private var windowWidth: CGFloat = 0
 #if os(macOS)
     @State private var escapeKeyMonitor: Any?
 #endif
@@ -153,6 +156,10 @@ struct MainView: View {
 
     private var shouldShowContactDetail: Bool {
         selectedDestination == .contacts && selectedContact != nil
+    }
+
+    private func updateRail() {
+        usesRail = windowWidth < 200 + 520 + (shouldShowDetailColumn ? Constants.Detail.minWidth : 0)
     }
 
     private var shouldShowDetailColumn: Bool {
@@ -424,7 +431,8 @@ struct MainView: View {
             offeredCount: offeredApplications.count,
             isOfferComparisonEnabled: isOfferComparisonEnabled
         )
-        .navigationSplitViewColumnWidth(min: 200, ideal: 232, max: 280)
+        .toolbar(removing: onboardingStore.isPresentingIntro || usesRail ? .sidebarToggle : nil)
+        .navigationSplitViewColumnWidth(min: usesRail ? SidebarMetrics.railWidth : 200, ideal: usesRail ? SidebarMetrics.railWidth : 232, max: usesRail ? SidebarMetrics.railWidth : 280)
     }
 
     @ViewBuilder
@@ -490,6 +498,8 @@ struct MainView: View {
                 }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0; updateRail() }
+        .onChange(of: shouldShowDetailColumn) { updateRail() }
         .sheet(isPresented: $showingAddApplication) {
             AddApplicationView(
                 settingsViewModel: settingsViewModel,
