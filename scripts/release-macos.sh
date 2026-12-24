@@ -16,7 +16,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # CURRENT_PROJECT_VERSION entries in Pipeline.xcodeproj/project.pbxproj
 # are only used for direct Xcode builds (Cmd+R).
 # ---------------------------------------------------------------------------
-RELEASE_MARKETING_VERSION="0.9"
+RELEASE_MARKETING_VERSION="0.10"
 RELEASE_BUILD_NUMBER="$(date +%y%m%d%H%M)"
 
 usage() {
