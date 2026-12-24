@@ -1648,8 +1648,8 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = NO;
-				GOOGLE_CLIENT_ID = "914671014331-6khfb5eu6351prkgsp17q0la2tsnkvt4.apps.googleusercontent.com";
-				GOOGLE_REVERSED_CLIENT_ID = "com.googleusercontent.apps.914671014331-6khfb5eu6351prkgsp17q0la2tsnkvt4";
+				GOOGLE_CLIENT_ID = "796134860115-p716h824tkjpc23pstntne4k01cr6j0h.apps.googleusercontent.com";
+				GOOGLE_REVERSED_CLIENT_ID = "com.googleusercontent.apps.796134860115-p716h824tkjpc23pstntne4k01cr6j0h";
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
@@ -1689,8 +1689,8 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = NO;
-				GOOGLE_CLIENT_ID = "914671014331-6khfb5eu6351prkgsp17q0la2tsnkvt4.apps.googleusercontent.com";
-				GOOGLE_REVERSED_CLIENT_ID = "com.googleusercontent.apps.914671014331-6khfb5eu6351prkgsp17q0la2tsnkvt4";
+				GOOGLE_CLIENT_ID = "796134860115-p716h824tkjpc23pstntne4k01cr6j0h.apps.googleusercontent.com";
+				GOOGLE_REVERSED_CLIENT_ID = "com.googleusercontent.apps.796134860115-p716h824tkjpc23pstntne4k01cr6j0h";
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
