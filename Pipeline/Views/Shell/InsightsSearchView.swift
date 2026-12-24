@@ -395,27 +395,28 @@ private struct SearchReadPanel: View {
             VStack(alignment: .leading, spacing: DS.Spacing.xs) {
                 Text("This week's read")
                     .font(.system(size: DS.dense(12, mac: 11.5), weight: .semibold))
-                    .opacity(0.7)
+                    .foregroundStyle(DS.Colors.ink3)
                 Text(insight.title)
                     .typography(DS.dense(.headline, mac: .title))
+                    .foregroundStyle(DS.Colors.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
             #if os(macOS)
             if !insight.body.isEmpty {
                 Text(insight.body)
                     .font(.system(size: 13))
-                    .opacity(0.78)
+                    .foregroundStyle(DS.Colors.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             #endif
             Button("Open this week", action: onOpen)
-                .buttonStyle(.ink)
+                .buttonStyle(.quiet)
                 .controlSize(DS.dense(.regular, mac: .small))
         }
         .padding(DS.dense(18, mac: 22))
         .frame(maxWidth: .infinity, maxHeight: DS.dense(nil, mac: .infinity), alignment: .topLeading)
-        .inverseSurface()
+        .appCard(cornerRadius: DS.Radius.card, shadow: false)
     }
 }
 

@@ -1,132 +1,214 @@
 import SwiftUI
 
-/// Phosphor icons (MIT, see Resources/Phosphor-LICENSE.txt) named by meaning; raw values are Phosphor names.
-enum AppIcon: String, CaseIterable {
+/// Icons named by meaning. Pipeline's own drawings live in Assets.xcassets/Line, with four from Phosphor (MIT, see Resources/Phosphor-LICENSE.txt); everything else is an SF Symbol.
+enum AppIcon: CaseIterable {
     // Sections
-    case today = "calendar-blank"
-    case pipeline = "kanban"
-    case discover = "binoculars"
-    case insights = "chart-line-up"
-    case toolkit = "toolbox"
-    case settings = "gear-six"
+    case today
+    case pipeline
+    case discover
+    case insights
+    case toolkit
+    case settings
 
     // Toolkit and settings
-    case resume = "file-text"
-    case prep = "graduation-cap"
-    case contacts = "users"
-    case compareOffers = "scales"
-    case integrations = "plugs"
-    case notifications = "bell"
-    case appearance = "circle-half"
-    case lock = "lock"
-    case security = "shield-check"
-    case cloudSync = "cloud"
-    case profile = "user"
-    case faceID = "scan-smiley"
-    case touchID = "fingerprint"
-    case apiKey = "key"
-    case aiModel = "robot"
-    case cpu = "cpu"
-    case spend = "coins"
-    case billing = "receipt"
-    case lightMode = "sun"
-    case darkMode = "moon"
-    case systemAppearance = "monitor"
-    case textSize = "text-aa"
+    case resume
+    case prep
+    case contacts
+    case compareOffers
+    case integrations
+    case notifications
+    case appearance
+    case lock
+    case security
+    case cloudSync
+    case profile
+    case faceID
+    case touchID
+    case apiKey
+    case aiModel
+    case cpu
+    case spend
+    case billing
+    case lightMode
+    case darkMode
+    case systemAppearance
+    case textSize
 
     // Actions
-    case add = "plus"
-    case remove = "minus"
-    case search = "magnifying-glass"
-    case sortFilter = "sliders-horizontal"
-    case funnel = "funnel-simple"
-    case more = "dots-three"
-    case ai = "sparkle"
-    case tailor = "magic-wand"
-    case edit = "pencil-simple"
-    case archive = "archive"
-    case delete = "trash"
-    case copy = "copy"
-    case close = "x"
-    case check = "check"
-    case refresh = "arrows-clockwise"
-    case send = "paper-plane-tilt"
-    case save = "bookmark-simple"
-    case link = "link"
-    case openExternal = "arrow-up-right"
-    case next = "arrow-right"
-    case compare = "arrows-left-right"
-    case download = "download-simple"
-    case upload = "upload-simple"
-    case export = "export"
-    case start = "play"
-    case stop = "stop"
-    case view = "eye"
-    case favorite = "star"
-    case addContact = "user-plus"
+    case add
+    case remove
+    case search
+    case sortFilter
+    case funnel
+    case more
+    case ai
+    case tailor
+    case edit
+    case archive
+    case delete
+    case copy
+    case close
+    case check
+    case refresh
+    case send
+    case save
+    case link
+    case openExternal
+    case next
+    case compare
+    case download
+    case upload
+    case export
+    case start
+    case stop
+    case view
+    case favorite
+    case addContact
 
     // Navigation
-    case forward = "caret-right"
-    case back = "caret-left"
-    case expand = "caret-down"
+    case forward
+    case back
+    case expand
 
     // Content
-    case list = "list-bullets"
-    case tasks = "list-checks"
-    case table = "table"
-    case breakdown = "chart-pie-slice"
-    case article = "article"
-    case note = "note"
-    case email = "envelope-simple"
-    case call = "phone"
-    case conversation = "chats-circle"
-    case message = "chat-text"
-    case voice = "microphone"
-    case handle = "at"
-    case company = "buildings"
-    case location = "map-pin"
-    case website = "globe-simple"
-    case salary = "currency-dollar"
-    case time = "clock"
-    case history = "clock-counter-clockwise"
-    case scheduled = "calendar-check"
-    case pending = "hourglass"
-    case goal = "target"
-    case focus = "crosshair"
-    case priority = "flag"
-    case offer = "seal-check"
-    case referral = "handshake"
-    case inbox = "tray"
-    case learn = "book-open"
-    case practice = "hammer"
-    case box = "package"
-    case code = "code"
-    case tip = "lightbulb"
-    case quick = "lightning"
+    case list
+    case tasks
+    case table
+    case breakdown
+    case article
+    case note
+    case email
+    case call
+    case conversation
+    case message
+    case voice
+    case handle
+    case company
+    case location
+    case website
+    case salary
+    case time
+    case history
+    case scheduled
+    case pending
+    case goal
+    case focus
+    case priority
+    case followUp
+    case offer
+    case referral
+    case inbox
+    case learn
+    case practice
+    case box
+    case code
+    case tip
+    case quick
 
     // Status
-    case success = "check-circle"
-    case failure = "x-circle"
-    case info = "info"
-    case help = "question"
-    case warning = "warning"
+    case success
+    case failure
+    case info
+    case help
+    case warning
 
-    enum Weight {
-        case regular, bold, fill
-    }
-
-    func image(_ weight: Weight = .regular) -> Image {
-        let name: String
-        switch weight {
-        case .regular: name = rawValue
-        case .bold: name = "\(rawValue)-bold"
-        case .fill: name = "\(rawValue)-fill"
+    /// The SF Symbol to show, or nil for one of Pipeline's own drawings.
+    private var symbol: String? {
+        switch self {
+        case .integrations: "powerplug"
+        case .appearance: "circle.lefthalf.filled"
+        case .lock: "lock"
+        case .security: "checkmark.shield"
+        case .cloudSync: "cloud"
+        case .profile: "person"
+        case .faceID: "faceid"
+        case .touchID: "touchid"
+        case .apiKey: "key"
+        case .aiModel: "brain"
+        case .cpu: "cpu"
+        case .spend: "dollarsign.circle"
+        case .billing: "doc.plaintext"
+        case .lightMode: "sun.max"
+        case .darkMode: "moon"
+        case .systemAppearance: "desktopcomputer"
+        case .textSize: "textformat.size"
+        case .add: "plus"
+        case .remove: "minus"
+        case .search: "magnifyingglass"
+        case .sortFilter: "slider.horizontal.3"
+        case .funnel: "line.3.horizontal.decrease"
+        case .more: "ellipsis"
+        case .tailor: "wand.and.stars"
+        case .edit: "pencil"
+        case .archive: "archivebox"
+        case .delete: "trash"
+        case .copy: "doc.on.doc"
+        case .close: "xmark"
+        case .check: "checkmark"
+        case .refresh: "arrow.clockwise"
+        case .send: "paperplane"
+        case .link: "link"
+        case .openExternal: "arrow.up.right"
+        case .next: "arrow.right"
+        case .compare: "arrow.left.arrow.right"
+        case .download: "square.and.arrow.down"
+        case .upload: "square.and.arrow.up"
+        case .export: "square.and.arrow.up"
+        case .start: "play"
+        case .stop: "stop"
+        case .view: "eye"
+        case .favorite: "star"
+        case .addContact: "person.badge.plus"
+        case .forward: "chevron.right"
+        case .back: "chevron.left"
+        case .expand: "chevron.down"
+        case .list: "list.bullet"
+        case .tasks: "checklist"
+        case .table: "tablecells"
+        case .breakdown: "chart.pie"
+        case .article: "doc.text"
+        case .note: "note.text"
+        case .email: "envelope"
+        case .call: "phone"
+        case .conversation: "bubble.left.and.bubble.right"
+        case .message: "text.bubble"
+        case .voice: "mic"
+        case .handle: "at"
+        case .company: "building.2"
+        case .website: "globe"
+        case .time: "clock"
+        case .history: "clock.arrow.circlepath"
+        case .pending: "hourglass"
+        case .goal: "target"
+        case .focus: "scope"
+        case .priority: "flag"
+        case .offer: "checkmark.seal"
+        case .inbox: "tray"
+        case .learn: "book"
+        case .practice: "hammer"
+        case .box: "shippingbox"
+        case .code: "chevron.left.forwardslash.chevron.right"
+        case .tip: "lightbulb"
+        case .quick: "bolt"
+        case .success: "checkmark.circle"
+        case .failure: "xmark.circle"
+        case .info: "info.circle"
+        case .help: "questionmark.circle"
+        case .warning: "exclamationmark.triangle"
+        case .today, .pipeline, .discover, .insights, .toolkit, .settings, .save, .ai, .resume, .prep, .contacts, .compareOffers, .scheduled, .followUp, .referral, .notifications, .location, .salary: nil
         }
-        return Image("Phosphor/\(name)").renderingMode(.template)
     }
+
+    /// For menus and labels, which size the image themselves.
+    func image(bold: Bool = false) -> Image {
+        if let symbol { return Image(systemName: symbol) }
+        return Image("Line/\(self)\(bold ? "-bold" : "")").renderingMode(.template)
+    }
+
+    fileprivate var isSymbol: Bool { symbol != nil }
 }
 
-/// A Phosphor glyph at a design size: bold at 16pt and under, fill when it marks the current section.
+/// An icon at a design size, heavier at 17pt and under and when it marks the current section.
 struct Icon: View {
     let icon: AppIcon
     let designSize: CGFloat
@@ -140,11 +222,20 @@ struct Icon: View {
         _size = ScaledMetric(wrappedValue: size, relativeTo: .body)
     }
 
+    private var isBold: Bool { filled || designSize <= 17 }
+
     var body: some View {
-        icon.image(filled ? .fill : (designSize <= 17 ? .bold : .regular))
-            .resizable()
-            .scaledToFit()
+        glyph
             .frame(width: size, height: size)
             .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var glyph: some View {
+        if icon.isSymbol {
+            icon.image().font(.system(size: size * 0.8, weight: isBold ? .semibold : .regular))
+        } else {
+            icon.image(bold: isBold).resizable().scaledToFit()
+        }
     }
 }

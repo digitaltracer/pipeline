@@ -132,8 +132,8 @@ struct DiscoverPostingCard: View {
                     .lineLimit(3)
             }
             HStack(spacing: DS.Spacing.sm) {
-                Button("Save", action: onSave).buttonStyle(.ink)
-                Button("Dismiss", action: onDismiss).buttonStyle(.quiet)
+                Button("Save", action: onSave).buttonStyle(.quiet)
+                Button("Dismiss", action: onDismiss).buttonStyle(.ghost)
                 Spacer(minLength: DS.Spacing.sm)
                 DiscoverEligibility(eligibility: job.eligibility).typography(.caption)
             }

@@ -472,7 +472,7 @@ private struct TodayMacLayout: View {
     }
 }
 
-/// The latest weekly digest's first insight, as an ink panel.
+/// The latest weekly digest's first insight.
 private struct TodayWeeksRead: View {
     @Query(sort: \WeeklyDigestSnapshot.weekStart, order: .reverse) private var digests: [WeeklyDigestSnapshot]
     let onOpen: () -> Void
@@ -480,18 +480,18 @@ private struct TodayWeeksRead: View {
     var body: some View {
         if let insight = digests.first?.sortedInsights.first {
             VStack(alignment: .leading, spacing: 10) {
-                Text("This week's read").font(.system(size: 11.5, weight: .semibold)).opacity(0.7)
-                Text(insight.title).font(.system(size: 17, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                Text("This week's read").typography(.caption).foregroundStyle(DS.Colors.ink3)
+                Text(insight.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(DS.Colors.ink).fixedSize(horizontal: false, vertical: true)
                 if !insight.body.isEmpty {
-                    Text(insight.body).font(.system(size: 12.5)).opacity(0.78).fixedSize(horizontal: false, vertical: true)
+                    Text(insight.body).font(.system(size: 12.5)).foregroundStyle(DS.Colors.ink2).fixedSize(horizontal: false, vertical: true)
                 }
                 Button("Open this week", action: onOpen)
-                    .buttonStyle(.ink)
+                    .buttonStyle(.quiet)
                     .padding(.top, 6)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .inverseSurface()
+            .appCard(cornerRadius: DS.Radius.card, shadow: false)
         }
     }
 }

@@ -914,7 +914,7 @@ private enum ImportText {
     static func sourceIcon(_ kind: PipelineImportSource.Kind?) -> AppIcon {
         switch kind {
         case .email: return .email
-        case .calendar: return .today
+        case .calendar: return .scheduled
         case .web: return .website
         case .linkedin: return .conversation
         case .other, nil: return .inbox

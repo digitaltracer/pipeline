@@ -287,6 +287,7 @@ struct DiscoverView: View {
                 }
             }
             .buttonStyle(.quiet)
+            .fixedSize()
             .accessibilityIdentifier("Watchlist")
             Button { refresh() } label: {
                 HStack(spacing: 6) {
@@ -295,6 +296,7 @@ struct DiscoverView: View {
                 }
             }
             .buttonStyle(.quiet)
+            .fixedSize()
             .disabled(coordinator.isRunning || !hasSources)
             .help("Check the boards for new postings")
         }

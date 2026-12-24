@@ -70,7 +70,7 @@ struct DateField: View {
         HStack(spacing: 0) {
             Button { isOpen = true } label: {
                 HStack(spacing: 7) {
-                    Icon(.today, size: 15).foregroundStyle(DS.Colors.ink3)
+                    Icon(.scheduled, size: 15).foregroundStyle(DS.Colors.ink3)
                     if let date {
                         Text(DateFieldFormat.title(date, showsTime: kind.showsTime)).foregroundStyle(DS.Colors.ink)
                         if !kind.showsTime, let hint = DatePhraseParser.relativeLabel(for: date) {

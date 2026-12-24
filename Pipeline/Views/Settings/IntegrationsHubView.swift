@@ -313,7 +313,7 @@ private struct IntegrationsHubView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.dense(20, mac: 18)) {
             busyBanner
-            providerHeading(.today, "Google Calendar")
+            providerHeading(.scheduled, "Google Calendar")
             googleAccountSection
             googleCalendarCoverageSection
             googleReviewQueueSection

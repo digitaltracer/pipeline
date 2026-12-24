@@ -194,7 +194,7 @@ struct PrivacyPolicyView: View {
         VStack(alignment: .leading, spacing: 20) {
             if let updatedAt = document.lastUpdated {
                 HStack(spacing: 8) {
-                    Icon(.today, size: 16)
+                    Icon(.scheduled, size: 16)
                         .foregroundStyle(DesignSystem.Colors.ink)
                     Text(updatedAt)
                         .typography(.body).fontWeight(.medium)

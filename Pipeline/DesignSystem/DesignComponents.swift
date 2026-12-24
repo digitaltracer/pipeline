@@ -2,29 +2,6 @@ import SwiftUI
 
 private typealias DS = DesignSystem
 
-// MARK: - Inverse surface
-
-private struct InverseSurfaceKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-extension EnvironmentValues {
-    /// True inside an ink panel, where buttons and text flip to on-ink.
-    var isInverseSurface: Bool {
-        get { self[InverseSurfaceKey.self] }
-        set { self[InverseSurfaceKey.self] = newValue }
-    }
-}
-
-extension View {
-    /// The ink panel used for the one thing that matters next.
-    func inverseSurface() -> some View {
-        foregroundStyle(DS.Colors.onInk)
-            .background(DS.Colors.ink, in: RoundedRectangle(cornerRadius: DS.dense(22, mac: 16), style: .continuous))
-            .environment(\.isInverseSurface, true)
-    }
-}
-
 // MARK: - Rows and hairlines
 
 /// One row of a card: 12pt gaps, 14 by 16 padding, at least 44pt tall.
@@ -47,7 +24,7 @@ struct Hairline: View {
 
 // MARK: - Buttons
 
-/// Ink for the primary action, quiet for secondary, ghost for dismissive. Honours control size and disabled state.
+/// Ink is filled, for the one thing to do next on a screen; quiet is an outline; ghost is plain text.
 struct PipelineButtonStyle: ButtonStyle {
     enum Variant { case ink, quiet, ghost }
     let variant: Variant
@@ -68,40 +45,44 @@ private struct PipelineButtonBody: View {
     let variant: PipelineButtonStyle.Variant
     @Environment(\.controlSize) private var controlSize
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.isInverseSurface) private var isInverse
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
 
-    private var metrics: (height: CGFloat, font: CGFloat, padding: CGFloat, radius: CGFloat) {
+    private var metrics: (height: CGFloat, font: CGFloat, padding: CGFloat) {
         switch controlSize {
-        case .mini, .small: DS.dense((32, 13, 12, 10), mac: (24, 12, 9, 7))
-        case .large, .extraLarge: DS.dense((52, 17, 22, 16), mac: (40, 15, 16, 10))
-        default: DS.dense((44, 15, 18, 14), mac: (32, 13, 12, 9))
+        case .mini, .small: DS.dense((34, 13, 13), mac: (24, 12, 10))
+        case .large, .extraLarge: DS.dense((52, 17, 24), mac: (40, 15, 20))
+        default: DS.dense((44, 15, 18), mac: (32, 13, 14))
         }
     }
 
     private var colors: (background: Color, foreground: Color) {
-        switch (variant, isInverse) {
-        case (.ink, false): (DS.Colors.ink, DS.Colors.onInk)
-        case (.ink, true): (DS.Colors.onInk, DS.Colors.ink)
-        case (.quiet, false): (DS.Colors.inset, DS.Colors.ink)
-        case (.quiet, true): (Color.gray.opacity(0.28), DS.Colors.onInk)
-        case (.ghost, false): (.clear, DS.Colors.ink)
-        case (.ghost, true): (.clear, DS.Colors.onInk)
+        switch variant {
+        case .ink: (DS.Colors.ink, DS.Colors.onInk)
+        case .quiet: (.clear, DS.Colors.ink)
+        case .ghost: (.clear, DS.Colors.ink2)
         }
     }
 
     var body: some View {
         let m = metrics
         configuration.label
-            .font(.system(size: m.font * scale, weight: .semibold))
+            .font(.system(size: m.font * scale, weight: variant == .ghost ? .medium : .semibold))
             .multilineTextAlignment(.center)
+            #if os(macOS)
+            .lineLimit(1)
+            #endif
             .padding(.horizontal, m.padding)
             .padding(.vertical, 4)
             .frame(minHeight: m.height * scale)
             .foregroundStyle(colors.foreground)
-            .background(colors.background, in: RoundedRectangle(cornerRadius: m.radius, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: m.radius, style: .continuous))
+            .background(colors.background, in: Capsule())
+            .overlay {
+                if variant == .quiet {
+                    Capsule().strokeBorder(DS.Colors.line2, lineWidth: 1.25)
+                }
+            }
+            .contentShape(Capsule())
             .opacity(isEnabled ? (configuration.isPressed && reduceMotion ? 0.7 : 1) : 0.38)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .animation(DS.Motion.ease(0.15), value: configuration.isPressed)
@@ -657,7 +638,7 @@ private struct ZoomDestination: ViewModifier {
     }
 }
 
-/// A label with a Phosphor icon instead of an SF Symbol.
+/// A label with one of the app's icons.
 struct AppLabel: View {
     let title: String
     let icon: AppIcon

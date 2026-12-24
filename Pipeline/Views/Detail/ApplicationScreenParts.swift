@@ -116,8 +116,6 @@ struct ApplicationStageCard: View {
                     .padding(.vertical, 14)
             }
         }
-        .padding(.horizontal, DS.Spacing.md + 4)
-        .appCard(cornerRadius: DS.Radius.card, shadow: true)
     }
 
     @ViewBuilder
@@ -256,32 +254,44 @@ struct ApplicationNext {
     }
 }
 
-/// The ink panel for the next interview or follow-up.
+/// The next interview or follow-up, with the screen's one filled button.
 struct ApplicationNextPanel: View {
     let next: ApplicationNext
     let onInterviewPrep: () -> Void
     let onDraftFollowUp: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Next").font(.system(size: 12, weight: .semibold)).opacity(0.7)
-            Text(next.title).typography(.headline).fixedSize(horizontal: false, vertical: true)
-            if !next.detail.isEmpty {
-                Text(next.detail).typography(.footnote).opacity(0.78).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: DS.Spacing.sm) {
-                if next.isInterview {
-                    Button { onInterviewPrep() } label: { Text("Interview prep").frame(maxWidth: .infinity) }
-                        .buttonStyle(.ink)
+        VStack(alignment: .leading, spacing: DS.Spacing.md) {
+            HStack(alignment: .top, spacing: DS.Spacing.ms) {
+                Icon(next.isInterview ? .scheduled : .followUp, size: 22).foregroundStyle(DS.Colors.ink)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(next.title).typography(.headline).foregroundStyle(DS.Colors.ink)
+                    if !next.detail.isEmpty {
+                        Text(next.detail).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                    }
                 }
-                Button { onDraftFollowUp() } label: { Text("Draft follow-up").frame(maxWidth: .infinity) }
-                    .buttonStyle(next.isInterview ? .quiet : .ink)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.top, DS.Spacing.ms)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { buttons }
+                VStack(alignment: .leading, spacing: 6) { buttons }
+            }
         }
-        .padding(DS.Spacing.ml)
+        .padding(DS.dense(18, mac: 16))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .inverseSurface()
+        .appCard(cornerRadius: DS.Radius.card, shadow: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Next")
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        if next.isInterview {
+            Button("Interview prep", action: onInterviewPrep).buttonStyle(.ink)
+            Button("Draft follow-up", action: onDraftFollowUp).buttonStyle(.ghost)
+        } else {
+            Button("Draft follow-up", action: onDraftFollowUp).buttonStyle(.ink)
+        }
     }
 }
 

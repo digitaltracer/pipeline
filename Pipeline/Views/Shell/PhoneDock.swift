@@ -2,32 +2,6 @@ import SwiftUI
 
 private typealias DS = DesignSystem
 
-/// A section's icon; Today's calendar carries the real day of the month.
-struct SectionIcon: View {
-    let section: AppSection
-    var size: CGFloat = 24
-    var filled = false
-
-    var body: some View {
-        if section == .today {
-            TimelineView(.everyMinute) { context in
-                Icon(.today, size: size, filled: filled)
-                    .overlay {
-                        Text("\(Calendar.current.component(.day, from: context.date))")
-                            .font(.system(size: size * 0.39, weight: .bold))
-                            .monospacedDigit()
-                            .tracking(-size * 0.008)
-                            .foregroundStyle(filled ? AnyShapeStyle(DS.Colors.surface) : AnyShapeStyle(.foreground))
-                            .offset(y: size * 0.09)
-                            .accessibilityHidden(true)
-                    }
-            }
-        } else {
-            Icon(section.icon, size: size, filled: filled)
-        }
-    }
-}
-
 /// The iPhone dock: five sections on the 20pt margins, only the current one named, and the add button inside its trailing end.
 struct PhoneDock: View {
     @Binding var selection: AppSection
@@ -65,7 +39,7 @@ struct PhoneDock: View {
             withAnimation(DS.Motion.standard(0.4, reduceMotion: reduceMotion)) { selection = section }
         } label: {
             HStack(spacing: 6) {
-                SectionIcon(section: section, filled: isOn)
+                Icon(section.icon, size: 24, filled: isOn)
                     .overlay(alignment: .topTrailing) {
                         if (badges[section] ?? 0) > 0 {
                             Circle().fill(DS.Colors.ink).frame(width: 7, height: 7).offset(x: 3, y: -1)
