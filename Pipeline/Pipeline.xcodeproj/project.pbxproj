@@ -60,6 +60,7 @@
 		D61000000000000000005001 /* PipelineRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D61000000000000000000001 /* PipelineRow.swift */; };
 		D61000000000000000005002 /* PipelineSortFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D61000000000000000000002 /* PipelineSortFilter.swift */; };
 		D60000000000000000000031 /* TodayAgenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000011 /* TodayAgenda.swift */; };
+		D600000000000000000000F2 /* TodayQuiet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D600000000000000000000F1 /* TodayQuiet.swift */; };
 		D60000000000000000000032 /* TodayActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000012 /* TodayActions.swift */; };
 		D60000000000000000000033 /* TodayRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000013 /* TodayRows.swift */; };
 		D60000000000000000000034 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000014 /* TodayView.swift */; };
@@ -336,6 +337,7 @@
 		D61000000000000000000001 /* PipelineRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineRow.swift; sourceTree = "<group>"; };
 		D61000000000000000000002 /* PipelineSortFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineSortFilter.swift; sourceTree = "<group>"; };
 		D60000000000000000000011 /* TodayAgenda.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayAgenda.swift; sourceTree = "<group>"; };
+		D600000000000000000000F1 /* TodayQuiet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayQuiet.swift; sourceTree = "<group>"; };
 		D60000000000000000000012 /* TodayActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayActions.swift; sourceTree = "<group>"; };
 		D60000000000000000000013 /* TodayRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayRows.swift; sourceTree = "<group>"; };
 		D60000000000000000000014 /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
@@ -568,6 +570,7 @@
 				D61000000000000000000001 /* PipelineRow.swift */,
 				D61000000000000000000002 /* PipelineSortFilter.swift */,
 				D60000000000000000000011 /* TodayAgenda.swift */,
+				D600000000000000000000F1 /* TodayQuiet.swift */,
 				D60000000000000000000012 /* TodayActions.swift */,
 				D60000000000000000000013 /* TodayRows.swift */,
 				D60000000000000000000014 /* TodayView.swift */,
@@ -1386,6 +1389,7 @@
 				D61000000000000000005001 /* PipelineRow.swift in Sources */,
 				D61000000000000000005002 /* PipelineSortFilter.swift in Sources */,
 				D60000000000000000000031 /* TodayAgenda.swift in Sources */,
+				D600000000000000000000F2 /* TodayQuiet.swift in Sources */,
 				D60000000000000000000032 /* TodayActions.swift in Sources */,
 				D60000000000000000000033 /* TodayRows.swift in Sources */,
 				D60000000000000000000034 /* TodayView.swift in Sources */,

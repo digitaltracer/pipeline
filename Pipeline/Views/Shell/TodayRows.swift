@@ -89,7 +89,7 @@ private struct TodayRowText: View {
     }
 }
 
-private struct TodayRowMenu: View {
+struct TodayRowMenu: View {
     let entry: TodayEntry
     let onAction: (TodayAction) -> Void
 
@@ -168,21 +168,47 @@ struct TodaySummary: View {
     }
 
     private var sentence: Text {
+        if !agenda.query.isEmpty { return searchSentence }
         let count = agenda.doNow.count
-        let things = Text(count == 0 ? "Nothing" : count == 1 ? "One thing" : "\(Self.spelled(count).capitalizedFirst) things")
-            .foregroundColor(DS.Colors.ink)
-        let verb = Text(count > 1 ? " need you today" : " needs you today")
-        guard let first = agenda.interviews.first else {
-            return things + verb + Text(".")
+        let overdue = agenda.overdue.count
+        if count == 0 && overdue == 0, let first = agenda.interviews.first {
+            let one = agenda.interviews.count == 1
+            let noun = Text(one ? "One interview" : "\(Self.spelled(agenda.interviews.count).capitalizedFirst) interviews").foregroundColor(DS.Colors.ink)
+            let when = Self.dayPhrase(first.activity.occurredAt)
+            return noun + Text(one ? " is \(when)." : " are coming this week, the first \(when).")
         }
+        if count == 0 && overdue > 0 {
+            let late = Text(overdue == 1 ? "One thing" : "\(Self.spelled(overdue).capitalizedFirst) things").foregroundColor(DS.Colors.ink)
+            return late + Text(overdue == 1 ? " is overdue" : " are overdue") + interviewsClause
+        }
+        let things = Text(count == 1 ? "One thing" : "\(Self.spelled(count).capitalizedFirst) things")
+            .foregroundColor(DS.Colors.ink)
+        let late = overdue == 0 ? "" : ", \(Self.spelled(overdue)) more \(overdue == 1 ? "is" : "are") overdue"
+        return things + Text((count > 1 ? " need you today" : " needs you today") + late) + interviewsClause
+    }
+
+    private var searchSentence: Text {
+        let count = agenda.doNow.count + agenda.overdue.count + agenda.soon.count + agenda.later.count
+            + agenda.expired.count + agenda.interviews.count
+        return Self.matches(count, query: agenda.query)
+    }
+
+    static func matches(_ count: Int, query: String) -> Text {
+        let found = Text(count == 0 ? "Nothing" : count == 1 ? "One thing" : "\(spelled(count).capitalizedFirst) things")
+            .foregroundColor(DS.Colors.ink)
+        return found + Text((count > 1 ? " match" : " matches") + " “\(query)”.")
+    }
+
+    private var interviewsClause: Text {
+        guard let first = agenda.interviews.first else { return Text(".") }
         let interviews = agenda.interviews.count
         let noun = Text(interviews == 1 ? "one interview" : "\(Self.spelled(interviews)) interviews")
             .foregroundColor(DS.Colors.ink)
         let when = Self.dayPhrase(first.activity.occurredAt)
         if interviews == 1 {
-            return things + verb + Text(", and ") + noun + Text(" is coming \(when).")
+            return Text(", and ") + noun + Text(" is coming \(when).")
         }
-        return things + verb + Text(", and ") + noun + Text(" are coming this week, the first \(when).")
+        return Text(", and ") + noun + Text(" are coming this week, the first \(when).")
     }
 
     static func spelled(_ number: Int) -> String {
@@ -287,7 +313,7 @@ private struct TodayInterviewRow: View {
     }
 }
 
-private struct TodayDateTile: View {
+struct TodayDateTile: View {
     let date: Date
     let boxed: Bool
 

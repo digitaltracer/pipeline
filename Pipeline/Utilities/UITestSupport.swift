@@ -152,8 +152,48 @@ enum UITestSupport {
         #endif
     }
 
+    static let quietDayArgument = "-uiTestQuietDay"
+    static let noApplicationsArgument = "-uiTestNoApplications"
+
+    /// Today with nothing due: saved jobs to suggest, one gone quiet, and dates ahead.
+    private static func seedQuietDay(in context: ModelContext) {
+        #if DEBUG
+        func day(_ days: Int, hour: Int = 10) -> Date {
+            let date = Calendar.current.date(byAdding: .day, value: days, to: Date()) ?? Date()
+            return Calendar.current.date(bySettingHour: hour, minute: 30, second: 0, of: date) ?? date
+        }
+        func saved(_ company: String, _ role: String, score: Int, savedDaysAgo: Int, deadline: Date? = nil) {
+            let application = JobApplication(companyName: company, role: role, location: "Remote", jobDescription: "\(role) at \(company).")
+            application.createdAt = day(-savedDaysAgo)
+            application.applicationDeadline = deadline
+            application.matchAssessment = JobMatchAssessment(
+                overallScore: score, skillsScore: score, experienceScore: score, salaryScore: score, locationScore: score,
+                status: .ready, resumeRevisionID: nil,
+                jobDescriptionHash: JobMatchScoringService.jobDescriptionHash(for: application),
+                preferencesFingerprint: SettingsViewModel().jobMatchPreferences.fingerprint,
+                scoringVersion: JobMatchScoringService.scoringVersion, scoredAt: Date()
+            )
+            context.insert(application)
+        }
+        saved("Acme", "Product Designer", score: 88, savedDaysAgo: 9)
+        saved("Fabrikam", "Design Engineer", score: 71, savedDaysAgo: 4)
+        saved("Initech", "Design Lead", score: 74, savedDaysAgo: 3, deadline: day(9))
+        context.insert(JobApplication(companyName: "Globex", role: "Senior Designer", location: "Berlin", status: .applied, appliedDate: day(-16)))
+        let northwind = JobApplication(companyName: "Northwind", role: "Product Designer", location: "Remote", status: .applied, appliedDate: day(-9))
+        context.insert(northwind)
+        context.insert(ApplicationTask(title: "Send the portfolio link", dueDate: day(5), application: northwind))
+        let umbrella = JobApplication(companyName: "Umbrella", role: "Staff Designer", location: "London", status: .interviewing, appliedDate: day(-12))
+        context.insert(umbrella)
+        context.insert(ApplicationActivity(kind: .interview, occurredAt: day(11), application: umbrella, interviewStage: .technicalRound2, scheduledDurationMinutes: 45))
+        try? context.save()
+        #endif
+    }
+
     static func seedSampleData(in context: ModelContext) {
         #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains(noApplicationsArgument) { return }
+        if arguments.contains(quietDayArgument) { return seedQuietDay(in: context) }
         let resumeJSON = """
         {
           "name": "Sam Doe",

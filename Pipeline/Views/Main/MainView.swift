@@ -411,7 +411,9 @@ struct MainView: View {
             settingsViewModel: settingsViewModel,
             currentResumeRevisionID: currentResumeRevision?.id,
             highlightApplyQueue: pendingNotificationOpenRequest?.kind == .applyQueue,
-            onOpenThisWeek: { selectedDestination = .insights(.thisWeek) }
+            onOpenThisWeek: { selectedDestination = .insights(.thisWeek) },
+            onAddApplication: { showingAddApplication = true },
+            onOpenDiscover: { selectedDestination = .discover }
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

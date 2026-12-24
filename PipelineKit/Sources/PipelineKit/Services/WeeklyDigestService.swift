@@ -350,9 +350,9 @@ public final class WeeklyDigestService: @unchecked Sendable {
         if candidates.isEmpty {
             let body: String
             if currentSubmitted.isEmpty {
-                body = "You did not submit new applications this week, so next week is a good time to restart momentum with a few high-fit roles."
+                body = "No new applications went out that week. A few high-fit roles would restart momentum."
             } else {
-                body = "You added \(currentSubmitted.count) application\(currentSubmitted.count == 1 ? "" : "s") this week. Keep the pipeline moving with timely follow-ups and fresh tailoring."
+                body = "You added \(currentSubmitted.count) application\(currentSubmitted.count == 1 ? "" : "s") that week. Keep the pipeline moving with timely follow-ups and fresh tailoring."
             }
             candidates.append(
                 InsightCandidate(

@@ -385,7 +385,9 @@ struct ContentView: View {
                     searchText: $searchText,
                     settingsViewModel: settingsViewModel,
                     currentResumeRevisionID: currentResumeRevision?.id,
-                    highlightApplyQueue: pendingNotificationOpenRequest?.kind == .applyQueue
+                    highlightApplyQueue: pendingNotificationOpenRequest?.kind == .applyQueue,
+                    onAddApplication: { showingAddApplication = true },
+                    onOpenDiscover: { selectedDestination = .discover }
                 )
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(item: applicationBinding(for: .today)) { applicationScreen($0) }

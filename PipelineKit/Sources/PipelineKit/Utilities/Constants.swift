@@ -77,6 +77,8 @@ public enum Constants {
         public static let applyQueueDailyTarget = "applyQueueDailyTarget"
         public static let applyQueueNotificationHour = "applyQueueNotificationHour"
         public static let applyQueueNotificationMinute = "applyQueueNotificationMinute"
+        /// Application id → when "Not now" on a Today suggestion wears off, in seconds since 1970.
+        public static let snoozedTodaySuggestions = "snoozedTodaySuggestions"
         public static let analyticsBaseCurrency = "analyticsBaseCurrency"
         public static let jobMatchPreferredCurrency = "jobMatchPreferredCurrency"
         public static let jobMatchPreferredSalaryMinText = "jobMatchPreferredSalaryMinText"
@@ -141,6 +143,7 @@ public enum Constants {
             UserDefaultsKeys.applyQueueDailyTarget,
             UserDefaultsKeys.applyQueueNotificationHour,
             UserDefaultsKeys.applyQueueNotificationMinute,
+            UserDefaultsKeys.snoozedTodaySuggestions,
             UserDefaultsKeys.analyticsBaseCurrency,
             UserDefaultsKeys.jobMatchPreferredCurrency,
             UserDefaultsKeys.jobMatchPreferredSalaryMinText,

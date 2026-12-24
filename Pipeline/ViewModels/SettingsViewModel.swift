@@ -50,6 +50,7 @@ final class SettingsViewModel {
         static let applyQueueDailyTarget = Constants.UserDefaultsKeys.applyQueueDailyTarget
         static let applyQueueNotificationHour = Constants.UserDefaultsKeys.applyQueueNotificationHour
         static let applyQueueNotificationMinute = Constants.UserDefaultsKeys.applyQueueNotificationMinute
+        static let snoozedTodaySuggestions = Constants.UserDefaultsKeys.snoozedTodaySuggestions
         static let analyticsBaseCurrency = Constants.UserDefaultsKeys.analyticsBaseCurrency
         static let jobMatchPreferredCurrency = "jobMatchPreferredCurrency"
         static let jobMatchPreferredSalaryMinText = "jobMatchPreferredSalaryMinText"
@@ -198,6 +199,24 @@ final class SettingsViewModel {
             SettingsSyncCoordinator.shared.setSyncable(applyQueueDailyTarget, forKey: StorageKeys.applyQueueDailyTarget)
             sharedDefaults?.set(applyQueueDailyTarget, forKey: StorageKeys.applyQueueDailyTarget)
         }
+    }
+
+    /// Today suggestions put off with "Not now": application id → when they may return.
+    private(set) var snoozedTodaySuggestions: [String: Date] = SettingsViewModel.loadSnoozedTodaySuggestions()
+
+    func snoozeTodaySuggestion(for application: JobApplication, now: Date = Date()) {
+        let end = Calendar.current.date(byAdding: .day, value: QuietDaySuggestionService.snoozeDays, to: now) ?? now
+        snoozedTodaySuggestions = snoozedTodaySuggestions.filter { $0.value > now }
+        snoozedTodaySuggestions[application.id.uuidString] = end
+        guard !UITestSupport.usesIsolatedStore else { return }
+        SettingsSyncCoordinator.shared.setSyncable(
+            snoozedTodaySuggestions.mapValues(\.timeIntervalSince1970), forKey: StorageKeys.snoozedTodaySuggestions
+        )
+    }
+
+    private static func loadSnoozedTodaySuggestions() -> [String: Date] {
+        guard !UITestSupport.usesIsolatedStore else { return [:] }
+        return loadTimestampDictionary(forKey: StorageKeys.snoozedTodaySuggestions).mapValues(Date.init(timeIntervalSince1970:))
     }
 
     var applyQueueNotificationHour: Int {
@@ -645,6 +664,9 @@ final class SettingsViewModel {
             let raw = UserDefaults.standard.integer(forKey: StorageKeys.applyQueueDailyTarget)
             let remote = (1...12).contains(raw) ? raw : applyQueueDailyTarget
             if applyQueueDailyTarget != remote { applyQueueDailyTarget = remote }
+        }
+        if changedKeys.contains(StorageKeys.snoozedTodaySuggestions) {
+            snoozedTodaySuggestions = Self.loadSnoozedTodaySuggestions()
         }
         if changedKeys.contains(StorageKeys.applyQueueNotificationHour) {
             let raw = UserDefaults.standard.integer(forKey: StorageKeys.applyQueueNotificationHour)

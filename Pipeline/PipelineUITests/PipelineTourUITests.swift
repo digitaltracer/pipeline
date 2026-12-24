@@ -990,6 +990,28 @@ extension PipelineTourUITests {
         if scrollTo(factor, down: true, limit: 8), tap(factor, "Add a factor") { shot("offer-custom-factor") }
     }
 
+    /// Today with nothing due, then after "Not now" and "Add to today", then with no applications.
+    func testTodayQuietDay() throws {
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-uiTestQuietDay"])
+        guard app.buttons["Not now: Acme"].firstMatch.waitForExistence(timeout: 12) else { XCTFail("no suggestions on a quiet day"); return }
+        sleep(1)
+        scrollShots("today-quiet", pages: 1)
+        app.swipeDown()
+        tap(app.buttons["Not now: Acme"].firstMatch, "Not now")
+        XCTAssertTrue(app.buttons["Not now: Fabrikam"].firstMatch.waitForExistence(timeout: 3), "the next match did not appear")
+        shot("today-quiet-not-now")
+        tap(app.buttons["Draft follow-up"].firstMatch, "Draft follow-up")
+        shot("today-quiet-draft")
+        app.buttons["Cancel"].firstMatch.exists ? app.buttons["Cancel"].firstMatch.tap() : app.swipeDown(velocity: .fast)
+        tap(app.buttons["Add to today"].firstMatch, "Add to today")
+        XCTAssertTrue(app.staticTexts["Do now"].firstMatch.waitForExistence(timeout: 3), "the job was not added to today")
+        shot("today-after-adding")
+        app.terminate()
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-uiTestNoApplications"])
+        XCTAssertTrue(app.buttons["Add a job"].firstMatch.waitForExistence(timeout: 12))
+        shot("today-no-applications")
+    }
+
     /// The import review screen: the waiting list, one import with every kind of row, a picked match, the result and
     /// an import with mistakes; then Paste on Today and an import link. Seeded by `-uiTestPendingImports`.
     func testCaptureImportReview() throws {
@@ -1961,6 +1983,41 @@ extension PipelineTourUITests {
         check("1070-three")
         macResize(to: 1300)
         check("1300-three")
+        app.terminate()
+    }
+
+    /// Today with nothing due: "Not now" brings the next job, a search keeps the cursor, adding a job ends the quiet page.
+    func testMacTodayQuietDay() throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Dark"
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-uiTestQuietDay"])
+        guard window.waitForExistence(timeout: 10), window.buttons["Not now: Acme"].firstMatch.waitForExistence(timeout: 5) else {
+            XCTFail("no suggestions on a quiet day"); return
+        }
+        sleep(1)
+        macShot("today-quiet")
+        window.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Acme'")).firstMatch.click()
+        XCTAssertTrue(window.buttons["segment-Overview"].firstMatch.waitForExistence(timeout: 4), "a suggestion did not open its application")
+        sleep(1)
+        macShot("today-quiet-beside-application")
+        XCTAssertTrue(macSidebarRow("Discover") && macSidebarRow("Today"))
+        window.buttons["Not now: Acme"].firstMatch.click()
+        XCTAssertTrue(window.buttons["Not now: Fabrikam"].firstMatch.waitForExistence(timeout: 3), "the next match did not appear")
+        XCTAssertFalse(window.buttons["Not now: Acme"].firstMatch.exists)
+        macShot("today-quiet-not-now")
+        let field = window.textFields.firstMatch
+        field.click()
+        field.typeText("Northwind")
+        XCTAssertEqual(field.value as? String, "Northwind", "typing lost the search field")
+        macShot("today-quiet-search")
+        field.typeKey("a", modifierFlags: .command)
+        field.typeKey(.delete, modifierFlags: [])
+        window.buttons["Add to today"].firstMatch.click()
+        XCTAssertTrue(window.staticTexts["Do now"].firstMatch.waitForExistence(timeout: 3), "the job was not added to today")
+        macShot("today-after-adding")
+        app.terminate()
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-uiTestNoApplications"])
+        XCTAssertTrue(window.buttons["Add a job"].firstMatch.waitForExistence(timeout: 10))
+        macShot("today-no-applications")
         app.terminate()
     }
 

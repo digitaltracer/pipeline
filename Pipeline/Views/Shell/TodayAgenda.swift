@@ -48,8 +48,39 @@ struct TodayInterview: Identifiable {
     }
 }
 
+/// A dated thing ahead, for the list a quiet day shows.
+enum TodayUpcoming: Identifiable {
+    case entry(TodayEntry, date: Date)
+    case interview(TodayInterview)
+
+    var id: String {
+        switch self {
+        case .entry(let entry, _): return entry.id
+        case .interview(let interview): return interview.id.uuidString
+        }
+    }
+
+    var date: Date {
+        switch self {
+        case .entry(_, let date): return date
+        case .interview(let interview): return interview.activity.occurredAt
+        }
+    }
+
+    var application: JobApplication {
+        switch self {
+        case .entry(let entry, _): return entry.application
+        case .interview(let interview): return interview.application
+        }
+    }
+}
+
 /// Everything the Today screen shows, built from the same sources Upcoming used.
 struct TodayAgenda {
+    /// The search as typed, without surrounding spaces.
+    let query: String
+    /// Interviews and due items ahead, soonest first.
+    let comingUp: [TodayUpcoming]
     let doNow: [TodayEntry]
     let overdue: [TodayEntry]
     let soon: [TodayEntry]
@@ -94,15 +125,27 @@ struct TodayAgenda {
         expired = queue.expired.filter(matches).map { .queued($0, expired: true) }
 
         let weekEnd = now.addingTimeInterval(7 * 24 * 60 * 60)
-        interviews = applications
+        let ahead = applications
             .filter { $0.status != .archived }
             .flatMap { application in
                 application.sortedInterviewActivities
-                    .filter { $0.occurredAt >= now && $0.occurredAt < weekEnd }
+                    .filter { $0.occurredAt >= now }
                     .map { TodayInterview(activity: $0, application: application) }
             }
             .filter { query.isEmpty || $0.application.companyName.lowercased().contains(query) || $0.application.role.lowercased().contains(query) }
             .sorted { $0.activity.occurredAt < $1.activity.occurredAt }
+        interviews = ahead.filter { $0.activity.occurredAt < weekEnd }
+
+        self.query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let dated = due.filter { $0.section == .soon || $0.section == .later }.map { TodayUpcoming.entry(.due($0), date: $0.dueDate) }
+        comingUp = (dated + ahead.map(TodayUpcoming.interview)).sorted { $0.date < $1.date }
+    }
+
+    /// Nothing due, overdue or happening today, so the screen offers something worth doing instead.
+    /// Ask it of an agenda without a search, or the screen changes while someone types.
+    var isQuiet: Bool {
+        doNow.isEmpty && overdue.isEmpty
+            && !(interviews.first.map { Calendar.current.isDateInToday($0.activity.occurredAt) } ?? false)
     }
 
     var isEmpty: Bool {

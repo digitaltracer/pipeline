@@ -15,6 +15,8 @@ struct TodayView: View {
     let currentResumeRevisionID: UUID?
     var highlightApplyQueue = false
     var onOpenThisWeek: () -> Void = {}
+    var onAddApplication: () -> Void = {}
+    var onOpenDiscover: () -> Void = {}
 
     @State private var editingTask: ApplicationTask?
     @State private var deletingTask: (task: ApplicationTask, application: JobApplication)?
@@ -29,10 +31,12 @@ struct TodayView: View {
 
     private let detailViewModel = ApplicationDetailViewModel()
 
-    private var agenda: TodayAgenda {
+    private var agenda: TodayAgenda { agenda(matching: searchText) }
+
+    private func agenda(matching search: String) -> TodayAgenda {
         TodayAgenda(
             applications: applications,
-            searchText: searchText,
+            searchText: search,
             dailyTarget: settingsViewModel.applyQueueDailyTarget,
             currentResumeRevisionID: currentResumeRevisionID,
             matchPreferences: settingsViewModel.jobMatchPreferences
@@ -92,8 +96,55 @@ struct TodayView: View {
             }
     }
 
+    private var suggestions: [QuietDaySuggestion] {
+        QuietDaySuggestionService().suggestions(
+            from: applications,
+            snoozedUntil: settingsViewModel.snoozedTodaySuggestions,
+            currentResumeRevisionID: currentResumeRevisionID,
+            matchPreferences: settingsViewModel.jobMatchPreferences
+        )
+    }
+
+    private func perform(_ suggestion: QuietDaySuggestion, _ action: TodaySuggestionAction) {
+        let application = suggestion.application
+        switch action {
+        case .open:
+            selectedApplication = application
+        case .addToToday:
+            run { try detailViewModel.setApplyQueueMembership(true, for: application, context: modelContext) }
+        case .draftFollowUp:
+            draftingFollowUpStep = nil
+            draftingApplication = application
+        case .notNow:
+            settingsViewModel.snoozeTodaySuggestion(for: application)
+        }
+    }
+
     @ViewBuilder
     private func content(_ agenda: TodayAgenda) -> some View {
+        if agenda.query.isEmpty ? agenda.isQuiet : self.agenda(matching: "").isQuiet {
+            TodayQuietLayout(
+                agenda: agenda,
+                hasApplications: !applications.isEmpty,
+                suggestions: suggestions,
+                searchText: $searchText,
+                showingSearch: $showingSearch,
+                showingExpired: $showingExpired,
+                onSuggestion: perform,
+                onAction: perform,
+                onOpenPrep: { prepApplication = $0 },
+                onOpenApplication: { selectedApplication = $0 },
+                onOpenThisWeek: onOpenThisWeek,
+                onAddApplication: onAddApplication,
+                onOpenDiscover: onOpenDiscover
+            )
+        } else {
+            busyContent(agenda)
+        }
+    }
+
+    @ViewBuilder
+    private func busyContent(_ agenda: TodayAgenda) -> some View {
         #if os(macOS)
         TodayMacLayout(
             agenda: agenda,
@@ -228,7 +279,9 @@ private struct TodayLater: View {
             group("Overdue", agenda.overdue, warning: true)
             group("Soon", agenda.soon, warning: false)
             group("After next week", agenda.later, warning: false)
-            if !agenda.expired.isEmpty { expired }
+            if !agenda.expired.isEmpty {
+                TodayExpired(entries: agenda.expired, isShown: $showingExpired, onAction: onAction)
+            }
         }
     }
 
@@ -252,29 +305,6 @@ private struct TodayLater: View {
         }
     }
 
-    private var expired: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
-            Button {
-                showingExpired.toggle()
-            } label: {
-                HStack(spacing: 4) {
-                    Text("\(agenda.expired.count) queued \(agenda.expired.count == 1 ? "role" : "roles") expired")
-                    Icon(.forward, size: 12).rotationEffect(.degrees(showingExpired ? 90 : 0))
-                }
-                .typography(.footnote)
-                .foregroundStyle(DS.Colors.ink2)
-                .frame(minHeight: 44)
-                .padding(.horizontal, DS.dense(4, mac: 16))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(showingExpired ? "Shown" : "Hidden")
-            if showingExpired {
-                TodayCard { TodayRowList(entries: agenda.expired, onAction: onAction) }
-            }
-        }
-    }
-
     static func trailing(_ entry: TodayEntry) -> String? {
         switch entry {
         case .queued(_, let expired):
@@ -285,6 +315,95 @@ private struct TodayLater: View {
             }
             return item.dueDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
         }
+    }
+}
+
+/// Roles whose deadline passed while queued, behind a link.
+struct TodayExpired: View {
+    let entries: [TodayEntry]
+    @Binding var isShown: Bool
+    let onAction: (TodayEntry, TodayAction) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            Button {
+                isShown.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Text("\(entries.count) queued \(entries.count == 1 ? "role" : "roles") expired")
+                    Icon(.forward, size: 12).rotationEffect(.degrees(isShown ? 90 : 0))
+                }
+                .typography(.footnote)
+                .foregroundStyle(DS.Colors.ink2)
+                .frame(minHeight: 44)
+                .padding(.horizontal, DS.dense(4, mac: 16))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isShown ? "Shown" : "Hidden")
+            if isShown {
+                TodayCard { TodayRowList(entries: entries, onAction: onAction) }
+            }
+        }
+    }
+}
+
+// MARK: - Headers
+
+struct TodayPhoneHeader: View {
+    @Binding var searchText: String
+    @Binding var showingSearch: Bool
+    var canSearch = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.lg) {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                        .typography(.caption)
+                        .foregroundStyle(DS.Colors.ink3)
+                    Text("Today")
+                        .typography(.largeTitle)
+                        .foregroundStyle(DS.Colors.ink)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Spacer()
+                #if os(iOS)
+                PasteImportButton()
+                #endif
+                if canSearch {
+                    IconButton(icon: showingSearch ? .close : .search, label: showingSearch ? "Close search" : "Search") {
+                        showingSearch.toggle()
+                        if !showingSearch { searchText = "" }
+                    }
+                }
+            }
+            if canSearch && showingSearch {
+                InsetField(icon: .search, prompt: "Search the queue, tasks, companies or roles", text: $searchText)
+            }
+        }
+    }
+}
+
+struct TodayMacHeader: View {
+    @Binding var searchText: String
+    var canSearch = true
+
+    var body: some View {
+        HStack(spacing: DS.Spacing.ms) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("Today").typography(.title).foregroundStyle(DS.Colors.ink)
+                Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                    .typography(.footnote)
+                    .foregroundStyle(DS.Colors.ink2)
+            }
+            Spacer(minLength: DS.Spacing.md)
+            if canSearch {
+                InsetField(icon: .search, prompt: "Search the queue, tasks, companies or roles", text: $searchText)
+                    .frame(maxWidth: 340)
+            }
+        }
+        .frame(minHeight: 32)
     }
 }
 
@@ -305,10 +424,7 @@ private struct TodayPhoneLayout: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Spacing.lg) {
-                header
-                if showingSearch {
-                    InsetField(icon: .search, prompt: "Search the queue, tasks, companies or roles", text: $searchText)
-                }
+                TodayPhoneHeader(searchText: $searchText, showingSearch: $showingSearch)
                 TodaySummary(agenda: agenda)
                 VStack(alignment: .leading, spacing: 10) {
                     doNowHeader
@@ -325,28 +441,6 @@ private struct TodayPhoneLayout: View {
             .padding(.bottom, DS.Spacing.lg)
         }
         .background(DS.Colors.ground.ignoresSafeArea())
-    }
-
-    private var header: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                    .typography(.caption)
-                    .foregroundStyle(DS.Colors.ink3)
-                Text("Today")
-                    .typography(.largeTitle)
-                    .foregroundStyle(DS.Colors.ink)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            Spacer()
-            #if os(iOS)
-            PasteImportButton()
-            #endif
-            IconButton(icon: showingSearch ? .close : .search, label: showingSearch ? "Close search" : "Search") {
-                showingSearch.toggle()
-                if !showingSearch { searchText = "" }
-            }
-        }
     }
 
     private var doNowHeader: some View {
@@ -397,7 +491,7 @@ private struct TodayMacLayout: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Spacing.md) {
-                    header
+                    TodayMacHeader(searchText: $searchText)
                     TodaySummary(agenda: agenda).padding(.top, 10).padding(.bottom, 8)
                     if proxy.size.width > 900 {
                         HStack(alignment: .top, spacing: 28) {
@@ -417,20 +511,6 @@ private struct TodayMacLayout: View {
             }
         }
         .background(DS.Colors.surface)
-    }
-
-    private var header: some View {
-        HStack(spacing: DS.Spacing.ms) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Today").typography(.title).foregroundStyle(DS.Colors.ink)
-                Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                    .typography(.footnote)
-                    .foregroundStyle(DS.Colors.ink2)
-            }
-            Spacer(minLength: DS.Spacing.md)
-            InsetField(icon: .search, prompt: "Search the queue, tasks, companies or roles", text: $searchText)
-                .frame(maxWidth: 340)
-        }
     }
 
     private var primaryColumn: some View {
@@ -480,7 +560,7 @@ private struct TodayWeeksRead: View {
     var body: some View {
         if let insight = digests.first?.sortedInsights.first {
             VStack(alignment: .leading, spacing: 10) {
-                Text("This week's read").typography(.caption).foregroundStyle(DS.Colors.ink3)
+                Text("Last week's read").typography(.caption).foregroundStyle(DS.Colors.ink3)
                 Text(insight.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(DS.Colors.ink).fixedSize(horizontal: false, vertical: true)
                 if !insight.body.isEmpty {
                     Text(insight.body).font(.system(size: 12.5)).foregroundStyle(DS.Colors.ink2).fixedSize(horizontal: false, vertical: true)
