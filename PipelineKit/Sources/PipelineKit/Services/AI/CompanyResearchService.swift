@@ -241,7 +241,7 @@ public enum CompanyResearchService {
         }
 
         var uncitedSearchIntentCount = 0
-        if AICompletionClient.supportsWebSearch(provider: provider, model: model) {
+        if AICompletionClient.searchesWeb {
             let search = await collectProviderSearchPayloads(
                 provider: provider,
                 apiKey: apiKey,

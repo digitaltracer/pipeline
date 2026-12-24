@@ -103,11 +103,8 @@ struct JobTextSheet: View {
 
     private func read() async {
         problem = nil
-        let provider = settingsViewModel.selectedAIProvider
         let reader = SharedJobReader(
-            provider: provider,
-            model: settingsViewModel.preferredModel(for: provider),
-            apiKeys: (try? settingsViewModel.apiKeys(for: provider)) ?? [],
+            routes: (try? settingsViewModel.aiRoutes(for: .reading)) ?? [],
             preferences: settingsViewModel.jobMatchPreferences
         )
         guard reader.isConfigured else {
@@ -121,7 +118,7 @@ struct JobTextSheet: View {
         let reading = await reader.read(capture, textIsPosting: true)
         for call in reading?.calls ?? [] {
             _ = try? AIUsageLedgerService.record(
-                feature: call.feature, provider: provider, model: call.model, usage: call.usage,
+                feature: call.feature, provider: AIProvider.allCases.first { $0.providerID == call.providerID } ?? .custom, model: call.model, usage: call.usage,
                 status: call.errorMessage == nil ? .succeeded : .failed, applicationID: application.id,
                 startedAt: call.startedAt, finishedAt: call.finishedAt, errorMessage: call.errorMessage, in: modelContext
             )

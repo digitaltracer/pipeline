@@ -175,22 +175,22 @@ final class PrepPlanViewModel {
         usage: KeyPath<T, AIUsageMetrics?>,
         operation: (AIProvider, String, String) async throws -> T
     ) async -> T? {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: feature)
 
         guard !model.isEmpty else {
             error = "No AI model configured. Please check Settings."
             return nil
         }
-        guard settingsViewModel.hasAPIKey(for: provider) else {
+        guard settingsViewModel.hasAI(for: feature) else {
             error = "API key not configured for \(provider.rawValue). Please check Settings."
             return nil
         }
 
         let startedAt = Date()
         do {
-            let result = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await operation(provider, apiKey, model)
+            let result = try await settingsViewModel.withAI(for: feature) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await operation(route.provider, route.apiKey, route.model)
             }
             record(feature, provider, model, result[keyPath: usage], .succeeded, applicationID, startedAt, nil)
             return result

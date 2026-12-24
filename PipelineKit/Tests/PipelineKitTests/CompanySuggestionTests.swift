@@ -170,7 +170,7 @@ private let profile = DiscoverySearchProfile(targetTitles: ["iOS Engineer", "Mob
         )
     }
 
-    let result = try await CompanySuggestionService.run(
+    let result = try await AIRouteRunner.$searchesWeb.withValue(true) { try await CompanySuggestionService.run(
         provider: .openAI,
         apiKey: "key",
         model: "gpt-5",
@@ -179,7 +179,7 @@ private let profile = DiscoverySearchProfile(targetTitles: ["iOS Engineer", "Mob
         excludedBoardKeys: ["ashby:watched", "ashby:rejected"],
         search: search,
         validator: validator(knownKeys: ["ashby:ramp", "ashby:watched", "ashby:rejected"])
-    )
+    ) }
 
     #expect(search.queries.count == 3)
     #expect(result.searchesUsed == 3)
@@ -195,7 +195,7 @@ private let profile = DiscoverySearchProfile(targetTitles: ["iOS Engineer", "Mob
         AIWebSearchResponse(text: "Here are some companies hiring iOS engineers: Acme, Globex.", citations: [])
     }
 
-    let result = try await CompanySuggestionService.run(
+    let result = try await AIRouteRunner.$searchesWeb.withValue(true) { try await CompanySuggestionService.run(
         provider: .gemini,
         apiKey: "key",
         model: "gemini-3-pro",
@@ -204,7 +204,7 @@ private let profile = DiscoverySearchProfile(targetTitles: ["iOS Engineer", "Mob
         excludedBoardKeys: [],
         search: search,
         validator: validator(knownKeys: [])
-    )
+    ) }
 
     #expect(result.suggestions.isEmpty)
     #expect(result.foundNoBoardLinks)
@@ -214,22 +214,22 @@ private let profile = DiscoverySearchProfile(targetTitles: ["iOS Engineer", "Mob
     let failing = StubSuggestionSearch { _ in throw AIServiceError.unauthorized }
 
     await #expect(throws: AIServiceError.self) {
-        _ = try await CompanySuggestionService.run(
+        _ = try await AIRouteRunner.$searchesWeb.withValue(true) { try await CompanySuggestionService.run(
             provider: .openAI, apiKey: "bad", model: "gpt-5",
             profile: profile, preferences: JobMatchPreferences(), excludedBoardKeys: [],
             search: failing, validator: validator(knownKeys: [])
-        )
+        ) }
     }
     await #expect(throws: CompanySuggestionError.noTargetTitles) {
-        _ = try await CompanySuggestionService.run(
+        _ = try await AIRouteRunner.$searchesWeb.withValue(true) { try await CompanySuggestionService.run(
             provider: .openAI, apiKey: "key", model: "gpt-5",
             profile: DiscoverySearchProfile(), preferences: JobMatchPreferences(), excludedBoardKeys: [],
             search: failing, validator: validator(knownKeys: [])
-        )
+        ) }
     }
-    await #expect(throws: CompanySuggestionError.webSearchUnsupported(.anthropic)) {
+    await #expect(throws: CompanySuggestionError.webSearchUnsupported(model: "claude-haiku-5-5")) {
         _ = try await CompanySuggestionService.run(
-            provider: .anthropic, apiKey: "key", model: "",
+            provider: .anthropic, apiKey: "key", model: "claude-haiku-5-5",
             profile: profile, preferences: JobMatchPreferences(), excludedBoardKeys: [],
             search: failing, validator: validator(knownKeys: [])
         )

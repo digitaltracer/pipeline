@@ -41,11 +41,11 @@ struct OfferComparisonWorkspaceView: View {
     }
 
     private var aiProvider: AIProvider {
-        settingsViewModel.selectedAIProvider
+        settingsViewModel.aiModel(for: .research).0
     }
 
     private var aiModel: String {
-        settingsViewModel.preferredModel(for: aiProvider)
+        settingsViewModel.aiModel(for: .research).1
     }
 
     private var aiReady: Bool {
@@ -53,9 +53,7 @@ struct OfferComparisonWorkspaceView: View {
         // The tour runs without an API key; it still shows the worksheet so the screen can be checked.
         if UITestSupport.usesIsolatedStore { return true }
         #endif
-        guard !aiModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        guard AICompletionClient.supportsWebSearch(provider: aiProvider, model: aiModel) else { return false }
-        return (try? settingsViewModel.apiKeys(for: aiProvider).isEmpty == false) ?? false
+        return settingsViewModel.canResearchWeb
     }
 
     private var knownApplications: [JobApplication] {
@@ -154,7 +152,7 @@ struct OfferComparisonWorkspaceView: View {
                 ? "You have one offer. Move a second application to Offered to compare them."
                 : "Move two or more applications to Offered to compare them side by side.")
         } else if !aiReady {
-            OfferEmptyState(title: "Set up an AI provider", message: "Compare offers needs a provider and model with web search, and an API key, in Settings.")
+            OfferEmptyState(title: "Set up an AI provider", message: "Compare offers needs a web research model that can search the web. Choose one in Settings › AI providers.")
         } else if isLoadingWorksheet && worksheet == nil {
             ProgressView("Loading the worksheet…").frame(maxWidth: .infinity).padding(.top, 40)
         } else if let worksheet {
@@ -377,12 +375,14 @@ struct OfferComparisonWorkspaceView: View {
         isGeneratingAI = true
         defer { isGeneratingAI = false }
 
+        var (provider, model) = settingsViewModel.aiModel(for: .research)
         do {
-            let output = try await settingsViewModel.withAPIKeyWaterfall(for: aiProvider) { apiKey in
-                try await OfferComparisonAnalysisService.generate(
-                    provider: aiProvider,
-                    apiKey: apiKey,
-                    model: aiModel,
+            let output = try await settingsViewModel.withAI(for: .research) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await OfferComparisonAnalysisService.generate(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     worksheet: worksheet,
                     applications: selectedApplications,
                     scoringService: scoringService
@@ -391,14 +391,14 @@ struct OfferComparisonWorkspaceView: View {
 
             worksheet.setRecommendationOutput(
                 text: output.recommendationText,
-                provider: aiProvider.rawValue,
-                model: aiModel,
+                provider: provider.rawValue,
+                model: model,
                 citations: output.recommendationCitations
             )
             worksheet.setNegotiationOutput(
                 text: output.negotiationText,
-                provider: aiProvider.rawValue,
-                model: aiModel,
+                provider: provider.rawValue,
+                model: model,
                 citations: output.negotiationCitations
             )
             try modelContext.save()

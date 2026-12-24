@@ -1,13 +1,14 @@
 import Foundation
 import SwiftUI
 import PipelineKit
+import SwiftData
 
 @Observable
 final class SettingsViewModel {
     enum APIKeyValidationError: LocalizedError {
         case emptyKey
         case noCompatibleModels
-        case noConfiguredKeys(String)
+        case noModel(AIJob)
 
         var errorDescription: String? {
             switch self {
@@ -15,8 +16,8 @@ final class SettingsViewModel {
                 return "API key cannot be empty."
             case .noCompatibleModels:
                 return "No compatible models were returned for this key."
-            case .noConfiguredKeys(let providerName):
-                return "No API key configured for \(providerName)."
+            case .noModel(let job):
+                return "\(job.title) has no AI model yet. Choose one in Settings › AI providers."
             }
         }
     }
@@ -25,21 +26,10 @@ final class SettingsViewModel {
         static let appearanceMode = "appearanceMode"
         static let darkThemeStyle = DarkThemeStyle.userDefaultsKey
         static let lightThemeStyle = LightThemeStyle.userDefaultsKey
-        static let selectedAIProvider = "selectedAIProvider"
-        static let selectedAIModel = "selectedAIModel"
-        static let customAIProviderDomain = Constants.UserDefaultsKeys.customAIProviderDomain
         static let cloudSyncEnabled = Constants.UserDefaultsKeys.cloudSyncEnabled
         static let cloudSyncStartupError = Constants.UserDefaultsKeys.cloudSyncStartupError
         static let appLockEnabled = Constants.UserDefaultsKeys.appLockEnabled
         static let hiddenStatusesInAllApplications = "hiddenStatusesInAllApplications"
-
-        static let customModelsByProviderID = "customModelsByProviderID"
-        static let cachedModelsByProviderID = "cachedModelsByProviderID"
-        static let modelRefreshTimestampsByProviderID = "modelRefreshTimestampsByProviderID"
-
-        static let legacyCustomOpenAIModels = "customOpenAIModels"
-        static let legacyCustomAnthropicModels = "customAnthropicModels"
-        static let legacyCustomGeminiModels = "customGeminiModels"
 
         static let notificationsEnabled = "notificationsEnabled"
         static let reminderTiming = "reminderTiming"
@@ -89,35 +79,20 @@ final class SettingsViewModel {
         }
     }
 
-    // MARK: - AI Provider
+    // MARK: - AI providers
 
-    var selectedAIProvider: AIProvider {
-        didSet {
-            SettingsSyncCoordinator.shared.setSyncable(selectedAIProvider.rawValue, forKey: StorageKeys.selectedAIProvider)
-            if selectedAIProvider != oldValue { chooseModelForNewService() }
-        }
-    }
-
-    var selectedAIModel: String {
-        didSet {
-            SettingsSyncCoordinator.shared.setSyncable(selectedAIModel, forKey: StorageKeys.selectedAIModel)
-        }
-    }
-
-    /// Domain of the Custom provider. Requests read it through `AICustomEndpoint`.
-    var customAIDomain: String {
-        didSet {
-            guard customAIDomain != oldValue else { return }
-            SettingsSyncCoordinator.shared.setSyncable(customAIDomain, forKey: StorageKeys.customAIProviderDomain)
-            // Models listed by the previous domain no longer apply.
-            let providerID = AIProvider.custom.providerID
-            cachedModelsByProviderID[providerID] = nil
-            modelRefreshTimestampsByProviderID[providerID] = nil
-            if selectedAIProvider == .custom {
-                chooseModelForNewService()
-            }
-        }
-    }
+    /// Saved keys and the model each job uses. Change it through the methods below, which also save it.
+    private(set) var aiSetup = AISetup()
+    /// Keys whose model list is being fetched, and what went wrong with the last fetch.
+    private(set) var refreshingConnections: Set<UUID> = []
+    private(set) var modelListErrors: [UUID: String] = [:]
+    /// What the checks of this session found, by model and task.
+    private(set) var aiChecks: [AIModelTask: AICheckState] = [:]
+    /// Where the checks' small cost is recorded.
+    var usageContext: ModelContext?
+    /// Set while the Keychain can't be read, so the pane doesn't offer to start over.
+    private(set) var aiSetupError: String?
+    private let aiStore = SettingsViewModel.makeAIStore()
 
     private var hiddenStatusesInAllApplications: [String] {
         didSet {
@@ -127,30 +102,6 @@ final class SettingsViewModel {
             )
         }
     }
-
-    private var customModelsByProviderID: [String: [String]] {
-        didSet {
-            SettingsSyncCoordinator.shared.setSyncable(
-                customModelsByProviderID,
-                forKey: StorageKeys.customModelsByProviderID
-            )
-        }
-    }
-
-    private var cachedModelsByProviderID: [String: [String]] {
-        didSet {
-            UserDefaults.standard.set(cachedModelsByProviderID, forKey: StorageKeys.cachedModelsByProviderID)
-        }
-    }
-
-    private var modelRefreshTimestampsByProviderID: [String: TimeInterval] {
-        didSet {
-            UserDefaults.standard.set(modelRefreshTimestampsByProviderID, forKey: StorageKeys.modelRefreshTimestampsByProviderID)
-        }
-    }
-
-    private(set) var refreshingProviderID: String?
-    private(set) var modelRefreshErrorsByProviderID: [String: String] = [:]
 
     // MARK: - Notifications
 
@@ -371,9 +322,11 @@ final class SettingsViewModel {
     /// What the iPhone share panel needs to know; an extension can't read these settings itself.
     var sharePanelSettings: SharePanelSettings {
         SharePanelSettings(
-            provider: selectedAIProvider,
-            model: preferredModel(for: selectedAIProvider),
-            customDomain: customAIDomain,
+            routes: aiSetup.candidates(for: .reading).compactMap { choice in
+                aiSetup.connection(choice.connectionID).map {
+                    SharedAIRoute(connectionID: $0.id, provider: $0.provider, model: choice.model, address: $0.address)
+                }
+            },
             preferences: jobMatchPreferences,
             isAppLockOn: appLockEnabled || UITestSupport.sharesWithAppLock,
             appearanceMode: appearanceMode.rawValue,
@@ -468,23 +421,9 @@ final class SettingsViewModel {
             self.lightThemeStyle = .classic
         }
 
-        if let rawValue = UserDefaults.standard.string(forKey: StorageKeys.selectedAIProvider),
-           let provider = AIProvider(rawValue: rawValue) {
-            self.selectedAIProvider = provider
-        } else {
-            self.selectedAIProvider = .openAI
-        }
-
-        self.selectedAIModel = UserDefaults.standard.string(forKey: StorageKeys.selectedAIModel) ?? ""
-        self.customAIDomain = UserDefaults.standard.string(forKey: StorageKeys.customAIProviderDomain) ?? ""
         self.hiddenStatusesInAllApplications = UserDefaults.standard.stringArray(
             forKey: StorageKeys.hiddenStatusesInAllApplications
         ) ?? []
-        self.customModelsByProviderID = Self.loadStringArrayDictionary(forKey: StorageKeys.customModelsByProviderID)
-        self.cachedModelsByProviderID = Self.loadStringArrayDictionary(forKey: StorageKeys.cachedModelsByProviderID)
-        self.modelRefreshTimestampsByProviderID = Self.loadTimestampDictionary(
-            forKey: StorageKeys.modelRefreshTimestampsByProviderID
-        )
 
         self.notificationsEnabled = UserDefaults.standard.bool(forKey: StorageKeys.notificationsEnabled)
 
@@ -556,8 +495,7 @@ final class SettingsViewModel {
 
         self.appLockEnabled = UserDefaults.standard.bool(forKey: StorageKeys.appLockEnabled)
 
-        migrateLegacyCustomModelStorageIfNeeded()
-        ensureSelectedAIModelIsValid()
+        loadAISetup()
         syncSharedNotificationSettings()
         shareDiscoverySettings()
 
@@ -607,25 +545,6 @@ final class SettingsViewModel {
                let style = LightThemeStyle(rawValue: rawValue) {
                 if lightThemeStyle != style { lightThemeStyle = style }
             }
-        }
-        // Read before the provider changes, which picks and stores a model of its own.
-        let remoteModel = UserDefaults.standard.string(forKey: StorageKeys.selectedAIModel) ?? ""
-        if changedKeys.contains(StorageKeys.selectedAIProvider) {
-            if let rawValue = UserDefaults.standard.string(forKey: StorageKeys.selectedAIProvider),
-               let provider = AIProvider(rawValue: rawValue) {
-                if selectedAIProvider != provider { selectedAIProvider = provider }
-            }
-        }
-        if changedKeys.contains(StorageKeys.selectedAIModel) {
-            if selectedAIModel != remoteModel { selectedAIModel = remoteModel }
-        }
-        if changedKeys.contains(StorageKeys.customAIProviderDomain) {
-            let remote = UserDefaults.standard.string(forKey: StorageKeys.customAIProviderDomain) ?? ""
-            if customAIDomain != remote { customAIDomain = remote }
-        }
-        if changedKeys.contains(StorageKeys.customModelsByProviderID) {
-            let remote = Self.loadStringArrayDictionary(forKey: StorageKeys.customModelsByProviderID)
-            if customModelsByProviderID != remote { customModelsByProviderID = remote }
         }
         if changedKeys.contains(StorageKeys.hiddenStatusesInAllApplications) {
             let remote = UserDefaults.standard.stringArray(forKey: StorageKeys.hiddenStatusesInAllApplications) ?? []
@@ -757,44 +676,6 @@ final class SettingsViewModel {
         return Calendar.current.date(from: components) ?? Date()
     }
 
-    func availableModels(for provider: AIProvider) -> [String] {
-        // The chosen model stays on offer even when the provider's list no longer has it.
-        let chosen = provider == selectedAIProvider ? [selectedAIModel.trimmingCharacters(in: .whitespacesAndNewlines)] : []
-        return (listedModels(for: provider) + chosen.filter { !$0.isEmpty }).uniquedPreservingOrder()
-    }
-
-    /// Set once the provider's live list has loaded without the chosen model.
-    var chosenModelProblem: String? {
-        let provider = selectedAIProvider
-        let chosen = selectedAIModel.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !chosen.isEmpty, !(cachedModelsByProviderID[provider.providerID] ?? []).isEmpty else { return nil }
-        // A list may hold only the dated name, such as claude-haiku-4-5-20251001 for claude-haiku-4-5.
-        let isListed = listedModels(for: provider).contains { model in
-            model == chosen || (model.hasPrefix(chosen + "-") && model.dropFirst(chosen.count + 1).allSatisfy { $0.isNumber || $0 == "-" })
-        }
-        guard !isListed else { return nil }
-        let service = provider == .custom ? customAIDomain : provider.rawValue
-        return "\(chosen) isn't available from \(service). Choose another model."
-    }
-
-    private func listedModels(for provider: AIProvider) -> [String] {
-        (baseModels(for: provider) + (customModelsByProviderID[provider.providerID] ?? [])).uniquedPreservingOrder()
-    }
-
-    func preferredModel(for provider: AIProvider) -> String {
-        let models = availableModels(for: provider)
-        guard !models.isEmpty else { return "" }
-
-        if provider == selectedAIProvider {
-            let selected = selectedAIModel.trimmingCharacters(in: .whitespacesAndNewlines)
-            if models.contains(selected) {
-                return selected
-            }
-        }
-
-        return models.first ?? ""
-    }
-
     var jobMatchPreferredSalaryMin: Int? {
         parseInteger(from: jobMatchPreferredSalaryMinText)
     }
@@ -850,18 +731,6 @@ final class SettingsViewModel {
         discoverySearchProfile = profile
     }
 
-    func addCustomModel(_ model: String, for provider: AIProvider) {
-        let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-
-        var models = customModelsByProviderID[provider.providerID] ?? []
-        let existing = Set(models.map { $0.lowercased() })
-        guard !existing.contains(trimmed.lowercased()) else { return }
-
-        models.insert(trimmed, at: 0)
-        customModelsByProviderID[provider.providerID] = models
-    }
-
     func allApplicationsStatusOptions() -> [ApplicationStatus] {
         let defaults = ApplicationStatus.allCases.sorted { $0.sortOrder < $1.sortOrder }
         let customs = CustomValuesStore.customStatuses()
@@ -905,225 +774,195 @@ final class SettingsViewModel {
     /// The UI tour's isolated store must not read or write real keys, so it behaves as if none are saved.
     static var usesKeychain: Bool { !UITestSupport.usesIsolatedStore }
 
-    func hasAPIKey(for provider: AIProvider) -> Bool {
-        #if DEBUG
-        if UITestSupport.usesCannedAI { return provider == .openAI }
-        #endif
-        return Self.usesKeychain && KeychainService.shared.hasAPIKey(for: provider)
+    // MARK: AI routes
+
+    private static func makeAIStore() -> AISetupStore {
+        guard UITestSupport.usesIsolatedStore else { return AISetupStore() }
+        return UITestSupport.aiStore
     }
 
-    func apiKeys(for provider: AIProvider) throws -> [String] {
-        #if DEBUG
-        if UITestSupport.usesCannedAI {
-            return provider == .openAI ? [UITestSupport.cannedAIKey] : []
-        }
-        #endif
-        guard Self.usesKeychain else { return [] }
-        return try KeychainService.shared.getAPIKeys(for: provider)
-    }
-
-    func removeAPIKey(_ apiKey: String, for provider: AIProvider) throws {
-        guard Self.usesKeychain else { return }
-        try KeychainService.shared.removeAPIKey(apiKey, for: provider)
-    }
-
-    func setAPIKeys(_ apiKeys: [String], for provider: AIProvider) throws {
-        guard Self.usesKeychain else { return }
-        try KeychainService.shared.setAPIKeys(apiKeys, for: provider)
-    }
-
-    func isRefreshingModels(for provider: AIProvider) -> Bool {
-        refreshingProviderID == provider.providerID
-    }
-
-    func modelRefreshError(for provider: AIProvider) -> String? {
-        modelRefreshErrorsByProviderID[provider.providerID]
-    }
-
-    func lastModelRefreshDate(for provider: AIProvider) -> Date? {
-        guard let timestamp = modelRefreshTimestampsByProviderID[provider.providerID] else {
-            return nil
-        }
-        return Date(timeIntervalSince1970: timestamp)
-    }
-
-    @MainActor
-    func refreshModelsIfNeeded(for provider: AIProvider) async {
-        guard shouldRefreshModels(for: provider) else { return }
-        await refreshModels(for: provider, force: false)
-    }
-
-    @MainActor
-    func refreshModels(for provider: AIProvider, force: Bool = true) async {
-        guard refreshingProviderID == nil else { return }
-        guard force || shouldRefreshModels(for: provider) else { return }
-
-        let keys: [String]
+    private func loadAISetup() {
         do {
-            keys = try apiKeys(for: provider)
+            aiSetup = try aiStore.load()
+            aiSetupError = nil
         } catch {
-            modelRefreshErrorsByProviderID[provider.providerID] = "Could not access API key."
-            return
-        }
-
-        guard !keys.isEmpty else {
-            return
-        }
-
-        refreshingProviderID = provider.providerID
-        modelRefreshErrorsByProviderID[provider.providerID] = nil
-
-        defer {
-            refreshingProviderID = nil
-        }
-
-        do {
-            let models = try await withAPIKeyWaterfall(for: provider) { apiKey in
-                try await ModelCatalogService.shared.fetchModels(for: provider, apiKey: apiKey)
-            }
-            guard !models.isEmpty else {
-                modelRefreshErrorsByProviderID[provider.providerID] = "No compatible models were returned."
-                return
-            }
-
-            cachedModelsByProviderID[provider.providerID] = models
-            modelRefreshTimestampsByProviderID[provider.providerID] = Date().timeIntervalSince1970
-
-            if selectedAIProvider == provider {
-                ensureSelectedAIModelIsValid()
-            }
-        } catch let aiError as AIServiceError {
-            modelRefreshErrorsByProviderID[provider.providerID] = aiError.localizedDescription
-        } catch {
-            modelRefreshErrorsByProviderID[provider.providerID] = "Could not refresh models. Using saved list."
+            aiSetupError = error.localizedDescription
         }
     }
 
+    private func changeAISetup(_ change: (inout AISetup) throws -> Void) throws {
+        // Earlier keys have to be carried over before anything is saved.
+        if aiSetupError != nil {
+            aiSetup = try aiStore.load()
+            aiSetupError = nil
+        }
+        try change(&aiSetup)
+        aiStore.save(aiSetup)
+    }
+
+    /// The provider and model a job asks first; the model is empty when none is chosen.
+    func aiModel(for job: AIJob) -> (AIProvider, String) {
+        guard let choice = aiSetup.candidates(for: job).first,
+              let connection = aiSetup.connection(choice.connectionID) else { return (.openAI, "") }
+        return (connection.provider, choice.model)
+    }
+
+    func aiRoutes(for job: AIJob) throws -> [AIRoute] { try aiStore.routes(in: aiSetup, for: job) }
+
+    func hasAI(for job: AIJob) -> Bool { !((try? aiRoutes(for: job)) ?? []).isEmpty }
+
+    func aiModel(for feature: AIUsageFeature) -> (AIProvider, String) { aiModel(for: feature.job) }
+    func aiRoutes(for feature: AIUsageFeature) throws -> [AIRoute] { try aiRoutes(for: feature.job) }
+    func hasAI(for feature: AIUsageFeature) -> Bool { hasAI(for: feature.job) }
+
     @MainActor
-    func validateAPIKeyConnection(_ rawAPIKey: String, for provider: AIProvider) async throws -> [String] {
-        let apiKey = rawAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !apiKey.isEmpty else {
-            throw APIKeyValidationError.emptyKey
-        }
+    func withAI<T>(for feature: AIUsageFeature, operation: (AIRoute) async throws -> T) async throws -> T {
+        try await withAI(for: feature.job, operation: operation)
+    }
 
-        let models = try await ModelCatalogService.shared.fetchModels(for: provider, apiKey: apiKey)
-        guard !models.isEmpty else {
-            throw APIKeyValidationError.noCompatibleModels
-        }
+    /// Runs `operation` with the job's model, then with the backup if that fails.
+    @MainActor
+    func withAI<T>(for job: AIJob, operation: (AIRoute) async throws -> T) async throws -> T {
+        if job == .research { await checkResearchModels() }
+        let routes = try aiRoutes(for: job)
+        guard !routes.isEmpty else { throw APIKeyValidationError.noModel(job) }
+        return try await AIRouteRunner.run(routes, operation: operation)
+    }
 
+    // MARK: AI providers
+
+    /// The models a key offers, which is also the test that it works.
+    @MainActor
+    func models(for provider: AIProvider, key: String, address: String) async throws -> [String] {
+        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { throw APIKeyValidationError.emptyKey }
+        let models = try await ModelCatalogService.shared.fetchModels(for: provider, apiKey: key, address: address)
+        guard !models.isEmpty else { throw APIKeyValidationError.noCompatibleModels }
         return models
     }
 
+    /// A research model is set and hasn't been seen to fail at searching. One that is still unchecked is checked before its first use.
+    var canResearchWeb: Bool {
+        guard let choice = aiSetup.candidates(for: .research).first else { return false }
+        return aiSetup.searchesWeb(choice) != false && hasAI(for: .research)
+    }
+
+    /// Gives a model a small real task and remembers whether it can do it.
     @MainActor
-    func saveValidatedAPIKey(_ rawAPIKey: String, models: [String], for provider: AIProvider) throws {
-        let apiKey = rawAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !apiKey.isEmpty else {
-            throw APIKeyValidationError.emptyKey
+    func check(_ choice: AIModelChoice, _ kind: AIModelTask.Kind) async {
+        let task = AIModelTask(choice: choice, kind: kind)
+        guard aiChecks[task] != .running, let connection = aiSetup.connection(choice.connectionID) else { return }
+        guard let key = savedAIKey(for: connection), !key.isEmpty else {
+            aiChecks[task] = .failed("This device has no key for \(connection.name).")
+            return
         }
-
-        let normalizedModels = models
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .uniquedPreservingOrder()
-        guard !normalizedModels.isEmpty else {
-            throw APIKeyValidationError.noCompatibleModels
-        }
-
-        if Self.usesKeychain { try KeychainService.shared.addAPIKey(apiKey, for: provider) }
-
-        cachedModelsByProviderID[provider.providerID] = normalizedModels
-        modelRefreshTimestampsByProviderID[provider.providerID] = Date().timeIntervalSince1970
-        modelRefreshErrorsByProviderID[provider.providerID] = nil
-
-        if selectedAIProvider == provider {
-            ensureSelectedAIModelIsValid()
+        aiChecks[task] = .running
+        let route = AIRoute(provider: connection.provider, model: choice.model, apiKey: key, address: connection.address)
+        let startedAt = Date()
+        do {
+            let usage: AIUsageMetrics?
+            var refusal: String?
+            switch kind {
+            case .answer:
+                usage = try await AIModelCheck.answer(route: route)
+            case .search:
+                let search = try await AIModelCheck.search(route: route)
+                usage = search.usage
+                if case .fails(let reason) = search.result { refusal = reason }
+                // The address may have been edited, or the key removed, meanwhile.
+                if var current = aiSetup.connection(connection.id), current.address == connection.address {
+                    current.webSearch = (current.webSearch ?? [:]).merging([choice.model: refusal == nil]) { $1 }
+                    try updateAIConnection(current)
+                }
+            }
+            record(kind, choice, connection, usage: usage, startedAt: startedAt, error: refusal)
+            aiChecks[task] = refusal.map(AICheckState.failed) ?? .passed
+        } catch {
+            record(kind, choice, connection, usage: nil, startedAt: startedAt, error: error.localizedDescription)
+            aiChecks[task] = .failed(error.localizedDescription)
         }
     }
 
-    @MainActor
-    func validateAndSaveAPIKey(_ rawAPIKey: String, for provider: AIProvider) async throws {
-        let models = try await validateAPIKeyConnection(rawAPIKey, for: provider)
-        try saveValidatedAPIKey(rawAPIKey, models: models, for: provider)
+    private func record(_ kind: AIModelTask.Kind, _ choice: AIModelChoice, _ connection: AIConnection, usage: AIUsageMetrics?, startedAt: Date, error: String?) {
+        guard let usageContext else { return }
+        _ = try? AIUsageLedgerService.record(
+            feature: kind == .search ? .companyResearch : .checklistSuggestions, provider: connection.provider, model: choice.model,
+            usage: usage, status: error == nil ? .succeeded : .failed, startedAt: startedAt, finishedAt: Date(), errorMessage: error, in: usageContext
+        )
     }
 
+    /// Research never relies on a model nobody has tried.
     @MainActor
-    func withAPIKeyWaterfall<T>(
-        for provider: AIProvider,
-        operation: (String) async throws -> T
-    ) async throws -> T {
-        let keys = try apiKeys(for: provider)
-        guard !keys.isEmpty else {
-            throw APIKeyValidationError.noConfiguredKeys(provider.rawValue)
+    func checkResearchModels() async {
+        for choice in aiSetup.candidates(for: .research) {
+            if aiSetup.searchesWeb(choice) == nil { await check(choice, .search) }
+            if aiSetup.searchesWeb(choice) == true { return }
         }
+    }
 
-        return try await APIKeyWaterfall.run(keys: keys, operation: operation)
+    func savedAIKey(for connection: AIConnection) -> String? { try? aiStore.keys.aiKey(for: connection.id) }
+
+    func addAIConnection(_ connection: AIConnection, key: String, model: String?) throws {
+        try changeAISetup { setup in
+            try aiStore.keys.saveAIKey(key, for: connection.id)
+            setup.add(connection, model: model)
+        }
+    }
+
+    func updateAIConnection(_ connection: AIConnection, newKey: String? = nil) throws {
+        try changeAISetup { setup in
+            if let newKey {
+                try removeLegacyCopy(of: connection)
+                try aiStore.keys.saveAIKey(newKey, for: connection.id)
+            }
+            setup.update(connection)
+        }
+        modelListErrors[connection.id] = nil
+        if newKey != nil { aiChecks = aiChecks.filter { $0.key.choice.connectionID != connection.id } }
+    }
+
+    func removeAIConnection(_ connection: AIConnection) throws {
+        try changeAISetup { setup in
+            try removeLegacyCopy(of: connection)
+            try aiStore.keys.deleteAIKey(for: connection.id)
+            setup.remove(connection.id)
+        }
+    }
+
+    /// A key carried over from an earlier version is still under its old name too.
+    private func removeLegacyCopy(of connection: AIConnection) throws {
+        guard let key = try aiStore.keys.aiKey(for: connection.id),
+              try aiStore.keys.legacyAIKeys(for: connection.provider).contains(key) else { return }
+        try aiStore.keys.removeLegacyAIKey(key, for: connection.provider)
+    }
+
+    func chooseAIModel(_ choice: AIModelChoice?, for job: AIJob) { try? changeAISetup { $0.choose(choice, for: job) } }
+
+    func chooseAIBackup(_ choice: AIModelChoice?) { try? changeAISetup { $0.backup = choice } }
+
+    /// Fetches lists that are more than a day old, or every list when forced.
+    @MainActor
+    func refreshModelLists(of connections: [AIConnection]? = nil, force: Bool = false) async {
+        for connection in connections ?? aiSetup.connections where !refreshingConnections.contains(connection.id) {
+            let age = connection.modelsCheckedAt.map { Date().timeIntervalSince($0) } ?? .infinity
+            guard force || age >= Self.modelCatalogRefreshInterval else { continue }
+            refreshingConnections.insert(connection.id)
+            defer { refreshingConnections.remove(connection.id) }
+            do {
+                guard let key = try aiStore.keys.aiKey(for: connection.id) else { throw APIKeyValidationError.emptyKey }
+                let models = try await models(for: connection.provider, key: key, address: connection.address)
+                // It may have been renamed or removed meanwhile.
+                guard var current = aiSetup.connection(connection.id) else { continue }
+                current.models = models
+                current.modelsCheckedAt = Date()
+                try updateAIConnection(current)
+            } catch {
+                modelListErrors[connection.id] = error.localizedDescription
+            }
+        }
     }
 
     // MARK: - Private
-
-    private func baseModels(for provider: AIProvider) -> [String] {
-        let cached = (cachedModelsByProviderID[provider.providerID] ?? [])
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .uniquedPreservingOrder()
-
-        if !cached.isEmpty {
-            return cached
-        }
-
-        return provider.defaultModels
-    }
-
-    private func shouldRefreshModels(for provider: AIProvider) -> Bool {
-        if (cachedModelsByProviderID[provider.providerID] ?? []).isEmpty {
-            return true
-        }
-
-        guard let lastRefreshTimestamp = modelRefreshTimestampsByProviderID[provider.providerID] else {
-            return true
-        }
-
-        let age = Date().timeIntervalSince1970 - lastRefreshTimestamp
-        return age >= Self.modelCatalogRefreshInterval
-    }
-
-    private func migrateLegacyCustomModelStorageIfNeeded() {
-        let legacyMappings: [(AIProvider, String)] = [
-            (.openAI, StorageKeys.legacyCustomOpenAIModels),
-            (.anthropic, StorageKeys.legacyCustomAnthropicModels),
-            (.gemini, StorageKeys.legacyCustomGeminiModels)
-        ]
-
-        for (provider, key) in legacyMappings {
-            let existing = customModelsByProviderID[provider.providerID] ?? []
-            guard existing.isEmpty else { continue }
-
-            let legacyModels = UserDefaults.standard.stringArray(forKey: key) ?? []
-            let normalized = legacyModels
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-                .uniquedPreservingOrder()
-
-            if !normalized.isEmpty {
-                customModelsByProviderID[provider.providerID] = normalized
-            }
-
-            UserDefaults.standard.removeObject(forKey: key)
-        }
-    }
-
-    /// Fills in a model when none is chosen. A chosen one is never replaced because a list changed.
-    private func ensureSelectedAIModelIsValid() {
-        guard selectedAIModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        selectedAIModel = listedModels(for: selectedAIProvider).first ?? ""
-    }
-
-    /// After a change of provider or custom domain, the model has to be one the new service lists.
-    private func chooseModelForNewService() {
-        let models = listedModels(for: selectedAIProvider)
-        guard !models.contains(selectedAIModel.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
-        selectedAIModel = models.first ?? ""
-    }
 
     private var hiddenStatusLookup: Set<String> {
         Set(hiddenStatusesInAllApplications.map(normalizedStatusKey))
@@ -1131,20 +970,6 @@ final class SettingsViewModel {
 
     private func normalizedStatusKey(_ rawValue: String) -> String {
         rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    }
-
-    private static func loadStringArrayDictionary(forKey key: String) -> [String: [String]] {
-        guard let raw = UserDefaults.standard.dictionary(forKey: key) else {
-            return [:]
-        }
-
-        var result: [String: [String]] = [:]
-        for (dictKey, value) in raw {
-            if let array = value as? [String] {
-                result[dictKey] = array
-            }
-        }
-        return result
     }
 
     private static func loadTimestampDictionary(forKey key: String) -> [String: TimeInterval] {
@@ -1179,4 +1004,42 @@ final class SettingsViewModel {
             .filter { !$0.isEmpty }
             .uniquedPreservingOrder()
     }
+}
+
+extension AIJob {
+    var title: String {
+        switch self {
+        case .reading: "Reading and scoring"
+        case .writing: "Writing"
+        case .research: "Web research"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .reading: "Job postings, match scores, checklists"
+        case .writing: "Tailored resumes, cover letters, follow-ups"
+        case .research: "Company research, pay benchmarks"
+        }
+    }
+
+    var icon: AppIcon {
+        switch self {
+        case .reading: .readJob
+        case .writing: .writeJob
+        case .research: .webResearch
+        }
+    }
+}
+
+/// One thing a model was asked to show it can do.
+struct AIModelTask: Hashable {
+    enum Kind { case answer, search }
+
+    let choice: AIModelChoice
+    let kind: Kind
+}
+
+enum AICheckState: Equatable {
+    case running, passed, failed(String)
 }

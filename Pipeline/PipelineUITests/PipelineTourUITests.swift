@@ -795,14 +795,6 @@ extension PipelineTourUITests {
         guard openSettingsPane("appearance") else { return }
         XCTAssertTrue(app.staticTexts["Appearance"].waitForExistence(timeout: 4))
         pages("settings-theme")
-        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-selectedAIProvider", "OpenAI"])
-        if button("tab-today").waitForExistence(timeout: 6), openSettingsPane("aiProvider") {
-            let model = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Model: gpt'")).firstMatch
-            if scrollTo(model, limit: 3) {
-                model.tap()
-                shot("settings-models-openai")
-            }
-        }
         try beginCapture()
         open("Dashboard")
         if choose("cycles-goals") {
@@ -927,14 +919,6 @@ extension PipelineTourUITests {
                                     withVelocity: .default, thenHoldForDuration: 0.18)
             shot("resume-editor-lower")
         }
-        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-selectedAIProvider", "OpenAI"])
-        if button("tab-today").waitForExistence(timeout: 8), openSettingsPane("aiProvider") {
-            let value = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] 'Model: gpt-'")).firstMatch
-            if scrollTo(value, limit: 3) {
-                value.tap()
-                shot("settings-models-openai")
-            }
-        }
     }
 
     func testCaptureQuestionBank() throws {
@@ -954,19 +938,6 @@ extension PipelineTourUITests {
             if choose(label) {
                 shot("application-question-" + slug(label))
                 _ = choose(label)
-            }
-        }
-    }
-
-    func testCaptureProviderChoices() throws {
-        for provider in ["OpenAI", "Anthropic", "Google Gemini"] {
-            try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-selectedAIProvider", provider])
-            if button("Skip Tour").exists { _ = choose("Skip Tour") }
-            guard button("tab-today").waitForExistence(timeout: 6), openSettingsPane("aiProvider") else { continue }
-            pages("settings-provider-" + slug(provider))
-            let model = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model:'")).firstMatch
-            if scrollTo(model, down: true, limit: 2), tap(model, "model menu") {
-                shot("settings-models-" + slug(provider))
             }
         }
     }
@@ -1081,7 +1052,7 @@ extension PipelineTourUITests {
 
     /// A pasted link keeps the posting's full text, and the saved job is scored without a tap. AI replies are canned.
     func testNewJobIsScoredOnItsOwn() throws {
-        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-uiTestCannedAI", "-selectedAIProvider", "OpenAI"])
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-uiTestCannedAI"])
         if button("Skip Tour").exists { _ = choose("Skip Tour") }
         tab("pipeline")
         guard choose("add-item") else { return }
@@ -1111,19 +1082,79 @@ extension PipelineTourUITests {
         XCTAssertFalse(lastRequirement.label.contains("Cookie settings"))
     }
 
-    /// A chosen model stays chosen when the loaded list no longer has it, and a line beside it says so.
-    func testChosenModelIsKept() throws {
-        try launch(extraArguments: [
-            "-hasCompletedOnboarding", "YES", "-selectedAIProvider", "Anthropic", "-selectedAIModel", "claude-sonnet-4-5",
-            "-cachedModelsByProviderID", "{anthropic = (\"claude-sonnet-5-6\", \"claude-opus-5-6\");}"
-        ])
-        if button("Skip Tour").exists { _ = choose("Skip Tour") }
+    /// AI providers with keys saved: a model for each job, one that is no longer offered, picking another, and a key's menu.
+    func testAIProviders() throws {
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-uiTestAIKeys", "-uiTestCannedAI"])
         guard openSettingsPane("aiProvider") else { return }
-        let chosen = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'claude-sonnet-4-5' OR value CONTAINS 'claude-sonnet-4-5'")).firstMatch
-        XCTAssertTrue(chosen.waitForExistence(timeout: 6), "the chosen model was replaced")
-        let problem = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS \"claude-sonnet-4-5 isn't available from Anthropic\"")).firstMatch
-        XCTAssertTrue(problem.waitForExistence(timeout: 3), "nothing says the chosen model is gone")
-        shot("chosen-model-kept")
+        sleep(1)
+        scrollShots("ai-providers", pages: 1)
+        app.swipeDown()
+        let gone = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'No longer offered'")).firstMatch
+        XCTAssertTrue(gone.exists, "nothing says the chosen model is gone")
+        guard tap(button("ai-slot-Writing"), "Writing row") else { return }
+        shot("ai-pick-writing")
+        guard tap(button("claude-opus-5-6"), "a model") else { return }
+        XCTAssertTrue(button("ai-slot-Writing").waitForExistence(timeout: 3))
+        XCTAssertTrue(button("ai-slot-Writing").label.contains("claude-opus-5-6"), "the choice was not kept")
+        XCTAssertFalse(gone.exists)
+        tap(button("ai-slot-Web research"), "Web research row")
+        shot("ai-pick-research")
+        tap(button("Cancel"), "Cancel")
+        tap(button("More for OpenAI"), "key menu")
+        shot("ai-key-menu")
+        tap(button("Remove"), "Remove")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Web research will need another model'")).firstMatch.waitForExistence(timeout: 3))
+        shot("ai-remove")
+    }
+
+    /// Nothing is assumed about a model: choosing one gives it a small task, and the row says what happened.
+    func testModelsAreChecked() throws {
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-uiTestGatewayOnly", "-uiTestCannedAI"])
+        guard openSettingsPane("aiProvider") else { return }
+        func note(_ text: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
+        func pick(_ model: String, for slot: String) { tap(button("ai-slot-\(slot)"), slot); tap(button(model), model) }
+        // Never tried, so it is checked as the pane opens.
+        XCTAssertTrue(note("gpt-6-luna can't search the web through Work gateway. It answered without searching.").waitForExistence(timeout: 8))
+        shot("ai-check-no-sources")
+        pick("gpt-6.2-sol", for: "Web research")
+        XCTAssertTrue(note("Asking gpt-6.2-sol to search the web").waitForExistence(timeout: 3), "choosing a model did not check it")
+        shot("ai-check-running")
+        let research = app.staticTexts["ai-check-Web research"].firstMatch
+        XCTAssertTrue(research.waitForNonExistence(timeout: 8), "a model that can search needs no message")
+        shot("ai-check-searches")
+        pick("llama-4", for: "Web research")
+        XCTAssertTrue(note("llama-4 can't search the web through Chat only").waitForExistence(timeout: 8), "an address without search shows no error")
+        shot("ai-check-no-endpoint")
+        pick("llama-4", for: "Writing")
+        XCTAssertTrue(note("Checking llama-4").waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["ai-check-Writing"].firstMatch.waitForNonExistence(timeout: 8), "a model that answers needs no message")
+        pick("llama-4", for: "If one of these fails")
+        XCTAssertTrue(note("won't stand in for Web research").waitForExistence(timeout: 8))
+        shot("ai-check-all")
+    }
+
+    /// The first key: providers to choose from, a refused key, then one that works and does every job.
+    func testAddFirstAIKey() throws {
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-uiTestCannedAI", "-uiTestNoAIKey"])
+        guard openSettingsPane("aiProvider") else { return }
+        shot("ai-no-keys")
+        guard tap(button("ai-provider-openai"), "OpenAI") else { return }
+        shot("ai-add")
+        let key = app.descendants(matching: .any)["ai-key"].firstMatch
+        guard tap(key, "key field") else { return }
+        key.typeText("wrong")
+        sleep(3)
+        shot("ai-add-refused")
+        XCTAssertFalse(button("Add").isEnabled, "a refused key can be added")
+        key.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "canned-key")
+        XCTAssertTrue(app.staticTexts["The key works. It offers 2 models."].waitForExistence(timeout: 8))
+        shot("ai-add-works")
+        tap(button("Add"), "Add")
+        XCTAssertTrue(button("ai-slot-Writing").waitForExistence(timeout: 4))
+        for job in ["Reading and scoring", "Writing", "Web research"] {
+            XCTAssertTrue(button("ai-slot-\(job)").label.contains("gpt-6.2-sol"), job)
+        }
+        shot("ai-first-key-added")
     }
 
     /// The App Intents' own perform steps, run in the app a few seconds after launch by `-uiTestRunIntent`.
@@ -1177,8 +1208,7 @@ extension PipelineTourUITests {
     private func launchForSharing(_ extraArguments: [String] = [], keepingData: Bool = false) throws {
         let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
         try launch(extraArguments: [
-            "-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-uiTestShareTour", "-uiTestCannedAI",
-            "-selectedAIProvider", "OpenAI"
+            "-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-uiTestShareTour", "-uiTestCannedAI"
         ] + (keepingData ? ["-uiTestKeepShareTour"] : []) + extraArguments)
         if button("Skip Tour").exists { _ = choose("Skip Tour") }
         XCTAssertTrue(app.buttons["tab-pipeline"].firstMatch.waitForExistence(timeout: 10))
@@ -2362,7 +2392,7 @@ extension PipelineTourUITests {
 
     func testMacQuestionBank() throws {
         let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
-        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-selectedAIProvider", "OpenAI"])
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme])
         guard macSection("All Applications"), macOpenRow("Northwind"), macClick("log-activity") else { return }
         _ = macClick("Interview")
         guard macClick("Save activity"), macClick("AI tools"), macMenuItem("Interview learnings") else { return }
@@ -2376,7 +2406,7 @@ extension PipelineTourUITests {
 extension PipelineTourUITests {
     func testMacRejectionLog() throws {
         let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
-        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-selectedAIProvider", "OpenAI"])
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme])
         guard macSection("All Applications") else { return }
         for name in ["Sort", "Score Filter"] {
             let menu = window.popUpButtons.matching(NSPredicate(format: "label == %@", name)).firstMatch
@@ -2470,6 +2500,50 @@ extension PipelineTourUITests {
     }
 
     /// Settings › Claude with the connector off, then on (set by launch argument, so nothing is saved).
+    /// AI providers on the Mac: jobs and keys, a changed job, the add sheet, then the pane without a key.
+    func testMacAIProviders() throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Dark"
+        func openPane(_ arguments: [String]) throws -> XCUIElement? {
+            try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme] + arguments)
+            guard window.waitForExistence(timeout: 12), macSection("Settings") else { XCTFail("Missing Settings row"); return nil }
+            let settings = app.windows.containing(.button, identifier: "settings-aiProvider").firstMatch
+            guard settings.waitForExistence(timeout: 5) else { XCTFail("Missing Settings window"); return nil }
+            settings.buttons["settings-aiProvider"].firstMatch.click()
+            sleep(1)
+            return settings
+        }
+        guard let settings = try openPane(["-uiTestAIKeys", "-uiTestCannedAI"]) else { return }
+        macShot("ai-providers", target: settings)
+        let writing = settings.descendants(matching: .any)["ai-slot-Writing"].firstMatch
+        XCTAssertTrue(writing.waitForExistence(timeout: 3))
+        writing.click()
+        sleep(1)
+        macShot("ai-model-menu", target: settings)
+        // Only once: a second Escape is the window's Done.
+        app.typeKey(.escape, modifierFlags: [])
+        settings.buttons["ai-add-provider"].firstMatch.click()
+        XCTAssertTrue(settings.sheets.firstMatch.waitForExistence(timeout: 3))
+        settings.sheets.firstMatch.buttons["segment-Custom"].firstMatch.click()
+        sleep(1)
+        macShot("ai-add-custom", target: settings)
+        app.terminate()
+
+        guard let empty = try openPane(["-uiTestCannedAI", "-uiTestNoAIKey"]) else { return }
+        macShot("ai-no-keys", target: empty)
+        empty.buttons["ai-provider-openai"].firstMatch.click()
+        let sheet = empty.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 3))
+        let key = sheet.descendants(matching: .any)["ai-key"].firstMatch
+        key.click()
+        key.typeText("canned-key")
+        XCTAssertTrue(sheet.staticTexts.matching(NSPredicate(format: "value CONTAINS 'It offers 2 models' OR label CONTAINS 'It offers 2 models'")).firstMatch.waitForExistence(timeout: 8))
+        macShot("ai-add-works", target: empty)
+        sheet.buttons["Add"].firstMatch.click()
+        XCTAssertTrue(empty.buttons["ai-add-provider"].firstMatch.waitForExistence(timeout: 4), "the key was not added")
+        macShot("ai-first-key-added", target: empty)
+        app.terminate()
+    }
+
     func testMacClaudeSettings() throws {
         let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
         for enabled in ["NO", "YES"] {

@@ -31,7 +31,7 @@ final class SharePanelTests {
 
     private func reader(key: String = CannedAI.key, resume: String? = nil) -> SharedJobReader {
         SharedJobReader(
-            provider: .openAI, model: "gpt-4o", apiKeys: [key], preferences: JobMatchPreferences(),
+            routes: [AIRoute(provider: .openAI, model: "gpt-4o", apiKey: key)], preferences: JobMatchPreferences(),
             resumeJSON: resume, resumeRevisionID: nil
         )
     }
@@ -371,7 +371,7 @@ final class SharePanelTests {
         #expect(try applications().map(\.id) == [capture.id])
     }
 
-    @Test(arguments: ["API error: [400] This request was declined.", "Network error: The request timed out.", "Network error: The operation couldn’t be completed. (NSURLErrorDomain error -1001.)", "gpt-5 isn't available from OpenAI. Choose another model in Settings › AI provider."])
+    @Test(arguments: ["API error: [400] This request was declined.", "Network error: The request timed out.", "Network error: The operation couldn’t be completed. (NSURLErrorDomain error -1001.)", "gpt-5 isn't available from OpenAI. Choose another model in Settings › AI providers."])
     func aRealFailureStaysOne(_ message: String) throws {
         _ = try leaveStuck(message, folderIsGone: false)
         #expect(try ingest().unread.isEmpty)
@@ -852,14 +852,16 @@ final class SharePanelTests {
 
     @Test func settingsForThePanelRoundTrip() throws {
         let settings = SharePanelSettings(
-            provider: .custom, model: "m", customDomain: "ai.example.test",
+            routes: [SharedAIRoute(connectionID: UUID(), provider: .custom, model: "m", address: "ai.example.test")],
             preferences: JobMatchPreferences(preferredSalaryMin: 100, preferredLocations: ["Berlin"]),
             isAppLockOn: true, appearanceMode: "dark", lightThemeStyle: "classic", darkThemeStyle: "coolBlue"
         )
         #expect(SharePanelSettings.load(from: queue) == nil)
         try settings.save(to: queue)
         #expect(SharePanelSettings.load(from: queue) == settings)
-        #expect(SharePanelSettings.load(from: queue)?.provider == .custom)
+        let id = settings.routes[0].connectionID
+        #expect(settings.routes[0].route { $0 == id ? "k" : nil } == AIRoute(provider: .custom, model: "m", apiKey: "k", address: "ai.example.test"))
+        #expect(settings.routes[0].route { _ in nil } == nil)
         #expect(queue.captures().isEmpty)
     }
 
@@ -892,11 +894,11 @@ final class SharePanelTests {
         }
         if settings {
             try SharePanelSettings(
-                provider: .openAI, model: "gpt-4o", customDomain: "", preferences: JobMatchPreferences(), isAppLockOn: lock,
+                routes: [SharedAIRoute(connectionID: UUID(), provider: .openAI, model: "gpt-4o")], preferences: JobMatchPreferences(), isAppLockOn: lock,
                 appearanceMode: "system", lightThemeStyle: "classic", darkThemeStyle: "coolBlue"
             ).save(to: queue)
         }
-        return SharePanelModel(queue: queue, storeURL: url) { _ in key.map { [$0] } ?? [] }
+        return SharePanelModel(queue: queue, storeURL: url) { _ in key }
     }
 
     private func run(_ model: SharePanelModel, _ url: String? = nil, text: String? = nil) async -> SharedJobCapture {
@@ -947,7 +949,7 @@ final class SharePanelTests {
 
     @Test func sharingAgainBeforeTheAppOpensSaysAlreadySaved() async throws {
         _ = await run(try panel())
-        let second = SharePanelModel(queue: queue, storeURL: root.appendingPathComponent("Panel.store")) { _ in [CannedAI.key] }
+        let second = SharePanelModel(queue: queue, storeURL: root.appendingPathComponent("Panel.store")) { _ in CannedAI.key }
         _ = await run(second)
         #expect(second.phase == .alreadyTracked(nil))
         try ingest()
@@ -975,7 +977,7 @@ final class SharePanelTests {
         let key = "canned-key-refused-\(UUID().uuidString)"
         let model = try panel(key: key)
         _ = await run(model)
-        let expected = "gpt-4o isn't available from OpenAI. Choose another model in Settings › AI provider."
+        let expected = "gpt-4o isn't available from OpenAI. Choose another model in Settings › AI providers."
         #expect(model.phase == .savedOnly(.failed(expected)))
         #expect(CannedAI.requestCount(forKey: key) == 1)
         #expect(try ingest().unread.isEmpty)
@@ -987,19 +989,19 @@ final class SharePanelTests {
         _ = await run(noKey)
         #expect(noKey.phase == .savedOnly(.apiKey))
 
-        let blocked = SharePanelModel(queue: queue, storeURL: root.appendingPathComponent("Panel.store")) { _ in [CannedAI.key] }
+        let blocked = SharePanelModel(queue: queue, storeURL: root.appendingPathComponent("Panel.store")) { _ in CannedAI.key }
         _ = await run(blocked, "https://jobs.example.test/blocked/1")
         #expect(blocked.phase == .needsDetails)
 
-        let message = SharePanelModel(queue: queue, storeURL: root.appendingPathComponent("Panel.store")) { _ in [CannedAI.key] }
+        let message = SharePanelModel(queue: queue, storeURL: root.appendingPathComponent("Panel.store")) { _ in CannedAI.key }
         _ = await run(message, "https://jobs.example.test/blocked/2", text: "Senior Backend Engineer at Tailwind Traders")
         guard case .read(_, .noDescription) = message.phase else { Issue.record("phase is \(message.phase)"); return }
 
-        let noStore = SharePanelModel(queue: queue, storeURL: root.appendingPathComponent("None.store")) { _ in [CannedAI.key] }
+        let noStore = SharePanelModel(queue: queue, storeURL: root.appendingPathComponent("None.store")) { _ in CannedAI.key }
         _ = await run(noStore, "https://jobs.example.test/3")
         #expect(noStore.phase == .savedOnly(.app))
 
-        let nothing = SharePanelModel(queue: queue, storeURL: root) { _ in [] }
+        let nothing = SharePanelModel(queue: queue, storeURL: root) { _ in nil }
         nothing.start(with: nil)
         #expect(nothing.phase == .notSaved)
         #expect(queue.captures().count == 4)

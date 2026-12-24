@@ -7,27 +7,24 @@ public struct SharedJobReader: Sendable {
     /// A picture with less text than this isn't worth asking the AI about.
     static let shortestScreenshotText = 40
 
-    public var provider: AIProvider
-    public var model: String
-    public var apiKeys: [String]
+    /// The models to ask, in order.
+    public var routes: [AIRoute]
     public var preferences: JobMatchPreferences
     public var resumeJSON: String?
     public var resumeRevisionID: UUID?
 
     /// Without a resume it reads the details and leaves the score out.
     public init(
-        provider: AIProvider, model: String, apiKeys: [String], preferences: JobMatchPreferences,
+        routes: [AIRoute], preferences: JobMatchPreferences,
         resumeJSON: String? = nil, resumeRevisionID: UUID? = nil
     ) {
-        self.provider = provider
-        self.model = model
-        self.apiKeys = apiKeys
+        self.routes = routes
         self.preferences = preferences
         self.resumeJSON = resumeJSON
         self.resumeRevisionID = resumeRevisionID
     }
 
-    public var isConfigured: Bool { !model.isEmpty && !apiKeys.isEmpty }
+    public var isConfigured: Bool { !routes.isEmpty }
 
     /// Nil when there was no connection, so nothing was learnt or spent. `onDetails` runs before scoring starts.
     /// `textIsPosting` is for text the user pasted as the job's own, however short.
@@ -38,6 +35,7 @@ public struct SharedJobReader: Sendable {
         textIsPosting: Bool = false,
         onDetails: (SharedJobReading) -> Void = { _ in }
     ) async -> SharedJobReading? {
+        guard var active = routes.first else { return nil }
         var calls = previous?.calls ?? []
         let shared = capture.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         // One picture holds less than a page, but nobody shares a message as a picture.
@@ -62,16 +60,17 @@ public struct SharedJobReader: Sendable {
         let parsed: ParsedJobData
         let started = Date()
         do {
-            parsed = try await APIKeyWaterfall.run(keys: apiKeys) { key in
-                try await JobParsingServiceFactory
-                    .service(for: provider, apiKey: key, contentProvider: FixedTextProvider(text: source))
-                    .parseJobPosting(input: .url(capture.url ?? ""), model: model)
+            parsed = try await AIRouteRunner.run(routes) { route in
+                active = route
+                return try await JobParsingServiceFactory
+                    .service(for: route.provider, apiKey: route.apiKey, contentProvider: FixedTextProvider(text: source))
+                    .parseJobPosting(input: .url(capture.url ?? ""), model: route.model)
             }
-            calls.append(call(.jobParsing, usage: parsed.usage, started: started))
+            calls.append(call(.jobParsing, route: active, usage: parsed.usage, started: started))
         } catch {
             let retry = AIRetryState.after(error, previous: previous?.retry)
             if retry == nil || (error as? AIServiceError)?.isTimeout == true {
-                calls.append(call(.jobParsing, usage: nil, started: started, error: error))
+                calls.append(call(.jobParsing, route: active, usage: nil, started: started, error: error))
             }
             return SharedJobReading(
                 outcome: .failed, calls: calls, failedAttempts: retry == nil ? SharedJobReading.refused : 0,
@@ -96,14 +95,15 @@ public struct SharedJobReader: Sendable {
 
         let scoringStarted = Date()
         do {
-            let draft = try await APIKeyWaterfall.run(keys: apiKeys) { key in
-                try await JobMatchScoringService.score(
-                    provider: provider, apiKey: key, model: model,
+            let draft = try await AIRouteRunner.run(routes) { route in
+                active = route
+                return try await JobMatchScoringService.score(
+                    provider: route.provider, apiKey: route.apiKey, model: route.model,
                     application: SharedJobIngestor.makeApplication(from: capture, details: details),
                     resumeJSON: resumeJSON, preferences: preferences
                 )
             }
-            reading.calls.append(call(.jobMatchScoring, usage: draft.usage, started: scoringStarted))
+            reading.calls.append(call(.jobMatchScoring, route: active, usage: draft.usage, started: scoringStarted))
             if draft.status == .ready {
                 reading.score = draft
                 reading.resumeRevisionID = resumeRevisionID
@@ -112,16 +112,16 @@ public struct SharedJobReader: Sendable {
             // The details stand on their own; when no answer came, the app scores the job once it is saved.
             reading.retry = AIRetryState.after(error, previous: nil)
             if reading.retry == nil {
-                reading.calls.append(call(.jobMatchScoring, usage: nil, started: scoringStarted, error: error))
+                reading.calls.append(call(.jobMatchScoring, route: active, usage: nil, started: scoringStarted, error: error))
                 reading.problem = error.localizedDescription
             }
         }
         return reading
     }
 
-    private func call(_ feature: AIUsageFeature, usage: AIUsageMetrics?, started: Date, error: Error? = nil) -> SharedJobAICall {
+    private func call(_ feature: AIUsageFeature, route: AIRoute, usage: AIUsageMetrics?, started: Date, error: Error? = nil) -> SharedJobAICall {
         SharedJobAICall(
-            id: UUID(), feature: feature, providerID: provider.providerID, model: model, usage: usage,
+            id: UUID(), feature: feature, providerID: route.provider.providerID, model: route.model, usage: usage,
             errorMessage: error?.localizedDescription, startedAt: started, finishedAt: Date()
         )
     }

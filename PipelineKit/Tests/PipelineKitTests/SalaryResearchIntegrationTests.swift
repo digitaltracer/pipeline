@@ -142,10 +142,6 @@ import Testing
     #expect(result.salaryFindings.first?.sourceName == "LinkedIn Salary")
 }
 
-@Test func applicationNegotiationGuidanceRejectsUnsupportedModels() {
-    #expect(ApplicationNegotiationGuidanceService.isSupported(provider: .openAI, model: "") == false)
-}
-
 @Test func applicationNegotiationGuidanceUsesBenchmarkAndReturnsCounterRange() async throws {
     let application = JobApplication(
         companyName: "OpenAI",
@@ -177,7 +173,7 @@ import Testing
         lastRefreshedAt: Date()
     )
 
-    let output = try await ApplicationNegotiationGuidanceService.generate(
+    let output = try await AIRouteRunner.$searchesWeb.withValue(true) { try await ApplicationNegotiationGuidanceService.generate(
         provider: .openAI,
         apiKey: "test",
         model: "gpt-5-mini",
@@ -186,7 +182,7 @@ import Testing
         savedSnapshots: [],
         researchProvider: StubNegotiationResearchProvider(),
         completionProvider: StubNegotiationCompletionProvider()
-    )
+    ) }
 
     #expect(output.suggestedCounterMin == 270_000)
     #expect(output.suggestedCounterMax == 300_000)

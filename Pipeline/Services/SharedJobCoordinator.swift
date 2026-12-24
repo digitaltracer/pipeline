@@ -30,11 +30,8 @@ enum SharedJobCoordinator {
             guard !result.couldNotStart else { return }
         }
         showWaiting(result.unread, in: queue)
-        let provider = settingsViewModel.selectedAIProvider
         let reader = SharedJobReader(
-            provider: provider,
-            model: settingsViewModel.preferredModel(for: provider),
-            apiKeys: result.unread.isEmpty ? [] : (try? settingsViewModel.apiKeys(for: provider)) ?? [],
+            routes: result.unread.isEmpty ? [] : (try? settingsViewModel.aiRoutes(for: .reading)) ?? [],
             preferences: settingsViewModel.jobMatchPreferences
         )
         var noConnection: Set<UUID> = []

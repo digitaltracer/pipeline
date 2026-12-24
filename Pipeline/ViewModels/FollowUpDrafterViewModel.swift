@@ -56,17 +56,16 @@ final class FollowUpDrafterViewModel {
 
     @MainActor
     func generate() async {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .followUpDraft)
 
         guard !model.isEmpty else {
             error = "No AI model configured. Please check Settings."
             return
         }
 
-        let keys: [String]
+        let keys: [AIRoute]
         do {
-            keys = try settingsViewModel.apiKeys(for: provider)
+            keys = try settingsViewModel.aiRoutes(for: .followUpDraft)
         } catch {
             self.error = "Could not access API key. Please check Settings."
             return
@@ -95,11 +94,12 @@ final class FollowUpDrafterViewModel {
         let notes = notesContext()
 
         do {
-            let emailResult = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await FollowUpDrafterService.generateFollowUp(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let emailResult = try await settingsViewModel.withAI(for: .followUpDraft) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await FollowUpDrafterService.generateFollowUp(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     company: application.companyName,
                     role: application.role,
                     stage: stage,
@@ -311,8 +311,7 @@ final class ReferralRequestViewModel {
 
     @MainActor
     func generate() async {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .referralRequestDraft)
 
         guard !model.isEmpty else {
             error = "No AI model configured. Please check Settings."
@@ -329,11 +328,12 @@ final class ReferralRequestViewModel {
         let resumeJSON = (try? ResumeStoreService.currentMasterRevision(in: modelContext))?.rawJSON
 
         do {
-            let draftResult = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await ReferralRequestDrafterService.generateDraft(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let draftResult = try await settingsViewModel.withAI(for: .referralRequestDraft) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await ReferralRequestDrafterService.generateDraft(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     company: application.companyName,
                     role: application.role,
                     contactName: displayName,
@@ -494,8 +494,8 @@ final class ReferralRequestViewModel {
 }
 
 private struct CoverLetterGenerationContext {
-    let provider: AIProvider
-    let model: String
+    var provider: AIProvider
+    var model: String
     let jobDescription: String
     let notes: String
     let resumeSource: ResumeSourceSelection?
@@ -609,7 +609,7 @@ final class CoverLetterEditorViewModel {
 
     @MainActor
     func generate() async {
-        guard let context = preflightContext(requireResumeSource: true) else { return }
+        guard var context = preflightContext(requireResumeSource: true) else { return }
 
         autosaveTask?.cancel()
         let requestStartedAt = Date()
@@ -619,11 +619,12 @@ final class CoverLetterEditorViewModel {
         defer { isLoading = false }
 
         do {
-            let result = try await settingsViewModel.withAPIKeyWaterfall(for: context.provider) { apiKey in
-                try await CoverLetterGenerationService.generateCoverLetter(
-                    provider: context.provider,
-                    apiKey: apiKey,
-                    model: context.model,
+            let result = try await settingsViewModel.withAI(for: .coverLetterDraft) { route in
+                (context.provider, context.model) = (route.provider, route.model)
+                return try await CoverLetterGenerationService.generateCoverLetter(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     tone: editableTone,
                     company: application.companyName,
                     role: application.role,
@@ -689,7 +690,7 @@ final class CoverLetterEditorViewModel {
 
     @MainActor
     func regenerateSection(_ target: CoverLetterRegenerationTarget) async {
-        guard let context = preflightContext(requireResumeSource: true),
+        guard var context = preflightContext(requireResumeSource: true),
               let currentDraft = currentDraftResult(for: target)
         else {
             return
@@ -720,11 +721,12 @@ final class CoverLetterEditorViewModel {
         }
 
         do {
-            let result = try await settingsViewModel.withAPIKeyWaterfall(for: context.provider) { apiKey in
-                try await CoverLetterGenerationService.regenerateSection(
-                    provider: context.provider,
-                    apiKey: apiKey,
-                    model: context.model,
+            let result = try await settingsViewModel.withAI(for: .coverLetterDraft) { route in
+                (context.provider, context.model) = (route.provider, route.model)
+                return try await CoverLetterGenerationService.regenerateSection(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     tone: editableTone,
                     section: section,
                     paragraphIndex: paragraphIndex,
@@ -1013,15 +1015,14 @@ final class CoverLetterEditorViewModel {
             return nil
         }
 
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        let (provider, model) = settingsViewModel.aiModel(for: .coverLetterDraft)
         guard !model.isEmpty else {
             error = "No AI model configured. Please check Settings."
             return nil
         }
 
         do {
-            let keys = try settingsViewModel.apiKeys(for: provider)
+            let keys = try settingsViewModel.aiRoutes(for: .coverLetterDraft)
             guard !keys.isEmpty else {
                 error = "API key not configured for \(provider.rawValue). Please check Settings."
                 return nil

@@ -122,11 +122,11 @@ To use AI-powered job parsing:
 
 1. Launch the app
 2. Go to **Settings** (on Mac, Cmd+, or Settings in the sidebar; on iPhone, the Toolkit section)
-3. Open **AI provider**
+3. Open **AI providers**
 4. Choose your provider (OpenAI, Anthropic, Google Gemini, or Custom)
-5. For Custom, enter the https domain of a service that speaks the OpenAI chat API, for example `example.com/llm`
-6. Enter your API key
-7. Click **Add key**
+5. For Custom, enter the https address of a service that speaks the OpenAI chat API, for example `example.com/llm`
+6. Paste your API key; it is checked straight away
+7. Click **Add**, then choose a model for each job if one model shouldn't do them all
 
 Get API keys from:
 - OpenAI: https://platform.openai.com/api-keys

@@ -5,11 +5,10 @@ public enum AICustomEndpoint {
     /// Tests set this instead of writing to `UserDefaults`.
     nonisolated(unsafe) static var domainOverride: String?
 
-    public static var storedDomain: String {
-        domainOverride
-            ?? UserDefaults.standard.string(forKey: Constants.UserDefaultsKeys.customAIProviderDomain)
-            ?? ""
-    }
+    /// The address of the key in use, set by `AIRouteRunner` around each request.
+    @TaskLocal public static var address = ""
+
+    private static var storedDomain: String { domainOverride ?? address }
 
     /// A domain is typed as a host or a path prefix, so the scheme and the `/v1` segment are filled in:
     /// `example.com/llm/` resolves to `https://example.com/llm/v1`. Plain `http://` is rejected.

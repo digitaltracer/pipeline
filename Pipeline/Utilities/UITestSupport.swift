@@ -95,6 +95,47 @@ enum UITestSupport {
         #endif
     }
 
+    // MARK: AI providers
+
+    static let sampleKeysArgument = "-uiTestAIKeys"
+
+    /// Keys and choices that last as long as the tour: none, a canned one, or three sample keys with `-uiTestAIKeys`.
+    static let aiStore: AISetupStore = {
+        let name = "pipeline-tour-ai"
+        let defaults = UserDefaults(suiteName: name) ?? .standard
+        defaults.removePersistentDomain(forName: name)
+        let store = AISetupStore(defaults: defaults, keys: InMemoryAIKeys())
+        #if DEBUG
+        var setup = AISetup()
+        func add(_ provider: AIProvider, _ title: String, _ key: String, _ models: [String], address: String = "") -> AIConnection {
+            let connection = AIConnection(provider: provider, name: title, address: address, key: key, models: models, modelsCheckedAt: Date())
+            try? store.keys.saveAIKey(key, for: connection.id)
+            setup.add(connection)
+            return connection
+        }
+        if usesIsolatedStore, ProcessInfo.processInfo.arguments.contains("-uiTestGatewayOnly") {
+            _ = add(.custom, "Work gateway", "sample-4kQz", ["gpt-6-luna", "gpt-6.2-sol"], address: "llm.example.com")
+            _ = add(.custom, "Chat only", "sample-7xYz", ["llama-4"], address: "chat.example.com")
+        } else if usesIsolatedStore, ProcessInfo.processInfo.arguments.contains(sampleKeysArgument) {
+            let gateway = add(.custom, "Work gateway", "sample-4kQz", ["claude-haiku-5-5", "claude-opus-5-6", "claude-sonnet-5-6", "gemini-4-neon", "gpt-6-luna"], address: "llm.example.com")
+            let anthropic = add(.anthropic, "Anthropic", "sample-9fTa", AIProvider.anthropic.defaultModels)
+            let openAI = add(.openAI, "OpenAI", "sample-2mLd", AIProvider.openAI.defaultModels)
+            setup.choose(AIModelChoice(connectionID: gateway.id, model: "claude-haiku-5-5"), for: .reading)
+            // A model the key no longer lists, to show how that reads.
+            setup.choose(AIModelChoice(connectionID: anthropic.id, model: "claude-sonnet-4-5"), for: .writing)
+            setup.choose(AIModelChoice(connectionID: openAI.id, model: "gpt-6.3-astra"), for: .research)
+            setup.backup = AIModelChoice(connectionID: anthropic.id, model: "claude-sonnet-5-6")
+            var searching = openAI
+            searching.webSearch = ["gpt-6.3-astra": true]
+            setup.update(searching)
+        } else if usesCannedAI, !ProcessInfo.processInfo.arguments.contains("-uiTestNoAIKey") {
+            _ = add(.openAI, "OpenAI", cannedAIKey, AIProvider.openAI.defaultModels)
+        }
+        store.save(setup)
+        #endif
+        return store
+    }()
+
     // MARK: Imports waiting for review
 
     static let pendingImportsArgument = "-uiTestPendingImports"

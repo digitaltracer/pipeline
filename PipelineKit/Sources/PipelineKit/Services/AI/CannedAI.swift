@@ -23,7 +23,11 @@ public final class CannedAI: URLProtocol {
 
     /// One line per answered call, so a run can show that a job was paid for once.
     private static let log = Logger(subsystem: "io.github.digitaltracer.pipeline.canned-ai", category: "calls")
-    private static let aiHosts: Set<String> = ["api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com"]
+    /// A made-up gateway that passes web search on, except that gpt-6-luna answers without searching.
+    static let gatewayHost = "llm.example.com"
+    /// A gateway with a chat endpoint and nothing else.
+    static let plainGatewayHost = "chat.example.com"
+    private static let aiHosts: Set<String> = [gatewayHost, plainGatewayHost, "api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com"]
 
     public static func install() {
         URLProtocol.registerClass(CannedAI.self)
@@ -57,8 +61,20 @@ public final class CannedAI: URLProtocol {
         guard let url = request.url, let host = url.host else { return }
         let status: Int
         let body: Data
-        if host == "api.openai.com" {
+        if url.path.hasSuffix("/responses") || (host == Self.gatewayHost && url.path.hasSuffix("/messages")) {
+            let source = #"{"type": "url_citation", "url": "https://swift.org/install", "title": "Swift.org"}"#
+            let sources = Self.bodyText(of: request).contains("gpt-6-luna") ? "" : source
+            (status, body) = host == Self.plainGatewayHost ? (404, Data("not found".utf8)) : (200, Data((url.path.hasSuffix("/messages")
+                ? #"{"content": [{"type": "text", "text": "Swift 6.4", "citations": [\#(sources)]}]}"#
+                : #"{"output": [{"content": [{"type": "output_text", "text": "Swift 6.4", "annotations": [\#(sources)]}]}]}"#).utf8))
+        } else if host == Self.gatewayHost || host == Self.plainGatewayHost {
+            (status, body) = (200, Self.chatReply(to: Self.bodyText(of: request)))
+        } else if host == "api.openai.com" {
             let key = (request.value(forHTTPHeaderField: "Authorization") ?? "").replacingOccurrences(of: "Bearer ", with: "")
+            if url.path.hasSuffix("/models") {
+                let list = #"{"data": [{"id": "gpt-6.2-sol"}, {"id": "gpt-6-luna"}, {"id": "text-embedding-3-large"}]}"#
+                return key.hasPrefix(Self.key) ? reply(200, Data(list.utf8), to: url, after: 1) : reply(401, Data(), to: url, after: 1)
+            }
             Self.lock.withLock { Self.requestCounts[key, default: 0] += 1 }
             if key.contains("slow") {
                 Self.log.notice("left a call unanswered")

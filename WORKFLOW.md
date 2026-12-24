@@ -31,7 +31,9 @@ flowchart LR
     API --> AIS
 ```
 
-Custom is an OpenAI-compatible service at a domain the user supplies in Settings > AI provider. Requests to it go through `OpenAIService`, pointed at that domain.
+Custom is an OpenAI-compatible service at an address the user supplies in Settings > AI providers. Requests to it go through `OpenAIService`, pointed at that address.
+
+Each saved key is an `AIConnection` with its own name, address and model list. `AISetup` gives each `AIJob` (reading, writing, research) a model from one of those keys, plus one stand-in. What a model can do is found by trying it (`AIModelCheck`), when it is chosen or before research first uses it, and never worked out from its name or provider. A feature asks `SettingsViewModel.withAI(for:)` by its `AIUsageFeature`; `AIRouteRunner` tries the job's model, then the stand-in when the failure is the key's, the model's or the service's.
 
 ## Startup and shell workflow
 
@@ -114,7 +116,7 @@ The parsing path is provider-aware and resilient to inconsistent model output.
 
 1. `AIParsingViewModel` refreshes configured providers based on saved API keys.
 2. URL is normalized and validated (`http/https` only).
-3. The saved API keys for the parse provider are loaded from Keychain and tried in order, primary first (`SettingsViewModel.withAPIKeyWaterfall`). The parse provider is the selected provider, or the first provider with a key when the selected one has none. The next key is tried only after an unauthorized, rate-limit or key-related API error. Any other error ends the read.
+3. The model chosen for reading and scoring is asked with its own key and address (`SettingsViewModel.withAI`). The stand-in is asked next only when the key is rejected or over its limit, or the service or model is unavailable. Any other error, a timeout included, ends the read.
 4. Provider service fetches HTML from the job URL, strips markup, truncates content, and sends a strict JSON extraction prompt. The model answers with the fields and the posting's first and last words, not the description itself.
 5. `AIResponseParser` repairs/normalizes model output and maps aliases into `ParsedJobData`. `JobPostingText` cuts the description out of the page between those words, so it is the posting's own text; when they aren't found, the whole page text is kept.
 6. Every AI request in the app goes through `AIRequestSender`. A 400 or 422 that names the output limit or the temperature is corrected and sent again, at most four times and never with the same body; what worked is remembered per address and model until the app closes. Any other refusal is sent once.
@@ -136,13 +138,13 @@ sequenceDiagram
 
     User->>ParseView: Paste a link and tap Read
     ParseView->>ParseVM: parseJobURL()
-    ParseVM->>Settings: which providers have keys (refreshConfiguration)
+    ParseVM->>Settings: is a reading model set (refreshConfiguration)
     ParseVM->>ParseVM: normalize and validate URL
-    ParseVM->>Settings: withAPIKeyWaterfall(parseProvider)
-    Settings->>Keychain: getAPIKeys(parseProvider)
-    Keychain-->>Settings: saved keys, primary first
-    loop each key, until one succeeds
-        Settings->>ParseVM: run the read with this key
+    ParseVM->>Settings: withAI(for: .jobParsing)
+    Settings->>Keychain: key of the reading model, then of the stand-in
+    Keychain-->>Settings: routes, in order
+    loop each route, until one succeeds
+        Settings->>ParseVM: run the read with this route
         ParseVM->>Service: create provider service
         Service->>Site: GET job posting page
         Site-->>Service: HTML content
@@ -565,11 +567,10 @@ What the diagram leaves out or simplifies:
 
 - `SettingsViewModel` persists:
   - appearance mode
-  - selected AI provider/model
-  - fetched model catalogs per provider (with refresh timestamps)
+  - saved AI keys' names, addresses and model lists, and the model for each job (`AISetupStore`, on this device only)
   - notification switches and reminder timing
 - `CustomValuesStore` persists custom statuses, sources, and interview stages.
-- Model catalogs are refreshed from provider APIs when needed or on manual refresh.
+- A key's model list is refreshed when it is over a day old and the AI providers pane opens, or from the key's menu.
 - API keys are never stored in UserDefaults; only in Keychain.
 
 ## Platform UX differences

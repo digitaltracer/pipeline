@@ -157,8 +157,7 @@ final class SkillAdditionViewModel {
     func draftBulletWithAI() async {
         guard let experience = selectedExperience else { return }
 
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .skillBulletDrafting)
 
         guard !model.isEmpty else {
             draftError = "No AI model configured. Please check Settings."
@@ -171,11 +170,12 @@ final class SkillAdditionViewModel {
         let startedAt = Date()
 
         do {
-            let draft = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await SkillBulletDraftingService.draft(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let draft = try await settingsViewModel.withAI(for: .skillBulletDrafting) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await SkillBulletDraftingService.draft(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     skillName: trimmedSkillName,
                     jobTitle: experience.title,
                     company: experience.company,

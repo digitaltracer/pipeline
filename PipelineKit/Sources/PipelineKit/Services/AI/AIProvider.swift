@@ -101,7 +101,7 @@ public enum AIProviderRegistry {
             providerID: "custom",
             icon: "network",
             keychainAccount: "com.pipeline.custom-api-key",
-            aboutText: "Any service that speaks the OpenAI chat completions API at a domain you supply, such as a proxy or a self-hosted gateway. Features that need live web search are unavailable.",
+            aboutText: "Any service that speaks the OpenAI chat completions API at a domain you supply, such as a proxy or a self-hosted gateway.",
             apiKeyURL: "",
             defaultModels: []
         )

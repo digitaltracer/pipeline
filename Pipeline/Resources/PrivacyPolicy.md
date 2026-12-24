@@ -48,7 +48,7 @@ Deleting the imported LinkedIn network from Integrations removes the stored impo
 
 ## AI Features and Provider Requests
 
-When you use AI-powered features, Pipeline sends relevant content to the AI provider you selected. Depending on the feature, this may include:
+When you use AI-powered features, Pipeline sends relevant content to the AI provider you chose for that kind of work, or to the stand-in you chose if the first one fails. Depending on the feature, this may include:
 
 - Job posting URLs and extracted job descriptions
 - Resume JSON or tailored resume content

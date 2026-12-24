@@ -24,16 +24,16 @@ final class ShareViewController: UIViewController {
         }
 
         var storeURL = SharedContainer.resolvedStoreURL()
-        var apiKeys: (AIProvider) -> [String] = { (try? KeychainService.shared.getAPIKeys(for: $0)) ?? [] }
+        var apiKey: (UUID) -> String? = { try? KeychainService.shared.aiKey(for: $0) }
         #if DEBUG && targetEnvironment(simulator)
         if let tour = SharePanelTour.current {
             CannedAI.install()
             storeURL = tour.storeURL
-            apiKeys = { _ in [tour.apiKey] }
+            apiKey = { _ in tour.apiKey }
         }
         #endif
 
-        let model = SharePanelModel(queue: queue, storeURL: storeURL, apiKeys: apiKeys)
+        let model = SharePanelModel(queue: queue, storeURL: storeURL, apiKey: apiKey)
         self.model = model
         // Behind an action is the darkened share sheet and not the app, so there the panel fills its sheet.
         host(SharePanelView(model: model, fillsSheet: isAction) { [weak self] in self?.close() })

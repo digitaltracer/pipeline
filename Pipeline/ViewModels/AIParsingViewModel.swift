@@ -27,11 +27,9 @@ final class AIParsingViewModel {
     var error: String?
     var parsedData: ParsedJobData?
     var isConfigured: Bool = false
-    private(set) var configuredProviders: [AIProvider] = []
-    var parseProvider: AIProvider
-    var parseModel: String {
-        settingsViewModel.preferredModel(for: parseProvider)
-    }
+    /// The model in use: the one chosen for reading, or the backup while it stands in.
+    private(set) var parseProvider: AIProvider
+    private(set) var parseModel: String
     var modelContext: ModelContext?
     var batchResults: [BatchParseResult] = []
     var browserHandoffURL: String?
@@ -50,7 +48,7 @@ final class AIParsingViewModel {
         modelContext: ModelContext? = nil
     ) {
         self.settingsViewModel = settingsViewModel
-        self.parseProvider = settingsViewModel.selectedAIProvider
+        (parseProvider, parseModel) = settingsViewModel.aiModel(for: .jobParsing)
         self.modelContext = modelContext
     }
 
@@ -58,23 +56,8 @@ final class AIParsingViewModel {
 
     @MainActor
     func refreshConfiguration() {
-        configuredProviders = AIProvider.allCases.filter { settingsViewModel.hasAPIKey(for: $0) }
-        isConfigured = !configuredProviders.isEmpty
-
-        guard isConfigured else {
-            parseProvider = settingsViewModel.selectedAIProvider
-            return
-        }
-
-        if configuredProviders.contains(parseProvider) {
-            return
-        }
-
-        if configuredProviders.contains(settingsViewModel.selectedAIProvider) {
-            parseProvider = settingsViewModel.selectedAIProvider
-        } else if let firstConfiguredProvider = configuredProviders.first {
-            parseProvider = firstConfiguredProvider
-        }
+        isConfigured = settingsViewModel.hasAI(for: .jobParsing)
+        (parseProvider, parseModel) = settingsViewModel.aiModel(for: .jobParsing)
     }
 
     // MARK: - Actions
@@ -117,7 +100,7 @@ final class AIParsingViewModel {
         defer { isLoading = false }
 
         do {
-            let keys = try settingsViewModel.apiKeys(for: parseProvider)
+            let keys = try settingsViewModel.aiRoutes(for: .jobParsing)
             guard !keys.isEmpty else {
                 error = "API key not configured. Please set up your API key in Settings."
                 AIParseDebugLogger.warning(
@@ -134,7 +117,7 @@ final class AIParsingViewModel {
                 return
             }
 
-            let parsed = try await parse(input: .url(normalizedJobURL), model: model)
+            let parsed = try await parse(input: .url(normalizedJobURL))
             guard parsed.hasMeaningfulContent else {
                 AIParseDebugLogger.warning(
                     "AIParsingViewModel: parse finished but extracted fields were empty."
@@ -150,7 +133,7 @@ final class AIParsingViewModel {
             AIParseDebugLogger.info("AIParsingViewModel: parse completed successfully.")
             recordUsage(
                 provider: parseProvider,
-                model: model,
+                model: parseModel,
                 usage: parsed.usage,
                 status: .succeeded,
                 startedAt: requestStartedAt,
@@ -161,7 +144,7 @@ final class AIParsingViewModel {
             error = keyError.localizedDescription
             recordUsage(
                 provider: parseProvider,
-                model: model,
+                model: parseModel,
                 usage: nil,
                 status: .failed,
                 startedAt: requestStartedAt,
@@ -175,7 +158,7 @@ final class AIParsingViewModel {
             markBrowserHandoffAvailable(for: normalizedJobURL, error: aiError)
             recordUsage(
                 provider: parseProvider,
-                model: model,
+                model: parseModel,
                 usage: nil,
                 status: .failed,
                 startedAt: requestStartedAt,
@@ -189,7 +172,7 @@ final class AIParsingViewModel {
             browserHandoffURL = normalizedJobURL
             recordUsage(
                 provider: parseProvider,
-                model: model,
+                model: parseModel,
                 usage: nil,
                 status: .failed,
                 startedAt: requestStartedAt,
@@ -262,7 +245,7 @@ final class AIParsingViewModel {
             let requestStartedAt = Date()
 
             do {
-                let parsed = try await parse(input: .url(url), model: model)
+                let parsed = try await parse(input: .url(url))
                 guard parsed.hasMeaningfulContent else {
                     throw AIServiceError.noDataExtracted
                 }
@@ -273,7 +256,7 @@ final class AIParsingViewModel {
                 }
                 recordUsage(
                     provider: parseProvider,
-                    model: model,
+                    model: parseModel,
                     usage: parsed.usage,
                     status: .succeeded,
                     startedAt: requestStartedAt,
@@ -288,7 +271,7 @@ final class AIParsingViewModel {
                 }
                 recordUsage(
                     provider: parseProvider,
-                    model: model,
+                    model: parseModel,
                     usage: nil,
                     status: .failed,
                     startedAt: requestStartedAt,
@@ -298,7 +281,7 @@ final class AIParsingViewModel {
                 batchResults[index].state = .failed(error.localizedDescription)
                 recordUsage(
                     provider: parseProvider,
-                    model: model,
+                    model: parseModel,
                     usage: nil,
                     status: .failed,
                     startedAt: requestStartedAt,
@@ -330,7 +313,7 @@ final class AIParsingViewModel {
         defer { isLoading = false }
 
         do {
-            let parsed = try await parse(input: .capturedPage(page), model: model)
+            let parsed = try await parse(input: .capturedPage(page))
             guard parsed.hasMeaningfulContent else {
                 throw AIServiceError.noDataExtracted
             }
@@ -343,7 +326,7 @@ final class AIParsingViewModel {
             waitingImportCount = PendingJobImportService.loadAll().filter { $0.id != importID }.count
             recordUsage(
                 provider: parseProvider,
-                model: model,
+                model: parseModel,
                 usage: parsed.usage,
                 status: .succeeded,
                 startedAt: requestStartedAt,
@@ -353,7 +336,7 @@ final class AIParsingViewModel {
             self.error = "Failed to parse captured browser content: \(error.localizedDescription)"
             recordUsage(
                 provider: parseProvider,
-                model: model,
+                model: parseModel,
                 usage: nil,
                 status: .failed,
                 startedAt: requestStartedAt,
@@ -362,13 +345,14 @@ final class AIParsingViewModel {
         }
     }
 
-    private func parse(input: JobParseInput, model: String) async throws -> ParsedJobData {
-        try await settingsViewModel.withAPIKeyWaterfall(for: parseProvider) { apiKey in
-            let service = createAIService(provider: parseProvider, apiKey: apiKey)
+    private func parse(input: JobParseInput) async throws -> ParsedJobData {
+        try await settingsViewModel.withAI(for: .jobParsing) { route in
+            (parseProvider, parseModel) = (route.provider, route.model)
+            let service = createAIService(provider: route.provider, apiKey: route.apiKey)
             AIParseDebugLogger.info(
-                "AIParsingViewModel: invoking \(parseProvider.rawValue) service with model \(model)."
+                "AIParsingViewModel: invoking \(parseProvider.rawValue) service with model \(route.model)."
             )
-            return try await service.parseJobPosting(input: input, model: model)
+            return try await service.parseJobPosting(input: input, model: route.model)
         }
     }
 

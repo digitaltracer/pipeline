@@ -98,6 +98,7 @@
 		000000000000000000000034 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000034 /* SettingsView.swift */; };
 		000000000000000000000035 /* AppearanceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000035 /* AppearanceSettingsView.swift */; };
 		000000000000000000000036 /* AIProviderSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000036 /* AIProviderSettingsView.swift */; };
+		D600000000000000000000F4 /* AIConnectionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D600000000000000000000F3 /* AIConnectionSheet.swift */; };
 		000000000000000000000037 /* StatusBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000037 /* StatusBadge.swift */; };
 		000000000000000000000038 /* PriorityFlag.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000038 /* PriorityFlag.swift */; };
 		000000000000000000000039 /* PlatformIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000039 /* PlatformIcon.swift */; };
@@ -377,6 +378,7 @@
 		100000000000000000000034 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		100000000000000000000035 /* AppearanceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceSettingsView.swift; sourceTree = "<group>"; };
 		100000000000000000000036 /* AIProviderSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIProviderSettingsView.swift; sourceTree = "<group>"; };
+		D600000000000000000000F3 /* AIConnectionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIConnectionSheet.swift; sourceTree = "<group>"; };
 		100000000000000000000037 /* StatusBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBadge.swift; sourceTree = "<group>"; };
 		100000000000000000000038 /* PriorityFlag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PriorityFlag.swift; sourceTree = "<group>"; };
 		100000000000000000000039 /* PlatformIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformIcon.swift; sourceTree = "<group>"; };
@@ -816,6 +818,7 @@
 				100000000000000000000034 /* SettingsView.swift */,
 				100000000000000000000035 /* AppearanceSettingsView.swift */,
 				100000000000000000000036 /* AIProviderSettingsView.swift */,
+				D600000000000000000000F3 /* AIConnectionSheet.swift */,
 				100000000000000000000089 /* PrivacySettingsView.swift */,
 				100000000000000000000112 /* DiscoveryProfileDraftControl.swift */,
 			);
@@ -1343,6 +1346,7 @@
 				000000000000000000000034 /* SettingsView.swift in Sources */,
 				000000000000000000000035 /* AppearanceSettingsView.swift in Sources */,
 				000000000000000000000036 /* AIProviderSettingsView.swift in Sources */,
+				D600000000000000000000F4 /* AIConnectionSheet.swift in Sources */,
 				000000000000000000000089 /* PrivacySettingsView.swift in Sources */,
 				000000000000000000000112 /* DiscoveryProfileDraftControl.swift in Sources */,
 				000000000000000000000037 /* StatusBadge.swift in Sources */,

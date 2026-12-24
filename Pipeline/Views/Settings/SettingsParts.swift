@@ -11,7 +11,7 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .aiProvider: "AI provider"
+        case .aiProvider: "AI providers"
         case .searchProfile: "Search profile"
         case .notifications: "Notifications"
         case .integrations: "Integrations"

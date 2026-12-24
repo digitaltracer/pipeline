@@ -131,24 +131,8 @@ public enum AICompletionClient {
         }
     }
 
-    public static func supportsWebSearch(
-        provider: AIProvider,
-        model: String
-    ) -> Bool {
-        let normalizedModel = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !normalizedModel.isEmpty else { return false }
-
-        switch provider {
-        case .openAI:
-            return normalizedModel.hasPrefix("gpt-") || normalizedModel.hasPrefix("o")
-        case .anthropic:
-            return normalizedModel.contains("claude")
-        case .gemini:
-            return normalizedModel.contains("gemini")
-        case .custom:
-            return false
-        }
-    }
+    /// Whether the model being asked was seen to search the web. Never guessed from a name: see `AIModelCheck`.
+    public static var searchesWeb: Bool { AIRouteRunner.searchesWeb }
 
     public static func groundedWebSearch(
         provider: AIProvider,
@@ -188,7 +172,17 @@ public enum AICompletionClient {
                 maxTokens: maxTokens
             )
         case .custom:
-            throw AIServiceError.apiError("Web search is not available with the Custom provider.")
+            // A gateway speaks each maker's own API; Claude's search is only in Anthropic's.
+            if model.lowercased().contains("claude") {
+                return try await groundedWebSearchAnthropic(
+                    apiKey: apiKey, model: model, query: query, systemPrompt: systemPrompt, domains: domains, maxTokens: maxTokens,
+                    url: try AICustomEndpoint.url(path: "/messages").absoluteString, headers: ["Authorization": "Bearer \(apiKey)"]
+                )
+            }
+            return try await groundedWebSearchOpenAI(
+                apiKey: apiKey, model: model, query: query, systemPrompt: systemPrompt, domains: domains, maxTokens: maxTokens,
+                url: try AICustomEndpoint.url(path: "/responses").absoluteString
+            )
         }
     }
 
@@ -292,10 +286,11 @@ public enum AICompletionClient {
         query: String,
         systemPrompt: String?,
         domains: [String],
-        maxTokens: Int
+        maxTokens: Int,
+        url: String = "https://api.openai.com/v1/responses"
     ) async throws -> AIWebSearchResponse {
         let json = try await AIRequestSender.send(
-            url: "https://api.openai.com/v1/responses",
+            url: url,
             headers: ["Authorization": "Bearer \(apiKey)"],
             body: openAIWebSearchRequestBody(
                 model: model,
@@ -425,7 +420,9 @@ public enum AICompletionClient {
         query: String,
         systemPrompt: String?,
         domains: [String],
-        maxTokens: Int
+        maxTokens: Int,
+        url: String = "https://api.anthropic.com/v1/messages",
+        headers: [String: String] = [:]
     ) async throws -> AIWebSearchResponse {
         var tool: [String: Any] = [
             "type": "web_search_20250305",
@@ -446,12 +443,12 @@ public enum AICompletionClient {
         ]
 
         let json = try await AIRequestSender.send(
-            url: "https://api.anthropic.com/v1/messages",
+            url: url,
             headers: [
                 "x-api-key": apiKey,
                 "anthropic-version": "2023-06-01",
                 "anthropic-beta": "web-search-2025-03-05"
-            ],
+            ].merging(headers) { $1 },
             body: requestBody,
             format: .anthropicMessages,
             model: model,

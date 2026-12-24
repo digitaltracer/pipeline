@@ -46,14 +46,14 @@ public final class SharePanelModel {
 
     private let queue: SharedJobQueue?
     private let storeURL: URL
-    private let apiKeys: (AIProvider) -> [String]
+    private let apiKey: (UUID) -> String?
     private var capture: SharedJobCapture?
     private var work: Task<Void, Never>?
 
-    public init(queue: SharedJobQueue?, storeURL: URL, apiKeys: @escaping (AIProvider) -> [String]) {
+    public init(queue: SharedJobQueue?, storeURL: URL, apiKey: @escaping (UUID) -> String?) {
         self.queue = queue
         self.storeURL = storeURL
-        self.apiKeys = apiKeys
+        self.apiKey = apiKey
     }
 
     public var canUndo: Bool {
@@ -129,7 +129,7 @@ public final class SharePanelModel {
             phase = .savedOnly(.appLock)
             return
         }
-        guard let store = SharedStoreReader.read(storeAt: storeURL), let provider = settings.provider else {
+        guard let store = SharedStoreReader.read(storeAt: storeURL) else {
             phase = .savedOnly(.app)
             return
         }
@@ -144,7 +144,7 @@ public final class SharePanelModel {
             return
         }
         let reader = SharedJobReader(
-            provider: provider, model: settings.model, apiKeys: apiKeys(provider), preferences: settings.preferences,
+            routes: settings.routes.compactMap { $0.route(key: apiKey) }, preferences: settings.preferences,
             resumeJSON: store.resumeJSON, resumeRevisionID: store.resumeRevisionID
         )
         guard reader.isConfigured else {

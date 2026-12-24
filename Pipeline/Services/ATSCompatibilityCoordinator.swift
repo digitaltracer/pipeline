@@ -80,9 +80,7 @@ final class ATSCompatibilityCoordinator {
             return
         }
 
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        var (provider, model) = settingsViewModel.aiModel(for: .atsKeywordExtraction)
 
         guard !model.isEmpty else {
             let draft = ATSCompatibilityScoringService.blockedDraft(
@@ -103,11 +101,12 @@ final class ATSCompatibilityCoordinator {
 
         let requestStartedAt = Date()
         do {
-            let extraction = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await ATSKeywordExtractionService.extractKeywords(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let extraction = try await settingsViewModel.withAI(for: .atsKeywordExtraction) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await ATSKeywordExtractionService.extractKeywords(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     companyName: application.companyName,
                     role: application.role,
                     jobDescription: description

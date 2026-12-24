@@ -2269,14 +2269,14 @@ struct ResumeTailoringView: View {
             refiningPatchID = nil
         }
 
+        var (provider, model) = settingsViewModel.aiModel(for: .resumeTailoring)
         do {
-            let provider = settingsViewModel.selectedAIProvider
-            let model = settingsViewModel.preferredModel(for: provider)
-            let result = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await ResumeTailoringService.revisePatch(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let result = try await settingsViewModel.withAI(for: .resumeTailoring) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await ResumeTailoringService.revisePatch(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     resumeJSON: masterRevision.rawJSON,
                     company: application.companyName,
                     role: application.role,
@@ -2303,8 +2303,6 @@ struct ResumeTailoringView: View {
             )
         } catch let keyError as SettingsViewModel.APIKeyValidationError {
             actionError = keyError.localizedDescription
-            let provider = settingsViewModel.selectedAIProvider
-            let model = settingsViewModel.preferredModel(for: provider)
             recordTailoringUsage(
                 provider: provider,
                 model: model,
@@ -2315,8 +2313,6 @@ struct ResumeTailoringView: View {
             )
         } catch {
             actionError = error.localizedDescription
-            let provider = settingsViewModel.selectedAIProvider
-            let model = settingsViewModel.preferredModel(for: provider)
             recordTailoringUsage(
                 provider: provider,
                 model: model,
@@ -2457,8 +2453,7 @@ struct ResumeTailoringView: View {
             return
         }
 
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        let (provider, model) = settingsViewModel.aiModel(for: .resumeTailoring)
 
         if model.isEmpty {
             preflightError = "No compatible AI model configured. Please check Settings."
@@ -2466,7 +2461,7 @@ struct ResumeTailoringView: View {
         }
 
         do {
-            let keys = try settingsViewModel.apiKeys(for: provider)
+            let keys = try settingsViewModel.aiRoutes(for: .resumeTailoring)
             if keys.isEmpty {
                 preflightError = "No API key configured for \(provider.rawValue)."
                 return
@@ -2926,21 +2921,21 @@ struct ResumeTailoringView: View {
             simulatedReasoningTask = nil
         }
 
+        var (provider, model) = settingsViewModel.aiModel(for: .resumeTailoring)
         do {
-            let provider = settingsViewModel.selectedAIProvider
-            let model = settingsViewModel.preferredModel(for: provider)
             startSimulatedReasoningFeed(
                 resumeJSON: masterRevision.rawJSON,
                 jobDescription: jobDescription
             )
 
-            let result = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
+            let result = try await settingsViewModel.withAI(for: .resumeTailoring) { route in
+                (provider, model) = (route.provider, route.model)
                 switch mode {
                 case .standard:
                     return try await ResumeTailoringService.generateSuggestions(
-                        provider: provider,
-                        apiKey: apiKey,
-                        model: model,
+                        provider: route.provider,
+                        apiKey: route.apiKey,
+                        model: route.model,
                         resumeJSON: masterRevision.rawJSON,
                         company: application.companyName,
                         role: application.role,
@@ -2953,9 +2948,9 @@ struct ResumeTailoringView: View {
                     )
                 case .atsFixes(let context):
                     return try await ResumeTailoringService.generateATSFixSuggestions(
-                        provider: provider,
-                        apiKey: apiKey,
-                        model: model,
+                        provider: route.provider,
+                        apiKey: route.apiKey,
+                        model: route.model,
                         resumeJSON: masterRevision.rawJSON,
                         company: application.companyName,
                         role: application.role,
@@ -2988,8 +2983,6 @@ struct ResumeTailoringView: View {
             )
         } catch let keyError as SettingsViewModel.APIKeyValidationError {
             actionError = keyError.localizedDescription
-            let provider = settingsViewModel.selectedAIProvider
-            let model = settingsViewModel.preferredModel(for: provider)
             recordTailoringUsage(
                 provider: provider,
                 model: model,
@@ -3000,8 +2993,6 @@ struct ResumeTailoringView: View {
             )
         } catch {
             actionError = error.localizedDescription
-            let provider = settingsViewModel.selectedAIProvider
-            let model = settingsViewModel.preferredModel(for: provider)
             recordTailoringUsage(
                 provider: provider,
                 model: model,

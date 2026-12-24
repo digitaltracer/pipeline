@@ -40,14 +40,14 @@ public struct CompanySuggestionRunResult: Sendable {
 
 public enum CompanySuggestionError: LocalizedError, Equatable {
     case noTargetTitles
-    case webSearchUnsupported(AIProvider)
+    case webSearchUnsupported(model: String)
 
     public var errorDescription: String? {
         switch self {
         case .noTargetTitles:
             return "Add target titles to your search profile to get company suggestions."
-        case .webSearchUnsupported(let provider):
-            return "Company suggestions aren't supported with the selected \(provider.rawValue) model, because it can't search the web."
+        case .webSearchUnsupported(let model):
+            return "Company suggestions need web search, and \(model) couldn't do one when it was checked. Choose another model for Web research in Settings › AI providers."
         }
     }
 }
@@ -99,8 +99,8 @@ public enum CompanySuggestionService {
         validator: JobBoardValidator = JobBoardValidator(),
         now: Date = Date()
     ) async throws -> CompanySuggestionRunResult {
-        guard AICompletionClient.supportsWebSearch(provider: provider, model: model) else {
-            throw CompanySuggestionError.webSearchUnsupported(provider)
+        guard AICompletionClient.searchesWeb else {
+            throw CompanySuggestionError.webSearchUnsupported(model: model)
         }
 
         let queries = Self.queries(profile: profile, preferences: preferences, maxSearches: maxSearches)

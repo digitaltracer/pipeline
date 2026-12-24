@@ -93,6 +93,7 @@ struct PipelineApp: App {
                 cloudSyncSupported: cloudSyncSupportedInThisBuild,
                 cloudSyncEnabledAtLaunch: syncEnabledAtLaunch
             )
+            settingsViewModel.usageContext = container.mainContext
             _settingsViewModel = State(initialValue: settingsViewModel)
             let appLockCoordinator = AppLockCoordinator(settingsViewModel: settingsViewModel)
             _appLockCoordinator = State(initialValue: appLockCoordinator)

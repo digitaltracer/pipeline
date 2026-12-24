@@ -86,7 +86,7 @@ URL → WebContentProvider (URLSession primary, WKWebView fallback for JS-heavy 
     → ParsedJobData → AddEditApplicationViewModel form fields
 ```
 
-`ModelCatalogService` (in the same folder) fetches live model lists from each provider and caches per-provider for 24 hours; `SettingsViewModel` exposes them. **API keys are stored only in Keychain** (`KeychainService`), never in `UserDefaults`. To add a new provider: implement `AIServiceProtocol`, add a case to the `AIProvider` enum, and add it to the switch in `AIParsingViewModel.createAIService()`.
+Each saved key is an `AIConnection` with its own address and model list, and `AISetup` gives each `AIJob` (reading, writing, research) a model from one of them, plus a stand-in. Call AI with `SettingsViewModel.withAI(for: <AIUsageFeature>)`, which runs the operation with an `AIRoute` and moves to the stand-in when the first one fails; a new `AIUsageFeature` needs a job in `AISetup.swift`. Never infer what a model can do from its name or provider: `AIModelCheck` finds out with a small real request, and `AICompletionClient.searchesWeb` tells a service what it found. `ModelCatalogService` fetches a key's live model list, kept for 24 hours. The setup stays on the device and doesn't sync, like the keys. **API keys are stored only in Keychain** (`KeychainService`), never in `UserDefaults`. To add a new provider: implement `AIServiceProtocol`, add a case to the `AIProvider` enum, and add it to the switch in `JobParsingServiceFactory`.
 
 ## Conventions That Are Easy to Get Wrong
 

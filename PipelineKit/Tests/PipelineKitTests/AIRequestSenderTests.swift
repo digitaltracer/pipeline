@@ -277,7 +277,7 @@ struct AIRequestSenderTests {
             try await run(.scoring, provider, key: key, model: model)
             Issue.record("accepted: \(comment)")
         } catch {
-            #expect(error.localizedDescription == "\(model) isn't available from \(service). Choose another model in Settings › AI provider.", "\(comment)")
+            #expect(error.localizedDescription == "\(model) isn't available from \(service). Choose another model in Settings › AI providers.", "\(comment)")
         }
         #expect(AIStub.sent(with: key).count == 1)
     }

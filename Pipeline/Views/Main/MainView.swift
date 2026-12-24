@@ -132,11 +132,7 @@ struct MainView: View {
         // The tour runs without an API key; it still opens Compare offers so the screen can be checked.
         if UITestSupport.usesIsolatedStore { return true }
         #endif
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
-        guard !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        guard AICompletionClient.supportsWebSearch(provider: provider, model: model) else { return false }
-        return (try? settingsViewModel.apiKeys(for: provider).isEmpty == false) ?? false
+        return settingsViewModel.canResearchWeb
     }
 
     /// Things to do now, the count beside Today in the sidebar.

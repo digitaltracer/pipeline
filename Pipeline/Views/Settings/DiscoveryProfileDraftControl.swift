@@ -66,10 +66,9 @@ struct DiscoveryProfileDraftControl: View {
             return
         }
 
-        let provider = viewModel.selectedAIProvider
-        let model = viewModel.preferredModel(for: provider)
+        var (provider, model) = viewModel.aiModel(for: .discoveryProfile)
         guard !model.isEmpty else {
-            errorMessage = "No AI model configured. Choose one in Settings > AI Provider."
+            errorMessage = "No AI model configured. Choose one in Settings › AI providers."
             return
         }
 
@@ -81,11 +80,12 @@ struct DiscoveryProfileDraftControl: View {
             defer { isDrafting = false }
             let startedAt = Date()
             do {
-                let result = try await viewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                    try await DiscoveryProfileGenerationService.generateDraft(
-                        provider: provider,
-                        apiKey: apiKey,
-                        model: model,
+                let result = try await viewModel.withAI(for: .discoveryProfile) { route in
+                    (provider, model) = (route.provider, route.model)
+                    return try await DiscoveryProfileGenerationService.generateDraft(
+                        provider: route.provider,
+                        apiKey: route.apiKey,
+                        model: route.model,
                         resumeJSON: resumeJSON
                     )
                 }

@@ -5,7 +5,7 @@ public final class ModelCatalogService {
 
     private init() {}
 
-    public func fetchModels(for provider: AIProvider, apiKey: String) async throws -> [String] {
+    public func fetchModels(for provider: AIProvider, apiKey: String, address: String = "") async throws -> [String] {
         switch provider {
         case .openAI:
             return try await fetchOpenAIModels(apiKey: apiKey)
@@ -14,7 +14,7 @@ public final class ModelCatalogService {
         case .gemini:
             return try await fetchGeminiModels(apiKey: apiKey)
         case .custom:
-            return try await fetchCustomModels(apiKey: apiKey)
+            return try await AICustomEndpoint.$address.withValue(address) { try await fetchCustomModels(apiKey: apiKey) }
         }
     }
 

@@ -71,11 +71,9 @@ final class JobMatchScoringCoordinator {
         modelContext: ModelContext,
         settingsViewModel: SettingsViewModel
     ) async {
-        let provider = settingsViewModel.selectedAIProvider
         guard let currentResumeRevision = try? ResumeStoreService.currentMasterRevision(in: modelContext),
-              !settingsViewModel.preferredModel(for: provider).isEmpty,
               applications.contains(where: { isDueForFirstScore($0) }),
-              settingsViewModel.hasAPIKey(for: provider) else { return }
+              settingsViewModel.hasAI(for: .jobMatchScoring) else { return }
 
         for application in applications {
             // Checked again for each job, since another device's score may have synced in meanwhile.
@@ -208,8 +206,7 @@ final class JobMatchScoringCoordinator {
             return
         }
 
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .jobMatchScoring)
         guard !model.isEmpty else {
             try? persistFailure(
                 message: "No AI model configured. Check Settings.",
@@ -225,11 +222,12 @@ final class JobMatchScoringCoordinator {
         let requestStartedAt = Date()
 
         do {
-            let draft = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await JobMatchScoringService.score(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let draft = try await settingsViewModel.withAI(for: .jobMatchScoring) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await JobMatchScoringService.score(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     application: application,
                     resumeJSON: currentResumeRevision.rawJSON,
                     preferences: preferences

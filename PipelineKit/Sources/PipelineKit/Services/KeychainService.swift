@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-public final class KeychainService {
+public final class KeychainService: @unchecked Sendable {
     public static let shared = KeychainService()
 
     /// Keychain access group for sharing between app and extensions.

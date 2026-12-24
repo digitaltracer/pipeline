@@ -129,8 +129,8 @@ private struct ToolkitSettingsCard: View {
         let vm = settingsViewModel
         switch pane {
         case .aiProvider:
-            let provider = vm.selectedAIProvider
-            return vm.hasAPIKey(for: provider) ? "\(provider.rawValue) · key saved in Keychain" : "\(provider.rawValue) · no API key yet"
+            let names = vm.aiSetup.connections.map(\.name)
+            return names.isEmpty ? "No key yet, so AI features are off" : names.joined(separator: ", ")
         case .searchProfile:
             return "Titles, skills and pay you are aiming for"
         case .integrations:

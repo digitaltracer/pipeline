@@ -30,11 +30,10 @@ import Testing
     }
 }
 
-@Test func customProviderIsRegisteredWithoutWebSearch() {
+@Test func customProviderIsRegistered() {
     #expect(AIProvider.allCases.contains(.custom))
     #expect(AIProvider.custom.providerID == "custom")
     #expect(AIProvider.custom.defaultModels.isEmpty)
-    #expect(!AICompletionClient.supportsWebSearch(provider: .custom, model: "gpt-5"))
 }
 
 @Test func customModelListDropsNonChatModelsByName() {

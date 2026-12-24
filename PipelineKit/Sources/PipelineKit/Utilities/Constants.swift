@@ -61,6 +61,9 @@ public enum Constants {
         public static let appearanceMode = "appearanceMode"
         public static let darkThemeStyle = "darkThemeStyle"
         public static let lightThemeStyle = "lightThemeStyle"
+        /// Device-local, like the keys it goes with: see `AISetup`.
+        public static let aiSetup = "aiSetup"
+        /// This and the next three are what versions up to 0.10 kept; `AISetupStore` carries them over once.
         public static let selectedAIProvider = "selectedAIProvider"
         public static let selectedAIModel = "selectedAIModel"
         public static let customAIProviderDomain = "customAIProviderDomain"
@@ -130,10 +133,6 @@ public enum Constants {
             UserDefaultsKeys.appearanceMode,
             UserDefaultsKeys.darkThemeStyle,
             UserDefaultsKeys.lightThemeStyle,
-            UserDefaultsKeys.selectedAIProvider,
-            UserDefaultsKeys.selectedAIModel,
-            UserDefaultsKeys.customAIProviderDomain,
-            UserDefaultsKeys.customModelsByProviderID,
             UserDefaultsKeys.notificationsEnabled,
             UserDefaultsKeys.reminderTiming,
             UserDefaultsKeys.weeklyDigestNotificationsEnabled,

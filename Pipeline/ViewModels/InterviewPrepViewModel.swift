@@ -30,17 +30,16 @@ final class InterviewPrepViewModel {
 
     @MainActor
     func generate() async {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .interviewPrep)
 
         guard !model.isEmpty else {
             error = "No AI model configured. Please check Settings."
             return
         }
 
-        let keys: [String]
+        let keys: [AIRoute]
         do {
-            keys = try settingsViewModel.apiKeys(for: provider)
+            keys = try settingsViewModel.aiRoutes(for: .interviewPrep)
         } catch {
             self.error = "Could not access API key. Please check Settings."
             return
@@ -69,11 +68,12 @@ final class InterviewPrepViewModel {
         let prepHistory = loadPersonalHistory()
 
         do {
-            let prepResult = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await InterviewPrepService.generatePrep(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let prepResult = try await settingsViewModel.withAI(for: .interviewPrep) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await InterviewPrepService.generatePrep(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     role: application.role,
                     company: application.companyName,
                     jobDescription: application.jobDescription ?? "",

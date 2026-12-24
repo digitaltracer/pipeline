@@ -597,9 +597,7 @@ struct ContentView: View {
         OnboardingProgress(
             applicationCount: applications.count,
             hasApplication: !applications.isEmpty,
-            hasConfiguredAI: AIProvider.allCases.contains { provider in
-                settingsViewModel.hasAPIKey(for: provider)
-            },
+            hasConfiguredAI: !settingsViewModel.aiSetup.connections.isEmpty,
             hasSavedResume: currentResumeRevision != nil,
             guidanceMuted: onboardingStore.guidanceMuted,
             hasCompletedIntro: onboardingStore.hasCompletedIntro
@@ -828,8 +826,7 @@ struct ContentView: View {
 
     @MainActor
     private func maybeGenerateInterviewBriefSnapshots(referenceDate: Date = Date()) async {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        let hasModel = settingsViewModel.hasAI(for: .interviewPrep)
         let allApplications = applications
         let upcomingActivities = allApplications.flatMap { application in
             application.sortedInterviewActivities.filter { activity in
@@ -856,13 +853,13 @@ struct ContentView: View {
             let notes = interviewNotesContext(for: application)
 
             let content: InterviewBriefSnapshotContent
-            if !model.isEmpty {
+            if hasModel {
                 do {
-                    content = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
+                    content = try await settingsViewModel.withAI(for: .interviewPrep) { route in
                         try await InterviewBriefSnapshotService.generateSnapshot(
-                            provider: provider,
-                            apiKey: apiKey,
-                            model: model,
+                            provider: route.provider,
+                            apiKey: route.apiKey,
+                            model: route.model,
                             application: application,
                             activity: activity,
                             notes: notes,

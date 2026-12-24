@@ -238,7 +238,7 @@ public enum AIServiceError: LocalizedError {
         case .answerCutOff:
             return "The AI model ran out of room before it finished its answer. Try again, or choose another model in Settings."
         case .modelUnavailable(let model, let service):
-            return "\(model) isn't available from \(service). Choose another model in Settings › AI provider."
+            return "\(model) isn't available from \(service). Choose another model in Settings › AI providers."
         case .noAnswer(let service, .down(let status)):
             return "\(service) \(Self.notResponding) (error \(status))."
         case .noAnswer(let service, .unreachable):

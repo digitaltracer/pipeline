@@ -92,10 +92,6 @@ public struct DefaultApplicationNegotiationCompletionProvider: ApplicationNegoti
 }
 
 public enum ApplicationNegotiationGuidanceService {
-    public static func isSupported(provider: AIProvider, model: String) -> Bool {
-        AICompletionClient.supportsWebSearch(provider: provider, model: model)
-    }
-
     public static func generate(
         provider: AIProvider,
         apiKey: String,
@@ -106,8 +102,8 @@ public enum ApplicationNegotiationGuidanceService {
         researchProvider: ApplicationNegotiationResearchProviding = DefaultApplicationNegotiationResearchProvider(),
         completionProvider: ApplicationNegotiationCompletionProviding = DefaultApplicationNegotiationCompletionProvider()
     ) async throws -> ApplicationNegotiationGuidanceOutput {
-        guard isSupported(provider: provider, model: model) else {
-            throw AIServiceError.apiError("The selected AI model does not support grounded web search.")
+        guard AICompletionClient.searchesWeb else {
+            throw AIServiceError.apiError("\(model) couldn't search the web when it was checked. Choose another model for Web research in Settings › AI providers.")
         }
 
         let research = try await researchProvider.groundedWebSearch(

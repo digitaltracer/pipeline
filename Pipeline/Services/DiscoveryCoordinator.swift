@@ -159,10 +159,9 @@ final class DiscoveryCoordinator {
     ) async {
         guard !isSuggesting, force || (suggestionsEnabled && isSuggestionRunDue(now: now)) else { return }
 
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .companySuggestions)
         guard !model.isEmpty else {
-            suggestionMessage = "Choose an AI model in Settings > AI Provider to get company suggestions."
+            suggestionMessage = "Choose a web research model in Settings › AI providers to get company suggestions."
             return
         }
 
@@ -176,11 +175,12 @@ final class DiscoveryCoordinator {
         let startedAt = Date()
 
         do {
-            let result = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await CompanySuggestionService.run(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let result = try await settingsViewModel.withAI(for: .companySuggestions) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await CompanySuggestionService.run(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     profile: settingsViewModel.discoverySearchProfile,
                     preferences: settingsViewModel.jobMatchPreferences,
                     excludedBoardKeys: excluded

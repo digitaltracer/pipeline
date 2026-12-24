@@ -198,7 +198,7 @@ final class ScreenshotTests {
         let text = Self.posting.joined(separator: "\n").replacingOccurrences(of: "euros", with: "")
         for (amount, count, expected) in [("28,00,000", 1, nil), ("INR 28,00,000", 1, 2_800_000), ("28,00,000", nil, 2_800_000)] as [(String, Int?, Int?)] {
             let capture = SharedJobCapture(text: text + "\n\(amount) a year for this role", screenshotCount: count)
-            let reader = SharedJobReader(provider: .openAI, model: "gpt-4o", apiKeys: [CannedAI.key], preferences: JobMatchPreferences())
+            let reader = SharedJobReader(routes: [AIRoute(provider: .openAI, model: "gpt-4o", apiKey: CannedAI.key)], preferences: JobMatchPreferences())
             #expect(await reader.read(capture)?.details?.salaryMin == expected)
         }
     }
@@ -250,10 +250,10 @@ final class ScreenshotTests {
             try writer.save()
         }
         try SharePanelSettings(
-            provider: .openAI, model: "gpt-4o", customDomain: "", preferences: JobMatchPreferences(), isAppLockOn: lock,
+            routes: [SharedAIRoute(connectionID: UUID(), provider: .openAI, model: "gpt-4o")], preferences: JobMatchPreferences(), isAppLockOn: lock,
             appearanceMode: "system", lightThemeStyle: "classic", darkThemeStyle: "coolBlue"
         ).save(to: queue)
-        return SharePanelModel(queue: queue, storeURL: url) { _ in [key] }
+        return SharePanelModel(queue: queue, storeURL: url) { _ in key }
     }
 
     private func share(_ images: [URL], with model: SharePanelModel) async -> SharedJobCapture {
@@ -287,7 +287,7 @@ final class ScreenshotTests {
         _ = await share([try picture(of: ["Hello"], bars: false)], with: model)
         #expect(model.phase == .needsDetails)
         #expect(CannedAI.requestCount(forKey: key) == 0)
-        let other = SharePanelModel(queue: queue, storeURL: root.appendingPathComponent("Panel.store")) { _ in [key] }
+        let other = SharePanelModel(queue: queue, storeURL: root.appendingPathComponent("Panel.store")) { _ in key }
         _ = await share([try picture(of: ["Lentil soup for four people", "Fry the onions until they are soft,", "then add the lentils and the stock."])], with: other)
         #expect(other.phase == .needsDetails)
         SharedJobIngestor.ingest(from: queue, into: context)
@@ -352,7 +352,7 @@ final class ScreenshotTests {
         let link = try panel()
         link.start(with: first)
         await link.finish()
-        let model = SharePanelModel(queue: queue, storeURL: root.appendingPathComponent("Panel.store")) { _ in [CannedAI.key] }
+        let model = SharePanelModel(queue: queue, storeURL: root.appendingPathComponent("Panel.store")) { _ in CannedAI.key }
         _ = await share(try threeScreens(), with: model)
         #expect(model.completedJob?.id == first.id)
         SharedJobIngestor.ingest(from: queue, into: context)

@@ -105,6 +105,12 @@ enum AppIcon: CaseIterable {
     case tip
     case quick
 
+    // AI jobs
+    case readJob
+    case writeJob
+    case webResearch
+    case standIn
+
     // Status
     case success
     case failure
@@ -195,7 +201,8 @@ enum AppIcon: CaseIterable {
         case .info: "info.circle"
         case .help: "questionmark.circle"
         case .warning: "exclamationmark.triangle"
-        case .today, .pipeline, .discover, .insights, .toolkit, .settings, .save, .ai, .resume, .prep, .contacts, .compareOffers, .scheduled, .followUp, .referral, .notifications, .location, .salary: nil
+        case .today, .pipeline, .discover, .insights, .toolkit, .settings, .save, .ai, .resume, .prep, .contacts, .compareOffers, .scheduled, .followUp, .referral, .notifications, .location, .salary,
+             .readJob, .writeJob, .webResearch, .standIn: nil
         }
     }
 

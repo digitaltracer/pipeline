@@ -1086,17 +1086,16 @@ final class InterviewLearningsViewModel {
     }
 
     func refresh() async {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .interviewLearnings)
 
         guard !model.isEmpty else {
             error = "No AI model configured. Please check Settings."
             return
         }
 
-        let keys: [String]
+        let keys: [AIRoute]
         do {
-            keys = try settingsViewModel.apiKeys(for: provider)
+            keys = try settingsViewModel.aiRoutes(for: .interviewLearnings)
         } catch {
             self.error = "Could not access API key. Please check Settings."
             return
@@ -1113,11 +1112,12 @@ final class InterviewLearningsViewModel {
             isLoading = true
             defer { isLoading = false }
 
-            let result = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await InterviewLearningService.generateSnapshot(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let result = try await settingsViewModel.withAI(for: .interviewLearnings) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await InterviewLearningService.generateSnapshot(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     applications: applications,
                     in: modelContext
                 )
@@ -1187,8 +1187,7 @@ final class CompanyResearchViewModel {
 
     @MainActor
     func generateResearch() async {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .companyResearch)
 
         guard !model.isEmpty else {
             error = "No AI model configured. Please check Settings."
@@ -1202,11 +1201,12 @@ final class CompanyResearchViewModel {
 
         do {
             let webContentProvider = WKWebViewContentProvider(serviceName: "CompanyResearch")
-            let result = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await CompanyResearchService.generateResearch(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let result = try await settingsViewModel.withAI(for: .companyResearch) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await CompanyResearchService.generateResearch(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     company: company,
                     application: application,
                     webContentProvider: webContentProvider
@@ -1372,11 +1372,7 @@ final class ApplicationMarketDataViewModel {
     }
 
     var aiReady: Bool {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
-        guard !model.isEmpty else { return false }
-        guard ApplicationNegotiationGuidanceService.isSupported(provider: provider, model: model) else { return false }
-        return settingsViewModel.hasAPIKey(for: provider)
+        settingsViewModel.canResearchWeb
     }
 
     func refresh(
@@ -1408,17 +1404,16 @@ final class ApplicationMarketDataViewModel {
             return
         }
 
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .research)
         guard !model.isEmpty else {
             error = "Configure an AI model in Settings to generate negotiation guidance."
             return
         }
-        guard settingsViewModel.hasAPIKey(for: provider) else {
+        guard settingsViewModel.hasAI(for: .research) else {
             error = "Add an API key in Settings to generate negotiation guidance."
             return
         }
-        guard ApplicationNegotiationGuidanceService.isSupported(provider: provider, model: model) else {
+        guard settingsViewModel.canResearchWeb else {
             error = "The selected model does not support grounded negotiation guidance."
             return
         }
@@ -1432,11 +1427,12 @@ final class ApplicationMarketDataViewModel {
         defer { isGeneratingNegotiation = false }
 
         do {
-            negotiationGuidance = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await ApplicationNegotiationGuidanceService.generate(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            negotiationGuidance = try await settingsViewModel.withAI(for: .research) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await ApplicationNegotiationGuidanceService.generate(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     application: application,
                     benchmark: benchmark,
                     savedSnapshots: snapshots
@@ -1469,10 +1465,7 @@ final class RejectionLearningsViewModel {
     }
 
     var hasConfiguredAI: Bool {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
-        guard !model.isEmpty else { return false }
-        return settingsViewModel.hasAPIKey(for: provider)
+        return settingsViewModel.hasAI(for: .rejectionLearnings)
     }
 
     func load() {
@@ -1480,15 +1473,14 @@ final class RejectionLearningsViewModel {
     }
 
     func refresh() async {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .rejectionLearnings)
 
         guard !model.isEmpty else {
             error = "Configure an AI model in Settings to analyze rejection patterns."
             return
         }
 
-        guard settingsViewModel.hasAPIKey(for: provider) else {
+        guard settingsViewModel.hasAI(for: .rejectionLearnings) else {
             error = "Add an API key in Settings to analyze rejection patterns."
             return
         }
@@ -1506,11 +1498,12 @@ final class RejectionLearningsViewModel {
             isAnalyzing = true
             defer { isAnalyzing = false }
 
-            let result = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await RejectionLearningService.generateSnapshot(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let result = try await settingsViewModel.withAI(for: .rejectionLearnings) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await RejectionLearningService.generateSnapshot(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     applications: applications,
                     in: modelContext
                 )
@@ -1627,10 +1620,9 @@ final class RejectionLogEditorViewModel {
     }
 
     private func refreshLearningsIfPossible() async {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .rejectionLearnings)
 
-        guard !model.isEmpty, settingsViewModel.hasAPIKey(for: provider) else { return }
+        guard !model.isEmpty, settingsViewModel.hasAI(for: .rejectionLearnings) else { return }
 
         let applications = ((try? modelContext.fetch(FetchDescriptor<JobApplication>())) ?? [])
         let context = builder.build(from: applications)
@@ -1639,11 +1631,12 @@ final class RejectionLogEditorViewModel {
         let requestStartedAt = Date()
 
         do {
-            let result = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await RejectionLearningService.generateSnapshot(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let result = try await settingsViewModel.withAI(for: .rejectionLearnings) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await RejectionLearningService.generateSnapshot(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     applications: applications,
                     in: modelContext
                 )
@@ -1751,37 +1744,12 @@ final class ApplyQueuePreparationCoordinator {
         settingsViewModel: SettingsViewModel,
         concurrencyLimit: Int = 2
     ) async -> [ApplyQueuePreparationResult] {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
-        let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard !trimmedModel.isEmpty else {
-            let message = "No AI model configured. Please check Settings."
-            return applications.map {
-                ApplyQueuePreparationResult(
-                    applicationID: $0.id,
-                    completedSteps: [],
-                    failedSteps: missingPreparationSteps(for: $0),
-                    messages: [message]
-                )
-            }
-        }
-
-        let apiKey: String
+        let writing: [AIRoute]
+        let research: [AIRoute]
+        await settingsViewModel.checkResearchModels()
         do {
-            guard let firstKey = try settingsViewModel.apiKeys(for: provider).first,
-                  !firstKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                let message = "API key not configured for \(provider.rawValue). Please check Settings."
-                return applications.map {
-                    ApplyQueuePreparationResult(
-                        applicationID: $0.id,
-                        completedSteps: [],
-                        failedSteps: missingPreparationSteps(for: $0),
-                        messages: [message]
-                    )
-                }
-            }
-            apiKey = firstKey
+            writing = try settingsViewModel.aiRoutes(for: .writing)
+            research = try settingsViewModel.aiRoutes(for: .research)
         } catch {
             let message = "Could not access API key. Please check Settings."
             return applications.map {
@@ -1799,9 +1767,8 @@ final class ApplyQueuePreparationCoordinator {
             makePreparationInput(
                 for: $0,
                 modelContext: modelContext,
-                provider: provider,
-                model: trimmedModel,
-                apiKey: apiKey,
+                writing: writing,
+                research: research,
                 masterRevision: masterRevision
             )
         }
@@ -1842,9 +1809,8 @@ final class ApplyQueuePreparationCoordinator {
     private func makePreparationInput(
         for application: JobApplication,
         modelContext: ModelContext,
-        provider: AIProvider,
-        model: String,
-        apiKey: String,
+        writing: [AIRoute],
+        research: [AIRoute],
         masterRevision: ResumeMasterRevision?
     ) -> ApplyQueuePreparationInput {
         let masterResumeSource = masterRevision.map {
@@ -1881,9 +1847,8 @@ final class ApplyQueuePreparationCoordinator {
                 headquarters: application.company?.headquarters
             ),
             preparationStatus: prepStatus,
-            provider: provider,
-            model: model,
-            apiKey: apiKey,
+            writing: writing,
+            research: research,
             masterResumeJSON: masterRevision?.rawJSON,
             masterRevisionID: masterRevision?.id,
             jobDescriptionHash: JobMatchScoringService.jobDescriptionHash(for: application),
@@ -1909,11 +1874,11 @@ final class ApplyQueuePreparationCoordinator {
         var failures = payload.failures
         let coverLetterSource = payload.coverLetterSource
 
-        if let tailoring = payload.tailoring {
+        if let tailoring = payload.tailoring, let route = payload.answeredBy[.resumeTailoring] {
             recordUsage(
                 feature: .resumeTailoring,
-                provider: payload.provider,
-                model: payload.model,
+                provider: route.provider,
+                model: route.model,
                 usage: tailoring.usage,
                 applicationID: application.id,
                 in: modelContext
@@ -1939,20 +1904,20 @@ final class ApplyQueuePreparationCoordinator {
             }
         }
 
-        if let coverLetter = payload.coverLetter {
+        if let coverLetter = payload.coverLetter, let route = payload.answeredBy[.coverLetter] {
             do {
                 try persistCoverLetter(
                     result: coverLetter,
                     source: coverLetterSource,
-                    provider: payload.provider,
-                    model: payload.model,
+                    provider: route.provider,
+                    model: route.model,
                     application: application,
                     modelContext: modelContext
                 )
                 recordUsage(
                     feature: .coverLetterDraft,
-                    provider: payload.provider,
-                    model: payload.model,
+                    provider: route.provider,
+                    model: route.model,
                     usage: coverLetter.usage,
                     applicationID: application.id,
                     in: modelContext
@@ -1963,15 +1928,15 @@ final class ApplyQueuePreparationCoordinator {
             }
         }
 
-        if let research = payload.companyResearch {
+        if let research = payload.companyResearch, let route = payload.answeredBy[.companyResearch] {
             do {
                 let company = try CompanyLinkingService.ensureCompanyLinked(for: application, in: modelContext)
                 let requestStatus = usageStatus(for: research.runStatus)
                 _ = try CompanyResearchService.applyResearchResult(
                     research,
                     to: company,
-                    provider: payload.provider,
-                    model: payload.model,
+                    provider: route.provider,
+                    model: route.model,
                     applicationID: application.id,
                     requestStatus: requestStatus,
                     startedAt: payload.requestStartedAt,
@@ -1985,8 +1950,8 @@ final class ApplyQueuePreparationCoordinator {
                 )
                 recordUsage(
                     feature: .companyResearch,
-                    provider: payload.provider,
-                    model: payload.model,
+                    provider: route.provider,
+                    model: route.model,
                     usage: research.usage,
                     applicationID: application.id,
                     companyID: company.id,
@@ -2144,6 +2109,15 @@ final class ApplyQueuePreparationCoordinator {
     private static func preparePayload(for input: ApplyQueuePreparationInput) async -> ApplyQueuePreparationPayload {
         var completedSteps: [ApplyQueuePreparationStep] = []
         var failures: [ApplyQueuePreparationStep: String] = [:]
+        var answeredBy: [ApplyQueuePreparationStep: AIRoute] = [:]
+        func ask<T>(_ job: AIJob, for step: ApplyQueuePreparationStep, _ operation: (AIRoute) async throws -> T) async throws -> T {
+            let routes = job == .research ? input.research : input.writing
+            guard !routes.isEmpty else { throw SettingsViewModel.APIKeyValidationError.noModel(job) }
+            return try await AIRouteRunner.run(routes) { route in
+                answeredBy[step] = route
+                return try await operation(route)
+            }
+        }
         var preparedTailoring: PreparedTailoring?
         var coverLetterResult: CoverLetterGenerationResult?
         var companyResearchResult: CompanyResearchResult?
@@ -2154,15 +2128,17 @@ final class ApplyQueuePreparationCoordinator {
                let jobDescription = input.jobDescription,
                !jobDescription.isEmpty {
                 do {
-                    let result = try await ResumeTailoringService.generateSuggestions(
-                        provider: input.provider,
-                        apiKey: input.apiKey,
-                        model: input.model,
-                        resumeJSON: masterResumeJSON,
-                        company: input.companyName,
-                        role: input.role,
-                        jobDescription: jobDescription
-                    )
+                    let result = try await ask(.writing, for: .resumeTailoring) { route in
+                        try await ResumeTailoringService.generateSuggestions(
+                            provider: route.provider,
+                            apiKey: route.apiKey,
+                            model: route.model,
+                            resumeJSON: masterResumeJSON,
+                            company: input.companyName,
+                            role: input.role,
+                            jobDescription: jobDescription
+                        )
+                    }
                     let validation = try ResumePatchSafetyValidator.validate(
                         patches: result.patches,
                         originalJSON: masterResumeJSON
@@ -2197,17 +2173,19 @@ final class ApplyQueuePreparationCoordinator {
                !jobDescription.isEmpty,
                let coverLetterSource {
                 do {
-                    coverLetterResult = try await CoverLetterGenerationService.generateCoverLetter(
-                        provider: input.provider,
-                        apiKey: input.apiKey,
-                        model: input.model,
-                        tone: .formal,
-                        company: input.companyName,
-                        role: input.role,
-                        jobDescription: jobDescription,
-                        notes: input.notesContext,
-                        resumeJSON: coverLetterSource.rawJSON
-                    )
+                    coverLetterResult = try await ask(.writing, for: .coverLetter) { route in
+                        try await CoverLetterGenerationService.generateCoverLetter(
+                            provider: route.provider,
+                            apiKey: route.apiKey,
+                            model: route.model,
+                            tone: .formal,
+                            company: input.companyName,
+                            role: input.role,
+                            jobDescription: jobDescription,
+                            notes: input.notesContext,
+                            resumeJSON: coverLetterSource.rawJSON
+                        )
+                    }
                     completedSteps.append(.coverLetter)
                 } catch {
                     failures[.coverLetter] = error.localizedDescription
@@ -2230,13 +2208,15 @@ final class ApplyQueuePreparationCoordinator {
                     jobDescription: input.jobDescription,
                     company: company
                 )
-                companyResearchResult = try await CompanyResearchService.generateResearch(
-                    provider: input.provider,
-                    apiKey: input.apiKey,
-                    model: input.model,
-                    company: company,
-                    application: application
-                )
+                companyResearchResult = try await ask(.research, for: .companyResearch) { route in
+                    try await CompanyResearchService.generateResearch(
+                        provider: route.provider,
+                        apiKey: route.apiKey,
+                        model: route.model,
+                        company: company,
+                        application: application
+                    )
+                }
                 completedSteps.append(.companyResearch)
             } catch {
                 failures[.companyResearch] = error.localizedDescription
@@ -2245,8 +2225,7 @@ final class ApplyQueuePreparationCoordinator {
 
         return ApplyQueuePreparationPayload(
             applicationID: input.applicationID,
-            provider: input.provider,
-            model: input.model,
+            answeredBy: answeredBy,
             requestStartedAt: Date(),
             completedSteps: completedSteps,
             failures: failures,
@@ -2268,9 +2247,8 @@ private struct ApplyQueuePreparationInput: Sendable {
     let notesContext: String
     let companySeed: CompanySeed
     let preparationStatus: SavedApplicationPreparationStatus
-    let provider: AIProvider
-    let model: String
-    let apiKey: String
+    let writing: [AIRoute]
+    let research: [AIRoute]
     let masterResumeJSON: String?
     let masterRevisionID: UUID?
     let jobDescriptionHash: String?
@@ -2279,8 +2257,8 @@ private struct ApplyQueuePreparationInput: Sendable {
 
 private struct ApplyQueuePreparationPayload: Sendable {
     let applicationID: UUID
-    let provider: AIProvider
-    let model: String
+    /// The routes that answered, for the spend record.
+    let answeredBy: [ApplyQueuePreparationStep: AIRoute]
     let requestStartedAt: Date
     let completedSteps: [ApplyQueuePreparationStep]
     let failures: [ApplyQueuePreparationStep: String]
