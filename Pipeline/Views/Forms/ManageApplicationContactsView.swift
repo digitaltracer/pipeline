@@ -17,13 +17,7 @@ struct ManageApplicationContactsView: View {
     private let viewModel = ApplicationDetailViewModel()
 
     var body: some View {
-        Group {
-            #if os(macOS)
-            macOSBody
-            #else
-            iOSBody
-            #endif
-        }
+        linkedContacts
         .sheet(isPresented: $showingCreateContact) {
             ContactEditorView(defaultCompanyName: application.companyName) { contact in
                 do {
@@ -72,153 +66,31 @@ struct ManageApplicationContactsView: View {
         }
     }
 
-    // MARK: - macOS Layout
-
-    #if os(macOS)
-    private var macOSBody: some View {
-        VStack(spacing: 0) {
-            header
-
-            Divider().overlay(DesignSystem.Colors.line)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-                    if application.sortedContactLinks.isEmpty {
-                        emptyState
-                    } else {
-                        ForEach(application.sortedContactLinks) { link in
-                            linkedContactCard(link)
-                        }
-                    }
+    private var linkedContacts: some View {
+        FormPage {
+            if application.sortedContactLinks.isEmpty {
+                emptyState
+            } else {
+                ForEach(application.sortedContactLinks) { link in
+                    linkedContactCard(link)
                 }
-                .padding(DesignSystem.Spacing.lg)
-            }
-
-            Divider().overlay(DesignSystem.Colors.line)
-
-            footer
-        }
-        .frame(width: 620, height: 520)
-        .background(DesignSystem.Colors.ground)
-    }
-    #endif
-
-    // MARK: - iOS Layout
-
-    private var iOSBody: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-                    if application.sortedContactLinks.isEmpty {
-                        emptyState
-                    } else {
-                        ForEach(application.sortedContactLinks) { link in
-                            linkedContactCard(link)
-                        }
-                    }
-                }
-                .padding(DesignSystem.Spacing.md)
-            }
-            .navigationTitle("Manage contacts")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    addMenu
-                }
-            }
-        }
-    }
-
-    // MARK: - Header
-
-    private var header: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Manage contacts")
-                    .typography(.headline)
-                    .fontWeight(.semibold)
-
-                Text("Link recruiters, interviewers, and referrals to this application.")
-                    .typography(.body)
-                    .foregroundStyle(DesignSystem.Colors.ink2)
-            }
-
-            Spacer()
-
-            HStack(spacing: 8) {
-                addMenu
-
-                Button {
-                    dismiss()
-                } label: {
-                    Icon(.close, size: 13)
-                        .frame(width: 28, height: 28)
-                        .foregroundStyle(DesignSystem.Colors.ink2)
-                        .background(DesignSystem.Colors.inset)
-                        .clipShape(Circle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-    }
-
-    // MARK: - Footer
-
-    private var footer: some View {
-        HStack {
-            Spacer()
-            Button("Done") { dismiss() }
-                .buttonStyle(.ink)
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 14)
-        .background(DesignSystem.Colors.inset)
-    }
-
-    // MARK: - Add Menu
-
-    private var addMenu: some View {
-        Menu {
-            Button {
-                showingCreateContact = true
-            } label: {
-                Label("Create new contact", systemImage: "plus.circle")
-            }
-
-            if !availableContacts.isEmpty {
-                Divider()
-
-                Menu("Link existing contact") {
-                    ForEach(availableContacts) { contact in
-                        Button {
-                            linkContact(contact)
-                        } label: {
-                            Label {
-                                VStack(alignment: .leading) {
-                                    Text(contact.fullName)
-                                    if let company = contact.companyName, !company.isEmpty {
-                                        Text(company)
-                                    }
-                                }
-                            } icon: {
-                                Icon(.profile, size: 16)
+                HStack(spacing: DesignSystem.Spacing.sm) {
+                    Button("Create contact") { showingCreateContact = true }
+                        .buttonStyle(.quiet)
+                    if !availableContacts.isEmpty {
+                        ChipMenu(title: "Link existing contact") {
+                            ForEach(availableContacts) { contact in
+                                Button(contact.fullName) { linkContact(contact) }
                             }
                         }
                     }
                 }
             }
-        } label: {
-            Icon(.add, size: 13)
-                .frame(width: 28, height: 28)
-                .foregroundColor(DesignSystem.Colors.ink)
-                .background(DesignSystem.Colors.ink.opacity(0.12))
-                .clipShape(Circle())
         }
-        .buttonStyle(.plain)
+        .sheetFrame("Manage contacts", detail: "Recruiters, interviewers and referrals on this application.")
+        #if os(macOS)
+        .frame(width: 620, height: 560)
+        #endif
     }
 
     // MARK: - Empty State
@@ -258,14 +130,17 @@ struct ManageApplicationContactsView: View {
                         AppLabel("Link existing", icon: .link)
                             .typography(.body).fontWeight(.medium)
                     }
+                    .menuStyle(.button)
                     .buttonStyle(.quiet)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
                 }
             }
             .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, DesignSystem.Spacing.xl)
-        .appCard(elevated: true)
+        .appCard()
     }
 
     // MARK: - Linked Contact Card
@@ -443,7 +318,7 @@ struct ManageApplicationContactsView: View {
             .padding(.horizontal, DesignSystem.Spacing.md)
             .padding(.vertical, 10)
         }
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
+        .appCard(cornerRadius: 14, shadow: false)
     }
 
     // MARK: - Helpers

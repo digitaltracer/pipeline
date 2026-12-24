@@ -5,7 +5,8 @@ import PipelineKit
 struct ManualEntryFormView: View {
     @Query(sort: \JobSearchCycle.startDate, order: .reverse) private var cycles: [JobSearchCycle]
     @Bindable var viewModel: AddEditApplicationViewModel
-    @Environment(\.colorScheme) private var colorScheme
+    /// Off when the short form above already asks for company, role, location, stage, priority and description.
+    var showsBasics = true
 
     @State private var showingAddCustomStatus = false
     @State private var showingAddCustomSource = false
@@ -52,687 +53,161 @@ struct ManualEntryFormView: View {
     }
 
     var body: some View {
-        #if os(macOS)
-        VStack(alignment: .leading, spacing: 18) {
-            LabeledTextField(
-                label: "Job URL",
-                placeholder: "https://linkedin.com/jobs/...",
-                text: $viewModel.jobURL
-            )
-            .onChange(of: viewModel.jobURL) { _, _ in
-                viewModel.onJobURLChanged()
-            }
-
-            HStack(spacing: 16) {
-                LabeledTextField(label: "Company *", placeholder: "Apple", text: $viewModel.companyName)
-                LabeledTextField(label: "Role *", placeholder: "Senior Software Engineer", text: $viewModel.role)
-            }
-
-            LabeledTextField(label: "Location *", placeholder: "San Francisco, CA (Remote)", text: $viewModel.location)
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Seniority")
-                    .typography(.body)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-
-                Picker("Seniority", selection: $viewModel.seniorityOverride) {
-                    Text("Auto").tag(nil as SeniorityBand?)
-                    ForEach(SeniorityBand.allCases) { band in
-                        Text(band.title).tag(band as SeniorityBand?)
-                    }
+        VStack(alignment: .leading, spacing: DesignSystem.dense(20, mac: 18)) {
+            jobCard
+            standingCard
+            payCard
+            datesCard
+            if showsBasics {
+                FormCard("Job description") {
+                    FormTextArea(prompt: "Paste or type the job description", text: $viewModel.jobDescription, lines: 5...14)
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .appInput()
-            }
-
-            if !cycleOptions.isEmpty {
-                LabeledOptionalPicker(label: "Search cycle", selection: $viewModel.selectedCycleID) {
-                    Text("No cycle").tag(nil as UUID?)
-                    ForEach(cycleOptions) { cycle in
-                        Text(cyclePickerTitle(for: cycle)).tag(cycle.id as UUID?)
-                    }
+                ForEach(viewModel.validationErrors, id: \.self) { error in
+                    ApplicationStateLine(text: error, tone: .failure)
                 }
-            }
-
-            LazyVGrid(columns: [
-                GridItem(.flexible()),
-                GridItem(.flexible()),
-                GridItem(.flexible())
-            ], spacing: 16) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Status")
-                        .typography(.body)
-                        .foregroundColor(DesignSystem.Colors.ink2)
-
-                    HStack(spacing: 8) {
-                        Picker("", selection: $viewModel.status) {
-                            ForEach(statusOptions) { status in
-                                Text(status.displayName).tag(status)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .appInput()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        Button {
-                            showingAddCustomStatus = true
-                        } label: {
-                            Icon(.add, size: 13)
-                                .foregroundColor(DesignSystem.Colors.ink)
-                                .frame(width: 36, height: 36)
-                                .background(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
-                                        .fill(DesignSystem.Colors.inset)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
-                                        .stroke(DesignSystem.Colors.line, lineWidth: 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .fastTooltip("Add custom status")
-                        .popover(isPresented: $showingAddCustomStatus, arrowEdge: .top) {
-                            AddCustomValuePopover(
-                                title: "Add custom status",
-                                placeholder: "On Hold",
-                                text: $customStatusText,
-                                onCancel: { showingAddCustomStatus = false },
-                                onAdd: {
-                                    CustomValuesStore.addCustomStatus(customStatusText)
-                                    let value = customStatusText.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    if !value.isEmpty {
-                                        viewModel.status = .custom(value)
-                                    }
-                                    customStatusText = ""
-                                    showingAddCustomStatus = false
-                                }
-                            )
-                        }
-                    }
-                }
-
-                LabeledPicker(label: "Priority", selection: $viewModel.priority) {
-                    ForEach(Priority.allCases) { priority in
-                        Text(priority.displayName).tag(priority)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Source")
-                        .typography(.body)
-                        .foregroundColor(DesignSystem.Colors.ink2)
-
-                    HStack(spacing: 8) {
-                        Picker("", selection: $viewModel.source) {
-                            ForEach(sourceOptions) { source in
-                                Text(source.displayName).tag(source)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .appInput()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        Button {
-                            showingAddCustomSource = true
-                        } label: {
-                            Icon(.add, size: 13)
-                                .foregroundColor(DesignSystem.Colors.ink)
-                                .frame(width: 36, height: 36)
-                                .background(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
-                                        .fill(DesignSystem.Colors.inset)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
-                                        .stroke(DesignSystem.Colors.line, lineWidth: 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .fastTooltip("Add custom source")
-                        .popover(isPresented: $showingAddCustomSource, arrowEdge: .top) {
-                            AddCustomValuePopover(
-                                title: "Add custom source",
-                                placeholder: "Recruiter",
-                                text: $customSourceText,
-                                onCancel: { showingAddCustomSource = false },
-                                onAdd: {
-                                    CustomValuesStore.addCustomSource(customSourceText)
-                                    let value = customSourceText.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    if !value.isEmpty {
-                                        viewModel.source = .custom(value)
-                                    }
-                                    customSourceText = ""
-                                    showingAddCustomSource = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Posted compensation")
-                    .typography(.body)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-
-                HStack(spacing: 10) {
-                    Picker("", selection: $viewModel.currency) {
-                        ForEach(Currency.allCases) { currency in
-                            Text(currency.displayName).tag(currency)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(width: 80)
-                    .appInput()
-
-                    TextField("Base min", text: $viewModel.salaryMinString)
-                        .textFieldStyle(.plain)
-                        .appInput()
-
-                    Text("to")
-                        .typography(.body)
-                        .foregroundColor(DesignSystem.Colors.ink2)
-
-                    TextField("Base max", text: $viewModel.salaryMaxString)
-                        .textFieldStyle(.plain)
-                        .appInput()
-                }
-
-                HStack(spacing: 10) {
-                    TextField("Annual bonus", text: $viewModel.postedBonusString)
-                        .textFieldStyle(.plain)
-                        .appInput()
-
-                    TextField("Annual equity", text: $viewModel.postedEquityString)
-                        .textFieldStyle(.plain)
-                        .appInput()
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
-                Toggle("Track expected compensation", isOn: $viewModel.showExpectedCompensation)
-                    .toggleStyle(.inkSwitch)
-
-                if viewModel.showExpectedCompensation {
-                    HStack(spacing: 10) {
-                        TextField("Expected base min", text: $viewModel.expectedSalaryMinString)
-                            .textFieldStyle(.plain)
-                            .appInput()
-
-                        Text("to")
-                            .typography(.body)
-                            .foregroundColor(DesignSystem.Colors.ink2)
-
-                        TextField("Expected base max", text: $viewModel.expectedSalaryMaxString)
-                            .textFieldStyle(.plain)
-                            .appInput()
-                    }
-
-                    HStack(spacing: 10) {
-                        TextField("Expected bonus", text: $viewModel.expectedBonusString)
-                            .textFieldStyle(.plain)
-                            .appInput()
-
-                        TextField("Expected equity", text: $viewModel.expectedEquityString)
-                            .textFieldStyle(.plain)
-                            .appInput()
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
-                Toggle("Track final offer compensation", isOn: $viewModel.showOfferCompensation)
-                    .toggleStyle(.inkSwitch)
-
-                if viewModel.showOfferCompensation {
-                    HStack(spacing: 10) {
-                        TextField("Offer base", text: $viewModel.offerBaseString)
-                            .textFieldStyle(.plain)
-                            .appInput()
-
-                        TextField("Offer bonus", text: $viewModel.offerBonusString)
-                            .textFieldStyle(.plain)
-                            .appInput()
-
-                        TextField("Equity (4yr est.)", text: $viewModel.offerEquityString)
-                            .textFieldStyle(.plain)
-                            .appInput()
-                    }
-
-                    HStack(spacing: 10) {
-                        TextField("PTO", text: $viewModel.offerPTOText)
-                            .textFieldStyle(.plain)
-                            .appInput()
-
-                        scoreField(label: "PTO score", rating: scoreBinding($viewModel.offerPTOScoreString))
-
-                        TextField("Remote policy", text: $viewModel.offerRemotePolicyText)
-                            .textFieldStyle(.plain)
-                            .appInput()
-
-                        scoreField(label: "Remote score", rating: scoreBinding($viewModel.offerRemotePolicyScoreString))
-                    }
-
-                    HStack(spacing: 18) {
-                        qualitativeScoreRow(
-                            title: "Growth",
-                            rating: scoreBinding($viewModel.offerGrowthScoreString)
-                        )
-
-                        qualitativeScoreRow(
-                            title: "Team/Culture",
-                            rating: scoreBinding($viewModel.offerTeamCultureFitScoreString)
-                        )
-                    }
-                }
-            }
-
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Interview stage")
-                        .typography(.body)
-                        .foregroundColor(DesignSystem.Colors.ink2)
-
-                    HStack(spacing: 8) {
-                        Picker("", selection: $viewModel.interviewStage) {
-                            Text("Not set").tag(nil as InterviewStage?)
-                            ForEach(interviewStageOptions) { stage in
-                                Text(stage.displayName).tag(stage as InterviewStage?)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .appInput()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        Button {
-                            showingAddCustomInterviewStage = true
-                        } label: {
-                            Icon(.add, size: 13)
-                                .foregroundColor(DesignSystem.Colors.ink)
-                                .frame(width: 36, height: 36)
-                                .background(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
-                                        .fill(DesignSystem.Colors.inset)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
-                                        .stroke(DesignSystem.Colors.line, lineWidth: 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .fastTooltip("Add custom interview stage")
-                        .popover(isPresented: $showingAddCustomInterviewStage, arrowEdge: .top) {
-                            AddCustomValuePopover(
-                                title: "Add interview stage",
-                                placeholder: "Onsite",
-                                text: $customInterviewStageText,
-                                onCancel: { showingAddCustomInterviewStage = false },
-                                onAdd: {
-                                    CustomValuesStore.addCustomInterviewStage(customInterviewStageText)
-                                    let value = customInterviewStageText.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    if !value.isEmpty {
-                                        viewModel.interviewStage = .custom(value)
-                                    }
-                                    customInterviewStageText = ""
-                                    showingAddCustomInterviewStage = false
-                                }
-                            )
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Next follow-up")
-                        .typography(.body)
-                        .foregroundColor(DesignSystem.Colors.ink2)
-                    DateField("Next follow-up", date: optionalDate(\.nextFollowUpDate, isSet: \.hasFollowUpDate))
-                        .frame(minHeight: 42)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Job description")
-                    .typography(.body)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-
-                TextEditor(text: $viewModel.jobDescription)
-                    .typography(.body)
-                    .scrollContentBackground(.hidden)
-                    .padding(10)
-                    .frame(minHeight: 120)
-                    .background(
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
-                            .fill(DesignSystem.Colors.inset)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
-                            .stroke(DesignSystem.Colors.line, lineWidth: 1)
-                    )
-            }
-
-            if !viewModel.validationErrors.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(viewModel.validationErrors, id: \.self) { error in
-                        Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .typography(.caption)
-                            .foregroundColor(DesignSystem.Colors.destructive)
-                    }
-                }
-                .padding(12)
-                .background(DesignSystem.Colors.destructive.opacity(colorScheme == .dark ? 0.14 : 0.10))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
         .onAppear {
             viewModel.ensureDefaultCycleSelection(from: cycleOptions)
         }
-        #else
-        Form {
-            // Basic Info Section
-            Section("Basic information") {
-                TextField("Company Name *", text: $viewModel.companyName)
+        .customValueAlert("Custom status", prompt: "On hold", text: $customStatusText, isPresented: $showingAddCustomStatus) { value in
+            CustomValuesStore.addCustomStatus(value)
+            viewModel.status = .custom(value)
+        }
+        .customValueAlert("Custom source", prompt: "Recruiter", text: $customSourceText, isPresented: $showingAddCustomSource) { value in
+            CustomValuesStore.addCustomSource(value)
+            viewModel.source = .custom(value)
+        }
+        .customValueAlert("Custom interview stage", prompt: "Onsite", text: $customInterviewStageText, isPresented: $showingAddCustomInterviewStage) { value in
+            CustomValuesStore.addCustomInterviewStage(value)
+            viewModel.interviewStage = .custom(value)
+        }
+    }
 
-                TextField("Role / Position *", text: $viewModel.role)
-
-                TextField("Location *", text: $viewModel.location)
-
-                Picker("Seniority", selection: $viewModel.seniorityOverride) {
-                    Text("Auto").tag(nil as SeniorityBand?)
-                    ForEach(SeniorityBand.allCases) { band in
-                        Text(band.title).tag(band as SeniorityBand?)
-                    }
-                }
-
-                TextField("Job URL", text: $viewModel.jobURL)
-                    .onChange(of: viewModel.jobURL) { _, _ in
-                        viewModel.onJobURLChanged()
-                    }
-
-                if !cycleOptions.isEmpty {
-                    Picker("Search cycle", selection: $viewModel.selectedCycleID) {
-                        Text("No cycle").tag(nil as UUID?)
-                        ForEach(cycleOptions) { cycle in
-                            Text(cyclePickerTitle(for: cycle)).tag(cycle.id as UUID?)
-                        }
-                    }
-                }
+    private var jobCard: some View {
+        FormCard(showsBasics ? "Job" : nil) {
+            if showsBasics {
+                FormField(label: "Company", prompt: "Required", text: $viewModel.companyName, kind: .name, identifier: "Company Name *")
+                Hairline()
+                FormField(label: "Role", prompt: "Required", text: $viewModel.role, kind: .name, identifier: "Role / Position *")
+                Hairline()
+                FormField(label: "Location", prompt: "Required", text: $viewModel.location, kind: .name, identifier: "Location *")
+                Hairline()
             }
-
-            // Status Section
-            Section("Status & priority") {
-                Picker("Status", selection: $viewModel.status) {
-                    ForEach(statusOptions) { status in
-                        Label(status.displayName, systemImage: status.icon)
-                            .tag(status)
-                    }
+            FormField(label: "Job link", prompt: "https://…", text: $viewModel.jobURL, kind: .url, identifier: "Job URL")
+                .onChange(of: viewModel.jobURL) { _, _ in
+                    viewModel.onJobURLChanged()
                 }
+            Hairline()
+            FormMenu(
+                label: "Seniority",
+                selection: $viewModel.seniorityOverride,
+                options: [(nil, "Auto")] + SeniorityBand.allCases.map { (Optional($0), $0.title) }
+            )
+            if !cycleOptions.isEmpty {
+                Hairline()
+                FormMenu(
+                    label: "Search cycle",
+                    selection: $viewModel.selectedCycleID,
+                    options: [(nil, "No cycle")] + cycleOptions.map { (Optional($0.id), cyclePickerTitle(for: $0)) }
+                )
+            }
+        }
+    }
 
-                Button("Add custom status") { showingAddCustomStatus = true }
-
-                Picker("Priority", selection: $viewModel.priority) {
-                    ForEach(Priority.allCases) { priority in
-                        Label(priority.displayName, systemImage: priority.icon)
-                            .tag(priority)
-                    }
+    private var standingCard: some View {
+        FormCard("Where it stands") {
+            if showsBasics {
+                FormMenu(label: "Status", selection: $viewModel.status, options: statusOptions.map { ($0, $0.displayName) }) {
+                    Divider()
+                    Button("Add custom status") { showingAddCustomStatus = true }
                 }
-
-                Picker("Interview stage", selection: $viewModel.interviewStage) {
-                    Text("Not set").tag(nil as InterviewStage?)
-                    ForEach(interviewStageOptions) { stage in
-                        Label(stage.displayName, systemImage: stage.icon)
-                            .tag(stage as InterviewStage?)
-                    }
-                }
-
+                Hairline()
+                FormMenu(label: "Priority", selection: $viewModel.priority, options: Priority.allCases.map { ($0, $0.displayName) })
+                Hairline()
+            }
+            FormMenu(
+                label: "Interview stage",
+                selection: $viewModel.interviewStage,
+                options: [(nil, "Not set")] + interviewStageOptions.map { (Optional($0), $0.displayName) }
+            ) {
+                Divider()
                 Button("Add custom interview stage") { showingAddCustomInterviewStage = true }
             }
-
-            // Source & Platform Section
-            Section("Source & platform") {
-                Picker("Source", selection: $viewModel.source) {
-                    ForEach(sourceOptions) { source in
-                        Label(source.displayName, systemImage: source.icon)
-                            .tag(source)
-                    }
-                }
-
+            Hairline()
+            FormMenu(label: "Source", selection: $viewModel.source, options: sourceOptions.map { ($0, $0.displayName) }) {
+                Divider()
                 Button("Add custom source") { showingAddCustomSource = true }
-
-                Picker("Platform", selection: $viewModel.platform) {
-                    ForEach(Platform.allCases) { platform in
-                        Text(platform.displayName)
-                            .tag(platform)
-                    }
-                }
             }
-
-            // Salary Section
-            Section("Compensation") {
-                Picker("Currency", selection: $viewModel.currency) {
-                    ForEach(Currency.allCases) { currency in
-                        Text("\(currency.displayName) (\(currency.symbol))")
-                            .tag(currency)
-                    }
-                }
-
-                HStack {
-                    TextField("Posted base min", text: $viewModel.salaryMinString)
-                        #if os(iOS)
-                        .keyboardType(.numberPad)
-                        #endif
-
-                    Text("to")
-                        .foregroundColor(DesignSystem.Colors.ink2)
-
-                    TextField("Posted base max", text: $viewModel.salaryMaxString)
-                        #if os(iOS)
-                        .keyboardType(.numberPad)
-                        #endif
-                }
-
-                HStack {
-                    TextField("Posted bonus", text: $viewModel.postedBonusString)
-                        #if os(iOS)
-                        .keyboardType(.numberPad)
-                        #endif
-
-                    TextField("Posted equity", text: $viewModel.postedEquityString)
-                        #if os(iOS)
-                        .keyboardType(.numberPad)
-                        #endif
-                }
-
-                Toggle("Track expected compensation", isOn: $viewModel.showExpectedCompensation)
-                    .inkSwitchOnPhone()
-
-                if viewModel.showExpectedCompensation {
-                    HStack {
-                        TextField("Expected base min", text: $viewModel.expectedSalaryMinString)
-                            #if os(iOS)
-                            .keyboardType(.numberPad)
-                            #endif
-
-                        Text("to")
-                            .foregroundColor(DesignSystem.Colors.ink2)
-
-                        TextField("Expected base max", text: $viewModel.expectedSalaryMaxString)
-                            #if os(iOS)
-                            .keyboardType(.numberPad)
-                            #endif
-                    }
-
-                    HStack {
-                        TextField("Expected bonus", text: $viewModel.expectedBonusString)
-                            #if os(iOS)
-                            .keyboardType(.numberPad)
-                            #endif
-
-                        TextField("Expected equity", text: $viewModel.expectedEquityString)
-                            #if os(iOS)
-                            .keyboardType(.numberPad)
-                            #endif
-                    }
-                }
-
-                Toggle("Track final offer compensation", isOn: $viewModel.showOfferCompensation)
-                    .inkSwitchOnPhone()
-
-                if viewModel.showOfferCompensation {
-                    HStack {
-                        TextField("Offer base", text: $viewModel.offerBaseString)
-                            #if os(iOS)
-                            .keyboardType(.numberPad)
-                            #endif
-
-                        TextField("Offer bonus", text: $viewModel.offerBonusString)
-                            #if os(iOS)
-                            .keyboardType(.numberPad)
-                            #endif
-
-                        TextField("Equity (4yr est.)", text: $viewModel.offerEquityString)
-                            #if os(iOS)
-                            .keyboardType(.numberPad)
-                            #endif
-                    }
-
-                    TextField("PTO", text: $viewModel.offerPTOText)
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("PTO score")
-                            .foregroundColor(DesignSystem.Colors.ink2)
-                        ScoreSegments(rating: scoreBinding($viewModel.offerPTOScoreString), minRating: 0, size: 18)
-                    }
-
-                    TextField("Remote policy", text: $viewModel.offerRemotePolicyText)
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Remote policy score")
-                            .foregroundColor(DesignSystem.Colors.ink2)
-                        ScoreSegments(rating: scoreBinding($viewModel.offerRemotePolicyScoreString), minRating: 0, size: 18)
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Growth score")
-                            .foregroundColor(DesignSystem.Colors.ink2)
-                        ScoreSegments(rating: scoreBinding($viewModel.offerGrowthScoreString), minRating: 0, size: 18)
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Team/Culture Fit")
-                            .foregroundColor(DesignSystem.Colors.ink2)
-                        ScoreSegments(rating: scoreBinding($viewModel.offerTeamCultureFitScoreString), minRating: 0, size: 18)
-                    }
-                }
-            }
-
-            // Dates Section
-            Section("Dates") {
-                LabeledContent("Applied on") {
-                    DateField("Applied on", date: optionalDate(\.appliedDate, isSet: \.hasAppliedDate), kind: .past)
-                }
-                LabeledContent("Follow-up reminder") {
-                    DateField("Follow-up reminder", date: optionalDate(\.nextFollowUpDate, isSet: \.hasFollowUpDate))
-                }
-                LabeledContent("Posted on") {
-                    DateField("Posted on", date: optionalDate(\.postedAt, isSet: \.hasPostedAt), kind: .past)
-                }
-                LabeledContent("Application deadline") {
-                    DateField("Application deadline", date: optionalDate(\.applicationDeadline, isSet: \.hasApplicationDeadline))
-                }
-
-                Toggle("Add to apply queue", isOn: $viewModel.isInApplyQueue)
-                    .inkSwitchOnPhone()
-                    .disabled(viewModel.status != .saved)
-            }
-
-            // Description Section
-            Section("Job description") {
-                TextEditor(text: $viewModel.jobDescription)
-                    .frame(minHeight: 100)
-            }
-
-            // Validation Errors
-            if !viewModel.validationErrors.isEmpty {
-                Section {
-                    ForEach(viewModel.validationErrors, id: \.self) { error in
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .foregroundColor(DesignSystem.Colors.destructive)
-                    }
-                }
-            }
+            Hairline()
+            FormMenu(label: "Platform", selection: $viewModel.platform, options: Platform.allCases.map { ($0, $0.displayName) })
         }
-        .formStyle(.grouped)
-        .sheet(isPresented: $showingAddCustomStatus) {
-            NavigationStack {
-                AddCustomValuePopover(
-                    title: "Add custom status",
-                    placeholder: "On Hold",
-                    text: $customStatusText,
-                    onCancel: { showingAddCustomStatus = false },
-                    onAdd: {
-                        CustomValuesStore.addCustomStatus(customStatusText)
-                        let value = customStatusText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !value.isEmpty {
-                            viewModel.status = .custom(value)
-                        }
-                        customStatusText = ""
-                        showingAddCustomStatus = false
-                    }
-                )
-                .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var payCard: some View {
+        FormCard("Pay") {
+            FormMenu(label: "Currency", selection: $viewModel.currency, options: Currency.allCases.map { ($0, "\($0.displayName) (\($0.symbol))") })
+            Hairline()
+            FormRangeField(label: "Posted base", low: $viewModel.salaryMinString, high: $viewModel.salaryMaxString)
+            Hairline()
+            FormField(label: "Posted bonus", prompt: "Per year", text: $viewModel.postedBonusString, kind: .number)
+            Hairline()
+            FormField(label: "Posted equity", prompt: "Per year", text: $viewModel.postedEquityString, kind: .number)
+            Hairline()
+            FormToggle(label: "Track what you expect", isOn: $viewModel.showExpectedCompensation)
+            if viewModel.showExpectedCompensation {
+                Hairline()
+                FormRangeField(label: "Expected base", low: $viewModel.expectedSalaryMinString, high: $viewModel.expectedSalaryMaxString)
+                Hairline()
+                FormField(label: "Expected bonus", prompt: "Per year", text: $viewModel.expectedBonusString, kind: .number)
+                Hairline()
+                FormField(label: "Expected equity", prompt: "Per year", text: $viewModel.expectedEquityString, kind: .number)
             }
+            Hairline()
+            FormToggle(label: "Track the final offer", isOn: $viewModel.showOfferCompensation)
+            if viewModel.showOfferCompensation { offerRows }
         }
-        .sheet(isPresented: $showingAddCustomSource) {
-            NavigationStack {
-                AddCustomValuePopover(
-                    title: "Add custom source",
-                    placeholder: "Recruiter",
-                    text: $customSourceText,
-                    onCancel: { showingAddCustomSource = false },
-                    onAdd: {
-                        CustomValuesStore.addCustomSource(customSourceText)
-                        let value = customSourceText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !value.isEmpty {
-                            viewModel.source = .custom(value)
-                        }
-                        customSourceText = ""
-                        showingAddCustomSource = false
-                    }
-                )
-                .navigationBarTitleDisplayMode(.inline)
-            }
+    }
+
+    @ViewBuilder
+    private var offerRows: some View {
+        Hairline()
+        FormField(label: "Offer base", prompt: "Per year", text: $viewModel.offerBaseString, kind: .number)
+        Hairline()
+        FormField(label: "Offer bonus", prompt: "Per year", text: $viewModel.offerBonusString, kind: .number)
+        Hairline()
+        FormField(label: "Equity", prompt: "4 year estimate", text: $viewModel.offerEquityString, kind: .number)
+        Hairline()
+        FormField(label: "Time off", prompt: "Such as 25 days", text: $viewModel.offerPTOText)
+        Hairline()
+        FormField(label: "Remote policy", prompt: "Such as 2 days in office", text: $viewModel.offerRemotePolicyText)
+        Hairline()
+        scoreRow("Time off score", $viewModel.offerPTOScoreString)
+        Hairline()
+        scoreRow("Remote score", $viewModel.offerRemotePolicyScoreString)
+        Hairline()
+        scoreRow("Growth score", $viewModel.offerGrowthScoreString)
+        Hairline()
+        scoreRow("Team score", $viewModel.offerTeamCultureFitScoreString)
+    }
+
+    private func scoreRow(_ label: String, _ value: Binding<String>) -> some View {
+        FormRow(label) { ScoreSegments(rating: scoreBinding(value), minRating: 0, size: 18) }
+    }
+
+    private var datesCard: some View {
+        FormCard("Dates") {
+            FormRow("Applied") { DateField("Applied on", date: optionalDate(\.appliedDate, isSet: \.hasAppliedDate), kind: .past) }
+            Hairline()
+            FormRow("Follow up") { DateField("Follow-up reminder", date: optionalDate(\.nextFollowUpDate, isSet: \.hasFollowUpDate)) }
+            Hairline()
+            FormRow("Posted") { DateField("Posted on", date: optionalDate(\.postedAt, isSet: \.hasPostedAt), kind: .past) }
+            Hairline()
+            FormRow("Deadline") { DateField("Application deadline", date: optionalDate(\.applicationDeadline, isSet: \.hasApplicationDeadline)) }
+            Hairline()
+            FormToggle(label: "Add to apply queue", isOn: $viewModel.isInApplyQueue)
+                .disabled(viewModel.status != .saved)
         }
-        .sheet(isPresented: $showingAddCustomInterviewStage) {
-            NavigationStack {
-                AddCustomValuePopover(
-                    title: "Add interview stage",
-                    placeholder: "Onsite",
-                    text: $customInterviewStageText,
-                    onCancel: { showingAddCustomInterviewStage = false },
-                    onAdd: {
-                        CustomValuesStore.addCustomInterviewStage(customInterviewStageText)
-                        let value = customInterviewStageText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !value.isEmpty {
-                            viewModel.interviewStage = .custom(value)
-                        }
-                        customInterviewStageText = ""
-                        showingAddCustomInterviewStage = false
-                    }
-                )
-                .navigationBarTitleDisplayMode(.inline)
-            }
-        }
-        .onAppear {
-            viewModel.ensureDefaultCycleSelection(from: cycleOptions)
-        }
-        #endif
     }
 
     private func cyclePickerTitle(for cycle: JobSearchCycle) -> String {
@@ -766,73 +241,6 @@ struct ManualEntryFormView: View {
         )
     }
 
-    @ViewBuilder
-    private func scoreField(label: String, rating: Binding<Int>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(label)
-                .typography(.caption)
-                .foregroundColor(DesignSystem.Colors.ink2)
-            ScoreSegments(rating: rating, minRating: 0, size: 16)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private func qualitativeScoreRow(title: String, rating: Binding<Int>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-            ScoreSegments(rating: rating, minRating: 0, size: 18)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct AddCustomValuePopover: View {
-    let title: String
-    let placeholder: String
-    @Binding var text: String
-    let onCancel: () -> Void
-    let onAdd: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(title)
-                    .typography(.headline)
-                Spacer()
-                Button {
-                    onCancel()
-                } label: {
-                    Icon(.close, size: 16)
-                        .foregroundColor(DesignSystem.Colors.ink2)
-                        .frame(width: 28, height: 28)
-                        .background(DesignSystem.Colors.inset)
-                        .clipShape(Circle())
-                }
-                .buttonStyle(.plain)
-            }
-
-            TextField("", text: $text, prompt: Text(placeholder))
-                .textFieldStyle(.plain)
-                .appInput()
-
-            HStack {
-                Button("Cancel") { onCancel() }
-                    .buttonStyle(.quiet)
-
-                Spacer()
-
-                Button("Add") { onAdd() }
-                    .buttonStyle(.ink)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
-        .padding(16)
-        .frame(width: 340)
-    }
 }
 
 private extension Array {
@@ -850,75 +258,26 @@ private extension Array {
     }
 }
 
-#if os(macOS)
-private struct LabeledTextField: View {
-    let label: String
-    let placeholder: String
-    @Binding var text: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(label)
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-
-            TextField("", text: $text, prompt: Text(placeholder))
-                .textFieldStyle(.plain)
-                .appInput()
+private extension View {
+    /// Asks for a new status, source or stage name.
+    func customValueAlert(
+        _ title: String,
+        prompt: String,
+        text: Binding<String>,
+        isPresented: Binding<Bool>,
+        onAdd: @escaping (String) -> Void
+    ) -> some View {
+        alert(title, isPresented: isPresented) {
+            TextField(prompt, text: text)
+            Button("Add") {
+                let value = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty { onAdd(value) }
+                text.wrappedValue = ""
+            }
+            Button("Cancel", role: .cancel) { text.wrappedValue = "" }
         }
     }
 }
-
-private struct LabeledPicker<SelectionValue: Hashable, Content: View>: View {
-    let label: String
-    @Binding var selection: SelectionValue
-    let content: () -> Content
-
-    init(label: String, selection: Binding<SelectionValue>, @ViewBuilder content: @escaping () -> Content) {
-        self.label = label
-        self._selection = selection
-        self.content = content
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(label)
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-
-            Picker("", selection: $selection) { content() }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .appInput()
-        }
-    }
-}
-
-private struct LabeledOptionalPicker<SelectionValue: Hashable, Content: View>: View {
-    let label: String
-    @Binding var selection: SelectionValue?
-    let content: () -> Content
-
-    init(label: String, selection: Binding<SelectionValue?>, @ViewBuilder content: @escaping () -> Content) {
-        self.label = label
-        self._selection = selection
-        self.content = content
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(label)
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-
-            Picker("", selection: $selection) { content() }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .appInput()
-        }
-    }
-}
-#endif
 
 #Preview {
     ManualEntryFormView(viewModel: AddEditApplicationViewModel())

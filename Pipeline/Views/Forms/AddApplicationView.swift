@@ -31,38 +31,29 @@ struct AddApplicationView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    AIParseFormView(
-                        aiViewModel: aiViewModel,
-                        onOpenSettings: onOpenSettings,
-                        onReplayOnboarding: onReplayOnboarding
-                    )
-                    NewApplicationFields(viewModel: viewModel, readFields: readFields, isReading: aiViewModel.isLoading)
-                    NewApplicationStageCard(viewModel: viewModel)
-                    #if os(iOS)
-                    PasteImportRow()
-                    #endif
-                }
-                .padding(.horizontal, DesignSystem.Spacing.margin)
-                .padding(.vertical, DesignSystem.Spacing.ms)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                AIParseFormView(
+                    aiViewModel: aiViewModel,
+                    onOpenSettings: onOpenSettings,
+                    onReplayOnboarding: onReplayOnboarding
+                )
+                NewApplicationFields(viewModel: viewModel, readFields: readFields, isReading: aiViewModel.isLoading)
+                NewApplicationStageCard(viewModel: viewModel)
+                #if os(iOS)
+                PasteImportRow()
+                #endif
             }
-            .background(DesignSystem.Colors.ground.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom, spacing: 0) { footer }
-            .navigationTitle("New application")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            #if os(iOS)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { requestCancel() }
-                        .foregroundStyle(DesignSystem.Colors.ink2)
-                }
-            }
-            #endif
+            .padding(.horizontal, FormMetrics.margin)
+            .padding(.top, DesignSystem.dense(DesignSystem.Spacing.ms, mac: 4))
+            .padding(.bottom, DesignSystem.Spacing.lg)
         }
+        .sheetFrame(
+            "New application",
+            note: footerMessage,
+            action: SheetAction(title: "Add to pipeline", isEnabled: viewModel.isValid, run: saveApplication),
+            onDismiss: requestCancel
+        )
         #if os(macOS)
         .frame(width: 620, height: 720)
         #endif
@@ -210,35 +201,7 @@ struct AddApplicationView: View {
         return viewModel.validationErrors.first ?? "Check the details, then add it to your pipeline."
     }
 
-    private var footer: some View {
-        VStack(spacing: DesignSystem.Spacing.sm) {
-            Text(footerMessage)
-                .typography(.footnote)
-                .foregroundStyle(DesignSystem.Colors.ink2)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-            HStack(spacing: DesignSystem.Spacing.sm) {
-                #if os(macOS)
-                Button("Cancel") { requestCancel() }
-                    .buttonStyle(.quiet)
-                    .controlSize(.large)
-                    .keyboardShortcut(.cancelAction)
-                #endif
-                Button { saveApplication() } label: {
-                    Text("Add to pipeline").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.ink)
-                .controlSize(.large)
-                .disabled(!viewModel.isValid)
-                .accessibilityIdentifier("add-to-pipeline")
-            }
-        }
-        .padding(.horizontal, DesignSystem.Spacing.margin)
-        .padding(.top, DesignSystem.Spacing.sm)
-        .padding(.bottom, DesignSystem.Spacing.ms)
-        .background(DesignSystem.Colors.ground)
-    }
-    }
+}
 
 #Preview {
     AddApplicationView()

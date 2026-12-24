@@ -3,70 +3,37 @@ import PipelineKit
 
 struct FollowUpDrafterView: View {
     @State var viewModel: FollowUpDrafterViewModel
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
     @State private var showingLogSentEmail = false
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if viewModel.isLoading {
-                    loadingView
-                } else if viewModel.hasResult {
-                    editorView
-                } else if let error = viewModel.error {
-                    errorView(error)
-                } else {
-                    emptyView
-                }
-            }
-            .navigationTitle("Draft follow-up")
-            #if os(macOS)
-            .frame(minWidth: 500, idealWidth: 600, minHeight: 450, idealHeight: 600)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-                if viewModel.hasResult {
-                    ToolbarItem(placement: .automatic) {
-                        Button {
-                            showingLogSentEmail = true
-                        } label: {
-                            Label("Log sent", systemImage: "checkmark.circle")
-                        }
-                    }
-                    ToolbarItem(placement: .automatic) {
-                        Button {
-                            viewModel.copyToClipboard()
-                        } label: {
-                            Label("Copy", systemImage: "doc.on.doc")
-                        }
-                    }
-                    ToolbarItem(placement: .automatic) {
-                        Button {
-                            if let url = viewModel.mailtoURL {
-                                openURL(url)
-                            }
-                        } label: {
-                            Label("Mail", systemImage: "envelope")
-                        }
-                    }
-                }
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        Task { await viewModel.generate() }
-                    } label: {
-                        Label(
-                            viewModel.hasResult ? "Regenerate" : "Generate",
-                            systemImage: viewModel.hasResult ? "arrow.clockwise" : "sparkles"
-                        )
-                    }
-                    .disabled(viewModel.isLoading)
-                }
+        Group {
+            if viewModel.isLoading {
+                loadingView
+            } else if viewModel.hasResult {
+                editorView
+            } else if let error = viewModel.error {
+                errorView(error)
+            } else {
+                emptyView
             }
         }
+        .sheetFrame(
+            "Draft follow-up",
+            dismissTitle: "Close",
+            tools: viewModel.hasResult ? [
+                SheetTool(title: "Copy", icon: .copy) { viewModel.copyToClipboard() },
+                SheetTool(title: "Mail", icon: .email) {
+                    if let url = viewModel.mailtoURL { openURL(url) }
+                },
+                SheetTool(title: "Regenerate", icon: .refresh, isEnabled: !viewModel.isLoading) { Task { await viewModel.generate() } }
+            ] : [],
+            action: viewModel.hasResult ? SheetAction(title: "Log as sent") { showingLogSentEmail = true } : nil
+        )
+        #if os(macOS)
+        .frame(minWidth: 600, idealWidth: 660, minHeight: 520, idealHeight: 640)
+        #endif
         .sheet(isPresented: $showingLogSentEmail) {
             LogSentEmailView(
                 application: viewModel.applicationForLogging,
@@ -156,7 +123,7 @@ struct FollowUpDrafterView: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .appCard(elevated: true)
+                .appCard()
 
                 // Body
                 VStack(alignment: .leading, spacing: 8) {
@@ -182,7 +149,7 @@ struct FollowUpDrafterView: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .appCard(elevated: true)
+                .appCard()
 
                 // Actions
                 HStack(spacing: 12) {
@@ -221,7 +188,6 @@ struct FollowUpDrafterView: View {
 
 struct ReferralRequestDraftView: View {
     @State var viewModel: ReferralRequestViewModel
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
 
@@ -229,65 +195,32 @@ struct ReferralRequestDraftView: View {
     @State private var actionErrorMessage: String?
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if viewModel.isLoading {
-                    loadingView
-                } else if viewModel.hasResult {
-                    editorView
-                } else if let error = viewModel.error {
-                    errorView(error)
-                } else {
-                    emptyView
-                }
-            }
-            .navigationTitle("Ask for Referral")
-            #if os(macOS)
-            .frame(minWidth: 520, idealWidth: 640, minHeight: 480, idealHeight: 640)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-                if viewModel.hasResult {
-                    ToolbarItem(placement: .automatic) {
-                        Button {
-                            viewModel.copyToClipboard()
-                        } label: {
-                            Label("Copy", systemImage: "doc.on.doc")
-                        }
-                    }
-                    ToolbarItem(placement: .automatic) {
-                        Button {
-                            if let url = viewModel.mailtoURL {
-                                openURL(url)
-                            }
-                        } label: {
-                            Label("Mail", systemImage: "envelope")
-                        }
-                        .disabled(!viewModel.canSendEmail)
-                    }
-                    ToolbarItem(placement: .automatic) {
-                        Button {
-                            logReferral()
-                        } label: {
-                            Label("Log sent", systemImage: "checkmark.circle")
-                        }
-                    }
-                }
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        Task { await viewModel.generate() }
-                    } label: {
-                        Label(
-                            viewModel.hasResult ? "Regenerate" : "Generate",
-                            systemImage: viewModel.hasResult ? "arrow.clockwise" : "sparkles"
-                        )
-                    }
-                    .disabled(viewModel.isLoading)
-                }
+        Group {
+            if viewModel.isLoading {
+                loadingView
+            } else if viewModel.hasResult {
+                editorView
+            } else if let error = viewModel.error {
+                errorView(error)
+            } else {
+                emptyView
             }
         }
+        .sheetFrame(
+            "Ask for a referral",
+            dismissTitle: "Close",
+            tools: viewModel.hasResult ? [
+                SheetTool(title: "Copy", icon: .copy) { viewModel.copyToClipboard() },
+                SheetTool(title: "Mail", icon: .email, isEnabled: viewModel.canSendEmail) {
+                    if let url = viewModel.mailtoURL { openURL(url) }
+                },
+                SheetTool(title: "Regenerate", icon: .refresh, isEnabled: !viewModel.isLoading) { Task { await viewModel.generate() } }
+            ] : [],
+            action: viewModel.hasResult ? SheetAction(title: "Log as sent", run: logReferral) : nil
+        )
+        #if os(macOS)
+        .frame(minWidth: 600, idealWidth: 660, minHeight: 520, idealHeight: 640)
+        #endif
         .alert("Referral request", isPresented: Binding(
             get: { successMessage != nil || actionErrorMessage != nil },
             set: { if !$0 { successMessage = nil; actionErrorMessage = nil } }
@@ -383,7 +316,7 @@ struct ReferralRequestDraftView: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .appCard(elevated: true)
+                .appCard()
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
@@ -399,7 +332,7 @@ struct ReferralRequestDraftView: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .appCard(elevated: true)
+                .appCard()
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
@@ -424,7 +357,7 @@ struct ReferralRequestDraftView: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .appCard(elevated: true)
+                .appCard()
 
                 HStack(spacing: 12) {
                     Button {
@@ -472,72 +405,40 @@ struct ReferralRequestDraftView: View {
 
 struct CoverLetterEditorView: View {
     @State var viewModel: CoverLetterEditorViewModel
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if viewModel.isLoading && !viewModel.hasResult {
-                    loadingView
-                } else if viewModel.hasResult {
-                    editorView
-                } else if let error = viewModel.error {
-                    errorView(error)
-                } else {
-                    emptyView
-                }
-            }
-            .navigationTitle("Cover letter")
-            #if os(macOS)
-            .frame(minWidth: 720, idealWidth: 860, minHeight: 620, idealHeight: 760)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-                if viewModel.hasResult {
-                    ToolbarItem(placement: .automatic) {
-                        Button {
-                            viewModel.copyToClipboard()
-                        } label: {
-                            Label("Copy text", systemImage: "doc.on.doc")
-                        }
-                    }
-                    ToolbarItem(placement: .automatic) {
-                        Button {
-                            viewModel.saveTextVersion()
-                        } label: {
-                            Label("Save text", systemImage: "square.and.arrow.down")
-                        }
-                    }
-                    #if os(macOS)
-                    ToolbarItem(placement: .automatic) {
-                        Button {
-                            Task { await viewModel.exportPDF() }
-                        } label: {
-                            Label(
-                                viewModel.isExportingPDF ? "Exporting PDF..." : "Export PDF",
-                                systemImage: "doc.richtext"
-                            )
-                        }
-                        .disabled(viewModel.isExportingPDF)
-                    }
-                    #endif
-                }
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        Task { await viewModel.generate() }
-                    } label: {
-                        Label(
-                            viewModel.hasResult ? "Regenerate all" : "Generate",
-                            systemImage: viewModel.hasResult ? "arrow.clockwise" : "sparkles"
-                        )
-                    }
-                    .disabled(viewModel.isLoading)
-                }
+        Group {
+            if viewModel.isLoading && !viewModel.hasResult {
+                loadingView
+            } else if viewModel.hasResult {
+                editorView
+            } else if let error = viewModel.error {
+                errorView(error)
+            } else {
+                emptyView
             }
         }
+        .sheetFrame("Cover letter", dismissTitle: "Close", tools: viewModel.hasResult ? tools : [])
+        #if os(macOS)
+        .frame(minWidth: 740, idealWidth: 860, minHeight: 620, idealHeight: 760)
+        #endif
+    }
+
+    private var tools: [SheetTool] {
+        var tools = [
+            SheetTool(title: "Copy", icon: .copy) { viewModel.copyToClipboard() },
+            SheetTool(title: "Save text", icon: .download) { viewModel.saveTextVersion() }
+        ]
+        #if os(macOS)
+        tools.append(SheetTool(
+            title: viewModel.isExportingPDF ? "Exporting" : "Export PDF",
+            icon: .export,
+            isEnabled: !viewModel.isExportingPDF
+        ) { Task { await viewModel.exportPDF() } })
+        #endif
+        tools.append(SheetTool(title: "Regenerate all", icon: .refresh, isEnabled: !viewModel.isLoading) { Task { await viewModel.generate() } })
+        return tools
     }
 
     private var loadingView: some View {
@@ -553,14 +454,8 @@ struct CoverLetterEditorView: View {
 
     private var emptyView: some View {
         VStack(spacing: 18) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 18)
-                    .fill(DesignSystem.Colors.ink.opacity(0.12))
-                    .frame(width: 74, height: 74)
-                Icon(.search, size: 30)
-                    .foregroundColor(DesignSystem.Colors.ink)
-            }
-
+            Icon(.article, size: 40)
+                .foregroundColor(DesignSystem.Colors.ink2)
             Text("Generate a tailored cover letter")
                 .typography(.headline)
 
@@ -726,7 +621,7 @@ struct CoverLetterEditorView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard(elevated: true)
+        .appCard()
     }
 
     private var toneCard: some View {
@@ -738,7 +633,7 @@ struct CoverLetterEditorView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard(elevated: true)
+        .appCard()
     }
 
     private var tonePicker: some View {
@@ -840,7 +735,7 @@ struct CoverLetterEditorView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard(elevated: true)
+        .appCard()
     }
 
     private func sectionEditor(text: Binding<String>, minHeight: CGFloat) -> some View {

@@ -3,52 +3,31 @@ import PipelineKit
 
 struct InterviewPrepView: View {
     @State var viewModel: InterviewPrepViewModel
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if viewModel.isLoading {
-                    loadingView
-                } else if let result = viewModel.result {
-                    resultView(result)
-                } else if let error = viewModel.error {
-                    errorView(error)
-                } else {
-                    emptyView
-                }
-            }
-            .navigationTitle("Interview prep")
-            #if os(macOS)
-            .frame(minWidth: 500, idealWidth: 600, minHeight: 450, idealHeight: 600)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-                if viewModel.hasResult {
-                    ToolbarItem(placement: .automatic) {
-                        Button {
-                            copyAll()
-                        } label: {
-                            Label("Copy all", systemImage: "doc.on.doc")
-                        }
-                    }
-                }
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        Task { await viewModel.generate() }
-                    } label: {
-                        Label(
-                            viewModel.hasResult ? "Regenerate" : "Generate",
-                            systemImage: viewModel.hasResult ? "arrow.clockwise" : "sparkles"
-                        )
-                    }
-                    .disabled(viewModel.isLoading)
-                }
+        Group {
+            if viewModel.isLoading {
+                loadingView
+            } else if let result = viewModel.result {
+                resultView(result)
+            } else if let error = viewModel.error {
+                errorView(error)
+            } else {
+                emptyView
             }
         }
+        .sheetFrame(
+            "Interview prep",
+            dismissTitle: "Close",
+            tools: viewModel.hasResult ? [
+                SheetTool(title: "Copy all", icon: .copy, run: copyAll),
+                SheetTool(title: "Regenerate", icon: .refresh, isEnabled: !viewModel.isLoading) { Task { await viewModel.generate() } }
+            ] : []
+        )
+        #if os(macOS)
+        .frame(minWidth: 560, idealWidth: 640, minHeight: 480, idealHeight: 640)
+        #endif
     }
 
     // MARK: - States
@@ -256,7 +235,7 @@ struct InterviewPrepView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
+        .appCard(cornerRadius: 14, shadow: false)
     }
 
     // MARK: - Actions

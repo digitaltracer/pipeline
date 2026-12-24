@@ -38,11 +38,9 @@ struct PrepWorkspaceView: View {
         .toolbar(.hidden, for: .navigationBar)
         #endif
         .sheet(isPresented: $showingNewPlan) {
-            NavigationStack {
-                NewPrepPlanView(settingsViewModel: settingsViewModel) { plan in
-                    showingNewPlan = false
-                    selectedPlanID = plan.id
-                }
+            NewPrepPlanView(settingsViewModel: settingsViewModel) { plan in
+                showingNewPlan = false
+                selectedPlanID = plan.id
             }
             #if os(macOS)
             .frame(minWidth: 620, minHeight: 640)
@@ -186,15 +184,10 @@ struct PrepPlanSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        Group {
             if let plan {
                 PrepPlanDetailView(plan: plan, settingsViewModel: settingsViewModel)
-                    .navigationTitle("Prep plan")
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { dismiss() }
-                        }
-                    }
+                    .sheetFrame("Prep plan")
             } else {
                 NewPrepPlanView(settingsViewModel: settingsViewModel, fixedApplication: application) { plan in
                     createdPlan = plan

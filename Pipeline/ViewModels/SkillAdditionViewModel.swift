@@ -12,18 +12,18 @@ enum SkillAdditionScope: Equatable {
 @Observable
 final class SkillAdditionViewModel {
 
-    // MARK: - Step 1: Skill Name
+    // MARK: - Skill
 
     var skillName: String = ""
 
-    // MARK: - Step 2: Experience Linking
+    // MARK: - Experience
 
     var selectedExperienceIndex: Int?
     var bulletText: String = ""
     var isDraftingBullet = false
     var draftError: String?
 
-    // MARK: - Step 3: Category & Scope
+    // MARK: - Category and scope
 
     var selectedCategory: String = ""
     var newCategoryName: String = ""
@@ -31,7 +31,6 @@ final class SkillAdditionViewModel {
 
     // MARK: - State
 
-    var currentStep: Int = 0
     var isApplying = false
     var applyError: String?
 
@@ -81,15 +80,11 @@ final class SkillAdditionViewModel {
             scope = .master
         }
 
-        // Skip step 1 if a skill was prefilled (e.g. clicked from job match gaps)
-        if !prefilledSkill.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            currentStep = 1
-        }
+        // The latest job is the likeliest place, and the common case has nothing to pick.
+        if !schema.experience.isEmpty { selectedExperienceIndex = 0 }
 
         // Pre-select first category if available
-        if let firstCategory = schema.skills.keys.sorted().first {
-            selectedCategory = firstCategory
-        }
+        selectedCategory = schema.skills.keys.sorted().first ?? "__new__"
     }
 
     func setModelContext(_ context: ModelContext) {
@@ -102,7 +97,7 @@ final class SkillAdditionViewModel {
         skillName.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    var isStep1Valid: Bool {
+    var hasSkill: Bool {
         !trimmedSkillName.isEmpty
     }
 
@@ -128,7 +123,7 @@ final class SkillAdditionViewModel {
         bulletWordCount > 50 || bulletCharacterCount > 400
     }
 
-    var isStep2Valid: Bool {
+    var hasEvidence: Bool {
         selectedExperienceIndex != nil && !trimmedBullet.isEmpty && !isBulletOverLimit
     }
 
@@ -139,9 +134,11 @@ final class SkillAdditionViewModel {
         return cat
     }
 
-    var isStep3Valid: Bool {
+    var hasCategory: Bool {
         !resolvedCategory.isEmpty
     }
+
+    var isComplete: Bool { hasSkill && hasEvidence && hasCategory }
 
     var skillCategories: [String] {
         schema.skills.keys.sorted()

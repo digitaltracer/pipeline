@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		D70000000000000000000002 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = D70000000000000000000001 /* AppIcon.icon */; };
+		D69000000000000000005001 /* FormKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = D69000000000000000000001 /* FormKit.swift */; };
 		EB000000000000000000001D /* WaitingJobs.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0000000000000000000009 /* WaitingJobs.swift */; };
 		EB000000000000000000001C /* StageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000013 /* StageViews.swift */; };
 		EB000000000000000000009C /* StageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000013 /* StageViews.swift */; };
@@ -294,6 +295,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D69000000000000000000001 /* FormKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormKit.swift; sourceTree = "<group>"; };
 		EB0000000000000000000009 /* WaitingJobs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitingJobs.swift; sourceTree = "<group>"; };
 		EB0000000000000000000001 /* SharedJobCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedJobCoordinator.swift; sourceTree = "<group>"; };
 		EB0000000000000000000002 /* JobTextSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobTextSheet.swift; sourceTree = "<group>"; };
@@ -578,6 +580,7 @@
 		D50000000000000000000001 /* DesignSystem */ = {
 			isa = PBXGroup;
 			children = (
+				D69000000000000000000001 /* FormKit.swift */,
 				D67000000000000000000001 /* DateField.swift */,
 				D67000000000000000000002 /* DatePanel.swift */,
 				D50000000000000000000011 /* DesignSystem.swift */,
@@ -1362,6 +1365,7 @@
 				000000000000000000000052 /* DateFormatters.swift in Sources */,
 				000000000000000000000053 /* URLHelpers.swift in Sources */,
 				000000000000000000000054 /* Constants.swift in Sources */,
+				D69000000000000000005001 /* FormKit.swift in Sources */,
 				D67000000000000000005001 /* DateField.swift in Sources */,
 				D67000000000000000005002 /* DatePanel.swift in Sources */,
 				D66000000000000000005005 /* OfferComparisonParts.swift in Sources */,

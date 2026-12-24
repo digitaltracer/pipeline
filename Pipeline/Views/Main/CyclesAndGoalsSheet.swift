@@ -6,9 +6,7 @@ import PipelineKit
 
 /// Cycles and goals, opened from the Insights header.
 struct SearchCycleSheet: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.colorScheme) private var colorScheme
     @Query(sort: \JobSearchCycle.startDate, order: .reverse) private var cycles: [JobSearchCycle]
 
     // Create-cycle form
@@ -37,39 +35,15 @@ struct SearchCycleSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            #if os(macOS)
-            VStack(spacing: 0) {
-                macHeader
-
-                Divider().overlay(DesignSystem.Colors.line)
-
-                ScrollView {
-                    modalContent
-                        .padding(24)
-                }
-
-                Divider().overlay(DesignSystem.Colors.line)
-
-                macFooter
-            }
-            .frame(minWidth: 760, idealWidth: 820, minHeight: 650, idealHeight: 720)
-            .background(DesignSystem.Colors.ground)
-            #else
-            ScrollView {
-                modalContent
-                    .padding(16)
-            }
-            .background(DesignSystem.Colors.ground.ignoresSafeArea())
-            .navigationTitle("Cycles and goals")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            #endif
+        FormPage {
+            if let activeCycle { activeCard(activeCycle) }
+            newCycleCard
+            if cycles.contains(where: { !$0.isActive }) { earlierCard }
         }
+        .sheetFrame("Cycles and goals", detail: "A cycle is one stretch of job hunting. Goals keep you on pace.")
+        #if os(macOS)
+        .frame(minWidth: 600, idealWidth: 640, minHeight: 620, idealHeight: 700)
+        #endif
         .alert("Action failed", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -102,548 +76,162 @@ struct SearchCycleSheet: View {
         }
     }
 
-    // MARK: - Modal Content
+    // MARK: - Cards
 
-    private var modalContent: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            heroCard
-            newCycleCard
-            if activeCycle != nil {
-                goalsCard
+    private func activeCard(_ cycle: JobSearchCycle) -> some View {
+        FormCard("This cycle") {
+            HStack(spacing: DesignSystem.Spacing.ms) {
+                cycleText(cycle)
+                Spacer(minLength: DesignSystem.Spacing.sm)
+                cycleMenu(cycle)
             }
-            allCyclesCard
+            .padding(.vertical, 6)
+            .formRowFrame()
+
+            ForEach(cycle.sortedGoals) { goal in
+                Hairline()
+                goalRow(goal)
+            }
+
+            Hairline()
+            goalForm(for: cycle)
         }
     }
 
-    // MARK: - Hero Card
-
-    private var heroCard: some View {
-        HStack(alignment: .top, spacing: 16) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.2 : 0.12))
-                    .frame(width: 58, height: 58)
-
-                Icon(.goal, size: 26)
-                    .foregroundStyle(DesignSystem.Colors.ink)
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .center, spacing: 10) {
-                    Text(activeCycle?.name ?? "No active cycle")
-                        .typography(.headline)
-                        .foregroundStyle(DesignSystem.Colors.ink)
-
-                    statusTag(activeCycle != nil ? "Active" : "None", isOn: activeCycle != nil)
+    private func goalForm(for cycle: JobSearchCycle) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(editingGoal == nil ? "Add a goal" : "Edit goal").typography(.footnote).foregroundStyle(DesignSystem.Colors.ink2)
+            WrappingHStack(spacing: DesignSystem.Spacing.sm) {
+                InsetField(prompt: "10", text: $targetValue)
+                    .frame(width: 72)
+                    .accessibilityLabel("Target")
+                    #if os(iOS)
+                    .keyboardType(.numberPad)
+                    #endif
+                ChipMenu(title: selectedMetric.displayName, accessibilityLabel: "Goal: \(selectedMetric.displayName)") {
+                    Picker("Goal", selection: $selectedMetric) {
+                        ForEach(SearchGoalMetric.allCases) { Text($0.displayName).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
-
-                if let cycle = activeCycle {
-                    Text("Started \(cycle.startDate.formatted(date: .abbreviated, time: .omitted)) \u{00B7} \(cycleDurationText(cycle)) \u{00B7} \(applicationCount(for: cycle)) applications \u{00B7} \(activeGoalCount(cycle)) goals")
-                        .typography(.footnote)
-                        .foregroundStyle(DesignSystem.Colors.ink2)
-                } else {
-                    Text("Start or activate a search cycle to begin tracking your job search progress.")
-                        .typography(.footnote)
-                        .foregroundStyle(DesignSystem.Colors.ink2)
+                ChipMenu(title: selectedCadence.displayName, accessibilityLabel: "How often: \(selectedCadence.displayName)") {
+                    Picker("How often", selection: $selectedCadence) {
+                        ForEach(SearchGoalCadence.allCases) { Text($0.displayName).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+                Button(editingGoal == nil ? "Add goal" : "Update goal") { saveGoal(for: cycle) }
+                    .buttonStyle(.quiet)
+                    .disabled((Int(targetValue) ?? 0) <= 0)
+                if editingGoal != nil {
+                    Button("Cancel edit") { resetGoalForm() }.buttonStyle(.ghost)
                 }
             }
-
-            Spacer(minLength: 0)
         }
-        .padding(20)
-        .appCard(cornerRadius: 18, elevated: true, shadow: false)
+        .padding(.vertical, 8)
+        .formRowFrame()
     }
-
-    // MARK: - New Cycle Card
 
     private var newCycleCard: some View {
-        sectionCard(
-            title: "New cycle",
-            icon: .add,
-            description: "Start a new search cycle. The previous active cycle will be deactivated automatically."
+        FormCard(
+            "Start a new cycle",
+            note: activeCycle.map { "This ends “\($0.name)”. You can bring along the applications still in progress." }
         ) {
-            #if os(macOS)
-            let columns = [
-                GridItem(.flexible(), spacing: 14, alignment: .top),
-                GridItem(.flexible(), spacing: 14, alignment: .top)
-            ]
-            #else
-            let columns = [GridItem(.flexible(), spacing: 14, alignment: .top)]
-            #endif
-
-            LazyVGrid(columns: columns, spacing: 14) {
-                fieldSurface(title: "Cycle name", caption: "A memorable label for this search phase.") {
-                    TextField("e.g. Q2 2026 Search", text: $newCycleName)
-                        .textFieldStyle(.plain)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .appInput()
-                }
-
-                fieldSurface(title: "Start date", caption: "When this search phase begins.") {
-                    DateField("Start date", date: $newCycleStartDate, kind: .past)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-
-            if activeCycle != nil {
-                banner(
-                    text: "Starting a new cycle will deactivate \"\(activeCycle!.name)\". You\u{2019}ll be able to carry over in-progress applications.",
-                    icon: .warning,
-                    tint: DesignSystem.Colors.warning
-                )
-            }
-
+            FormField(label: "Name", prompt: "Such as Spring 2027", text: $newCycleName)
+            Hairline()
+            FormRow("Starts") { DateField("Start date", date: $newCycleStartDate, kind: .past) }
+            Hairline()
             HStack {
                 Spacer()
                 Button("Start cycle") { handleStartCycle() }
                     .buttonStyle(.ink)
-                    .controlSize(.large)
                     .disabled(newCycleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .padding(.vertical, 5)
+            .formRowFrame()
         }
     }
 
-    // MARK: - Goals Card
-
-    private var goalsCard: some View {
-        sectionCard(
-            title: editingGoal == nil ? "Goals" : "Edit goal",
-            icon: .goal,
-            description: "Set weekly or monthly targets for the active cycle to keep your search accountable."
-        ) {
-            #if os(macOS)
-            let columns = [
-                GridItem(.flexible(), spacing: 14, alignment: .top),
-                GridItem(.flexible(), spacing: 14, alignment: .top),
-                GridItem(.flexible(), spacing: 14, alignment: .top)
-            ]
-            #else
-            let columns = [GridItem(.flexible(), spacing: 14, alignment: .top)]
-            #endif
-
-            LazyVGrid(columns: columns, spacing: 14) {
-                fieldSurface(title: "Metric") {
-                    Picker("", selection: $selectedMetric) {
-                        ForEach(SearchGoalMetric.allCases) { metric in
-                            Label(metric.displayName, systemImage: metric.icon).tag(metric)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .appInput()
+    private var earlierCard: some View {
+        let earlier = cycles.filter { !$0.isActive }
+        return FormCard("Earlier cycles") {
+            ForEach(earlier) { cycle in
+                if cycle.id != earlier.first?.id { Hairline() }
+                HStack(spacing: DesignSystem.Spacing.ms) {
+                    cycleText(cycle)
+                    Spacer(minLength: DesignSystem.Spacing.sm)
+                    cycleMenu(cycle)
                 }
-
-                fieldSurface(title: "Cadence") {
-                    Picker("", selection: $selectedCadence) {
-                        ForEach(SearchGoalCadence.allCases) { cadence in
-                            Text(cadence.displayName).tag(cadence)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .appInput()
-                }
-
-                fieldSurface(title: "Target") {
-                    TextField("e.g. 10", text: $targetValue)
-                        .textFieldStyle(.plain)
-                        #if os(iOS)
-                        .keyboardType(.numberPad)
-                        #endif
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .appInput()
-                }
-            }
-
-            HStack {
-                if editingGoal != nil {
-                    Button("Cancel edit") { resetGoalForm() }
-                        .buttonStyle(.quiet)
-                        .controlSize(.regular)
-                }
-                Spacer()
-                Button(editingGoal == nil ? "Add goal" : "Update goal") {
-                    if let cycle = activeCycle {
-                        saveGoal(for: cycle)
-                    }
-                }
-                .buttonStyle(.ink)
-                .controlSize(.regular)
-                .disabled(Int(targetValue) == nil || (Int(targetValue) ?? 0) <= 0)
-            }
-
-            if let cycle = activeCycle, !cycle.sortedGoals.isEmpty {
-                Divider().overlay(DesignSystem.Colors.line)
-
-                ForEach(cycle.sortedGoals) { goal in
-                    goalRow(goal)
-                }
+                .padding(.vertical, 6)
+                .formRowFrame()
             }
         }
     }
 
-    // MARK: - All Cycles Card
+    // MARK: - Rows
 
-    private var allCyclesCard: some View {
-        sectionCard(
-            title: "All cycles",
-            icon: .history,
-            description: "Your search history. Activate a past cycle or remove cycles you no longer need."
-        ) {
-            if cycles.isEmpty {
-                banner(
-                    text: "No cycles yet. Create your first cycle above to start tracking your job search.",
-                    icon: .tip,
-                    tint: DesignSystem.Colors.ink2
-                )
+    private func cycleText(_ cycle: JobSearchCycle) -> some View {
+        let count = applicationCount(for: cycle)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(cycle.name).typography(.body).fontWeight(.semibold).foregroundStyle(DesignSystem.Colors.ink)
+            Text("\(cycleDateText(for: cycle)) · \(cycleDurationText(cycle)) · \(count) application\(count == 1 ? "" : "s")")
+                .typography(.caption).foregroundStyle(DesignSystem.Colors.ink3)
+        }
+    }
+
+    private func cycleMenu(_ cycle: JobSearchCycle) -> some View {
+        moreMenu("Actions for \(cycle.name)") {
+            if cycle.isActive {
+                Button("End this cycle") { end(cycle) }
             } else {
-                ForEach(cycles) { cycle in
-                    cycleRow(cycle)
-                }
+                Button("Make this the current cycle") { activate(cycle) }
+            }
+            Button("Import applications") {
+                importTargetCycle = cycle
+                importSourceCycle = nil
+                selectedAppIDs = []
+                showImportPicker = true
+            }
+            Divider()
+            Button("Delete", role: .destructive) {
+                cycleToDelete = cycle
+                showDeleteConfirmation = true
             }
         }
-    }
-
-    // MARK: - Row Views
-
-    private func cycleRow(_ cycle: JobSearchCycle) -> some View {
-        HStack(spacing: 12) {
-            Circle()
-                .fill(cycle.isActive ? DesignSystem.Colors.ink : DesignSystem.Colors.line2)
-                .frame(width: 10, height: 10)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(cycle.name)
-                    .typography(.body)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(DesignSystem.Colors.ink)
-                Text(cycleDateText(for: cycle))
-                    .typography(.caption)
-                    .foregroundStyle(DesignSystem.Colors.ink3)
-                #if os(iOS)
-                // A phone row has no room beside the name for the count and state.
-                HStack(spacing: 8) {
-                    cycleState(cycle)
-                    cycleCount(cycle)
-                }
-                .padding(.top, 2)
-                #endif
-            }
-            .layoutPriority(1)
-
-            Spacer(minLength: 0)
-
-            #if os(macOS)
-            cycleCount(cycle)
-            cycleState(cycle)
-            #endif
-
-            HStack(spacing: 6) {
-                if !cycle.isActive {
-                    Button {
-                        activate(cycle)
-                    } label: {
-                        Icon(.start, size: 13)
-                            .foregroundStyle(DesignSystem.Colors.ink)
-                            .frame(width: 28, height: 28)
-                            .background(
-                                Circle()
-                                    .fill(DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.18 : 0.12))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .fastTooltip("Activate this cycle")
-                    .interactiveHandCursor()
-                }
-
-                if cycle.isActive {
-                    Button {
-                        end(cycle)
-                    } label: {
-                        Icon(.stop, size: 13)
-                            .foregroundStyle(DesignSystem.Colors.ink)
-                            .frame(width: 28, height: 28)
-                            .background(Circle().fill(DesignSystem.Colors.surface))
-                    }
-                    .buttonStyle(.plain)
-                    .fastTooltip("End this cycle")
-                    .interactiveHandCursor()
-                }
-
-                Button {
-                    importTargetCycle = cycle
-                    importSourceCycle = nil
-                    selectedAppIDs = []
-                    showImportPicker = true
-                } label: {
-                    Icon(.download, size: 13)
-                        .foregroundStyle(DesignSystem.Colors.ink)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            Circle()
-                                .fill(DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.18 : 0.12))
-                        )
-                }
-                .buttonStyle(.plain)
-                .fastTooltip("Import applications")
-                .accessibilityLabel("Import applications")
-                .interactiveHandCursor()
-
-                Button {
-                    cycleToDelete = cycle
-                    showDeleteConfirmation = true
-                } label: {
-                    Icon(.delete, size: 13)
-                        .foregroundStyle(DesignSystem.Colors.destructive)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            Circle()
-                                .fill(DesignSystem.Colors.destructive.opacity(colorScheme == .dark ? 0.18 : 0.12))
-                        )
-                }
-                .buttonStyle(.plain)
-                .fastTooltip("Delete this cycle")
-                .interactiveHandCursor()
-            }
-        }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(DesignSystem.Colors.inset)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(
-                    cycle.isActive ? DesignSystem.Colors.ink : DesignSystem.Colors.line,
-                    lineWidth: cycle.isActive ? 1.5 : 1
-                )
-        )
     }
 
     private func goalRow(_ goal: SearchGoal) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: goal.metric.icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(goal.isArchived ? DesignSystem.Colors.ink2 : DesignSystem.Colors.ink)
-                .frame(width: 20)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(goal.title)
-                    .typography(.body)
-                    .fontWeight(.semibold)
+        HStack(spacing: DesignSystem.Spacing.ms) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(goal.title).typography(.body).fontWeight(.semibold)
                     .foregroundStyle(goal.isArchived ? DesignSystem.Colors.ink3 : DesignSystem.Colors.ink)
-                Text("\(goal.targetValue) per \(goal.cadence.displayName.lowercased())")
-                    .typography(.caption)
-                    .foregroundStyle(DesignSystem.Colors.ink3)
+                Text("\(goal.targetValue) \(goal.cadence.displayName.lowercased())\(goal.isArchived ? " · archived" : "")")
+                    .typography(.caption).foregroundStyle(DesignSystem.Colors.ink3)
             }
-
-            Spacer()
-
-            if goal.isArchived {
-                statusTag("Archived", isOn: false)
-            }
-
-            Button {
-                editGoal(goal)
-            } label: {
-                Icon(.edit, size: 14)
-                    .foregroundStyle(DesignSystem.Colors.ink2)
-                    .frame(width: 28, height: 28)
-                    .background(Circle().fill(DesignSystem.Colors.inset))
-            }
-            .buttonStyle(.plain)
-            .fastTooltip("Edit goal")
-            .interactiveHandCursor()
-
-            Button {
-                toggleArchive(goal)
-            } label: {
-                Icon(goal.isArchived ? .history : .archive, size: 14)
-                    .foregroundStyle(DesignSystem.Colors.ink2)
-                    .frame(width: 28, height: 28)
-                    .background(Circle().fill(DesignSystem.Colors.inset))
-            }
-            .buttonStyle(.plain)
-            .fastTooltip(goal.isArchived ? "Restore goal" : "Archive goal")
-            .interactiveHandCursor()
-        }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(DesignSystem.Colors.inset)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(DesignSystem.Colors.line, lineWidth: 1)
-        )
-    }
-
-    // MARK: - macOS Header & Footer
-
-    #if os(macOS)
-    private var macHeader: some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Cycles and goals")
-                    .typography(.headline)
-                    .foregroundStyle(DesignSystem.Colors.ink)
-
-                Text("Manage cycles and goals for your job search")
-                    .typography(.footnote)
-                    .foregroundStyle(DesignSystem.Colors.ink2)
-            }
-
-            Spacer()
-
-            Button {
-                dismiss()
-            } label: {
-                Icon(.close, size: 14)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-                    .frame(width: 30, height: 30)
-                    .background(
-                        Circle()
-                            .fill(DesignSystem.Colors.inset)
-                    )
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 18)
-    }
-
-    private var macFooter: some View {
-        HStack(spacing: 16) {
-            HStack(spacing: 10) {
-                Icon(.goal, size: 16)
-                    .foregroundStyle(DesignSystem.Colors.ink)
-
-                Text(activeCycle != nil ? "Active: \(activeCycle!.name)" : "No active cycle")
-                    .typography(.footnote)
-                    .foregroundStyle(DesignSystem.Colors.ink2)
-            }
-
-            Spacer()
-
-            Button("Done") { dismiss() }
-                .buttonStyle(.quiet)
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 18)
-    }
-    #endif
-
-    // MARK: - Helpers
-
-    private func sectionCard<Content: View>(
-        title: String,
-        icon: AppIcon,
-        description: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Icon(icon, size: 18)
-                    Text(title).typography(.headline)
-                }
-                .foregroundStyle(DesignSystem.Colors.ink)
-                .accessibilityAddTraits(.isHeader)
-
-                Text(description)
-                    .typography(.footnote)
-                    .foregroundStyle(DesignSystem.Colors.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            content()
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard(cornerRadius: 16, elevated: true, shadow: false)
-    }
-
-    private func fieldSurface<Content: View>(
-        title: String,
-        caption: String? = nil,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .typography(.caption)
-                .foregroundStyle(DesignSystem.Colors.ink3)
-
-            content()
-
-            if let caption {
-                Text(caption)
-                    .typography(.caption)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: DesignSystem.Spacing.sm)
+            moreMenu("Actions for \(goal.title)") {
+                Button("Edit goal") { editGoal(goal) }
+                Button(goal.isArchived ? "Restore goal" : "Archive goal") { toggleArchive(goal) }
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(DesignSystem.Colors.inset)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(DesignSystem.Colors.line, lineWidth: 1)
-        )
+        .padding(.vertical, 6)
+        .formRowFrame()
     }
 
-    private func banner(text: String, icon: AppIcon, tint: Color) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Icon(icon, size: 16)
-                .foregroundStyle(tint)
-                .frame(width: 20, alignment: .center)
-
-            Text(text)
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(tint.opacity(colorScheme == .dark ? 0.10 : 0.06))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(tint.opacity(colorScheme == .dark ? 0.25 : 0.15), lineWidth: 1)
-        )
-    }
-
-    private func cycleCount(_ cycle: JobSearchCycle) -> some View {
-        HStack(spacing: 4) {
-            Icon(.resume, size: 12)
-                .foregroundStyle(DesignSystem.Colors.ink3)
-            Text("\(applicationCount(for: cycle))")
-                .typography(.caption)
-                .monospacedDigit()
+    private func moreMenu<Items: View>(_ label: String, @ViewBuilder items: () -> Items) -> some View {
+        Menu { items() } label: {
+            Icon(.more, size: DesignSystem.dense(20, mac: 16))
                 .foregroundStyle(DesignSystem.Colors.ink2)
+                .frame(width: DesignSystem.dense(44, mac: 28), height: DesignSystem.dense(36, mac: 28))
+                .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(applicationCount(for: cycle)) applications")
-    }
-
-    private func cycleState(_ cycle: JobSearchCycle) -> some View {
-        statusTag(cycle.isActive ? "Active" : (cycle.endDate != nil ? "Ended" : "Inactive"), isOn: cycle.isActive)
-    }
-
-    /// Sentence-case state tag: ink when on, inset otherwise.
-    private func statusTag(_ text: String, isOn: Bool) -> some View {
-        Text(text)
-            .font(.system(size: 11.5, weight: .semibold))
-            .foregroundStyle(isOn ? DesignSystem.Colors.onInk : DesignSystem.Colors.ink2)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(Capsule(style: .continuous).fill(isOn ? DesignSystem.Colors.ink : DesignSystem.Colors.inset))
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(label)
     }
 
     // MARK: - Computed Properties
@@ -852,7 +440,6 @@ struct SearchCycleSheet: View {
 
 private struct ApplicationImportPicker: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @Query(sort: \JobSearchCycle.startDate, order: .reverse) private var allCycles: [JobSearchCycle]
 
     let targetCycle: JobSearchCycle?
@@ -919,167 +506,58 @@ private struct ApplicationImportPicker: View {
     }
 
     var body: some View {
+        FormPage {
+            if isAdHocMode {
+                FormCard {
+                    FormMenu(
+                        label: "From",
+                        selection: $selectedSourceID,
+                        options: [(nil, "All cycles")] + sourceCycles.map { (Optional($0.id), $0.isActive ? "\($0.name) (current)" : $0.name) }
+                    )
+                }
+            }
+            if eligibleApps.isEmpty {
+                emptyState
+            } else {
+                ForEach(statusGroups, id: \.status) { group in
+                    statusGroupView(status: group.status, apps: group.apps)
+                }
+            }
+        }
+        .sheetFrame(
+            "Import applications",
+            detail: "They move to “\(targetCycle?.name ?? "this cycle")” and leave the cycle they were in.",
+            note: "\(selectedAppIDs.count) of \(eligibleApps.count) selected. Rejected and archived ones are left out.",
+            action: SheetAction(title: "Import (\(selectedAppIDs.count))", isEnabled: !selectedAppIDs.isEmpty) {
+                onImport()
+                dismiss()
+            },
+            onDismiss: {
+                onCancel()
+                dismiss()
+            }
+        )
         #if os(macOS)
-        VStack(spacing: 0) {
-            macHeader
-
-            Divider().overlay(DesignSystem.Colors.line)
-
-            ScrollView {
-                pickerContent
-                    .padding(24)
-            }
-
-            Divider().overlay(DesignSystem.Colors.line)
-
-            macFooter
-        }
-        .frame(minWidth: 680, idealWidth: 740, minHeight: 520, idealHeight: 620)
-        .background(DesignSystem.Colors.ground)
-        #else
-        NavigationStack {
-            ScrollView {
-                pickerContent
-                    .padding(16)
-            }
-            .background(DesignSystem.Colors.ground.ignoresSafeArea())
-            .navigationTitle("Import applications")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { onCancel(); dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Import (\(selectedAppIDs.count))") {
-                        onImport()
-                        dismiss()
-                    }
-                    .disabled(selectedAppIDs.isEmpty)
-                }
-            }
-        }
+        .frame(minWidth: 560, idealWidth: 600, minHeight: 520, idealHeight: 620)
         #endif
     }
 
     // MARK: - Content
 
-    private var pickerContent: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            moveBanner
-
-            if isAdHocMode {
-                sourceFilterCard
-            }
-
-            if eligibleApps.isEmpty {
-                emptyState
-            } else {
-                applicationListCard
-            }
-        }
-    }
-
-    private var moveBanner: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Icon(.copy, size: 14)
-                .foregroundColor(DesignSystem.Colors.ink)
-                .frame(width: 20, alignment: .center)
-
-            Text("Selected applications will be **moved** to \"\(targetCycle?.name ?? "the target cycle")\". They will no longer appear in their source cycle.")
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.10 : 0.06))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.25 : 0.15), lineWidth: 1)
-        )
-    }
-
-    private var sourceFilterCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                AppLabel("Source", icon: .funnel)
-                    .typography(.headline)
-
-                Text("Choose which cycle to import applications from, or browse all.")
-                    .typography(.body)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-            }
-
-            Picker("", selection: $selectedSourceID) {
-                Text("All cycles").tag(nil as UUID?)
-                ForEach(sourceCycles) { cycle in
-                    HStack {
-                        Text(cycle.name)
-                        if cycle.isActive {
-                            Text("(Active)")
-                        }
-                    }.tag(cycle.id as UUID?)
-                }
-            }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .appInput()
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard(cornerRadius: 16, elevated: true, shadow: false)
-    }
-
-    private var applicationListCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                AppLabel("Applications", icon: .copy)
-                    .typography(.headline)
-
-                Text("\(eligibleApps.count) eligible application\(eligibleApps.count == 1 ? "" : "s"). Rejected and archived applications are excluded.")
-                    .typography(.body)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-            }
-
-            ForEach(statusGroups, id: \.status) { group in
-                statusGroupView(status: group.status, apps: group.apps)
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard(cornerRadius: 16, elevated: true, shadow: false)
-    }
-
     private func statusGroupView(status: ApplicationStatus, apps: [JobApplication]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                StatusBadge(status: status, showIcon: true, size: .small)
-
-                Text("\(apps.count)")
-                    .typography(.caption).fontWeight(.semibold)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-
-                Spacer()
-
-                let allSelected = apps.allSatisfy { selectedAppIDs.contains($0.id) }
+        let allSelected = apps.allSatisfy { selectedAppIDs.contains($0.id) }
+        return FormCard {
+            FormRow("\(status.displayName) · \(apps.count)") {
                 Button(allSelected ? "Deselect all" : "Select all") {
-                    if allSelected {
-                        for app in apps { selectedAppIDs.remove(app.id) }
-                    } else {
-                        for app in apps { selectedAppIDs.insert(app.id) }
+                    for app in apps {
+                        if allSelected { selectedAppIDs.remove(app.id) } else { selectedAppIDs.insert(app.id) }
                     }
                 }
-                .typography(.caption).fontWeight(.medium)
-                .foregroundColor(DesignSystem.Colors.ink)
-                .buttonStyle(.plain)
-                .interactiveHandCursor()
+                .buttonStyle(.ghost)
+                .controlSize(.small)
             }
-
             ForEach(apps) { app in
+                Hairline()
                 applicationRow(app)
             }
         }
@@ -1087,156 +565,30 @@ private struct ApplicationImportPicker: View {
 
     private func applicationRow(_ app: JobApplication) -> some View {
         let isSelected = selectedAppIDs.contains(app.id)
-
         return Button {
-            if isSelected {
-                selectedAppIDs.remove(app.id)
-            } else {
-                selectedAppIDs.insert(app.id)
-            }
+            if isSelected { selectedAppIDs.remove(app.id) } else { selectedAppIDs.insert(app.id) }
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: DesignSystem.Spacing.ms) {
                 CheckCircle(isOn: isSelected)
-
-                CompanyAvatar(
-                    companyName: app.companyName,
-                    logoURL: app.googleS2FaviconURL(size: 64)?.absoluteString,
-                    size: 34,
-                    cornerRadius: 8
-                )
-
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(app.role)
-                        .typography(.body).fontWeight(.medium)
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-                    Text(app.companyName)
-                        .typography(.caption)
-                        .foregroundColor(DesignSystem.Colors.ink2)
-                        .lineLimit(1)
+                    Text(app.role).typography(.body).fontWeight(.semibold).foregroundStyle(DesignSystem.Colors.ink)
+                    Text(isAdHocMode && app.cycle != nil ? "\(app.companyName) · \(app.cycle?.name ?? "")" : app.companyName)
+                        .typography(.caption).foregroundStyle(DesignSystem.Colors.ink3)
                 }
-
-                Spacer()
-
-                if isAdHocMode, let cycleName = app.cycle?.name {
-                    Text(cycleName)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(DesignSystem.Colors.ink2)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(DesignSystem.Colors.ink2.opacity(colorScheme == .dark ? 0.14 : 0.08))
-                        )
-                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
             }
-            .padding(10)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isSelected
-                        ? DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.10 : 0.05)
-                        : Color.clear
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(
-                        isSelected
-                            ? DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.30 : 0.20)
-                            : DesignSystem.Colors.line,
-                        lineWidth: 1
-                    )
-            )
+            .padding(.vertical, 6)
+            .formRowFrame()
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .interactiveHandCursor()
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Icon(.inbox, size: 16)
-                .typography(.title)
-                .foregroundColor(DesignSystem.Colors.ink2)
-
-            Text("No eligible applications")
-                .typography(.body).fontWeight(.medium)
-
-            Text("There are no active applications to import from \(resolvedSource != nil ? "this cycle" : "other cycles").")
-                .typography(.caption)
-                .foregroundColor(DesignSystem.Colors.ink2)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(32)
-        .appCard(cornerRadius: 16, elevated: true, shadow: false)
+        ApplicationStateLine(text: "There are no active applications to import from \(resolvedSource != nil ? "this cycle" : "other cycles").")
     }
-
-    // MARK: - macOS Header & Footer
-
-    #if os(macOS)
-    private var macHeader: some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Import applications")
-                    .typography(.headline)
-
-                Text("Select applications to move into \"\(targetCycle?.name ?? "cycle")\"")
-                    .typography(.body)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-            }
-
-            Spacer()
-
-            Button {
-                onCancel()
-                dismiss()
-            } label: {
-                Icon(.close, size: 14)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-                    .frame(width: 30, height: 30)
-                    .background(
-                        Circle()
-                            .fill(DesignSystem.Colors.inset)
-                    )
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 18)
-    }
-
-    private var macFooter: some View {
-        HStack(spacing: 16) {
-            HStack(spacing: 10) {
-                Icon(.success, size: 16)
-                    .foregroundColor(DesignSystem.Colors.ink)
-
-                Text("\(selectedAppIDs.count) of \(eligibleApps.count) selected")
-                    .typography(.body)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-            }
-
-            Spacer()
-
-            Button("Cancel") {
-                onCancel()
-                dismiss()
-            }
-            .buttonStyle(.quiet)
-            .controlSize(.large)
-
-            Button("Import \(selectedAppIDs.count) application\(selectedAppIDs.count == 1 ? "" : "s")") {
-                onImport()
-                dismiss()
-            }
-            .buttonStyle(.ink)
-            .controlSize(.large)
-            .disabled(selectedAppIDs.isEmpty)
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 18)
-    }
-    #endif
 }
 
 #Preview {

@@ -416,29 +416,17 @@ private struct UsageLogSheet: View {
     let records: [AIUsageRecord]
     let window: SpendWindow
     let context: (AIUsageRecord) -> String?
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(records) { record in
-                        UsageCallRow(record: record, context: context(record))
-                    }
-                }
-                .padding(.horizontal, DS.dense(DS.Spacing.margin, mac: 24))
-            }
-            .background(DS.Colors.ground.ignoresSafeArea())
-            .navigationTitle("\(records.count) calls \(window.phrase)")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(records) { record in
+                    UsageCallRow(record: record, context: context(record))
                 }
             }
+            .padding(.horizontal, FormMetrics.margin)
         }
+        .sheetFrame("\(records.count) calls \(window.phrase)")
         #if os(macOS)
         .frame(minWidth: 560, minHeight: 520)
         #endif
@@ -448,7 +436,6 @@ private struct UsageLogSheet: View {
 /// The price table editor: add or update a rate, edit rates in place, remove one, or reset to defaults.
 struct PriceTableSheet: View {
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.dismiss) private var dismiss
     @Query(sort: \AIModelRate.updatedAt, order: .reverse) private var modelRates: [AIModelRate]
 
     @State private var addProvider: AIProvider = .openAI
@@ -467,26 +454,16 @@ struct PriceTableSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: DS.Spacing.lg) {
-                    addSection
-                    Hairline()
-                    ratesSection
-                }
-                .padding(DS.dense(DS.Spacing.margin, mac: 24))
+        ScrollView {
+            VStack(alignment: .leading, spacing: DS.Spacing.lg) {
+                addSection
+                Hairline()
+                ratesSection
             }
-            .background(DS.Colors.ground.ignoresSafeArea())
-            .navigationTitle("Prices per million tokens")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+            .padding(.horizontal, FormMetrics.margin)
+            .padding(.bottom, DS.Spacing.lg)
         }
+        .sheetFrame("Prices per million tokens")
         #if os(macOS)
         .frame(minWidth: 620, minHeight: 560)
         #endif

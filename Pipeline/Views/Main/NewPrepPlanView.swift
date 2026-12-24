@@ -71,90 +71,57 @@ struct NewPrepPlanView: View {
     }
 
     var body: some View {
-        Form {
-            Section {
+        FormPage {
+            VStack(spacing: DesignSystem.Spacing.ms) {
                 if fixedApplication == nil {
-                    Picker("Source", selection: $source) {
-                        ForEach(Source.allCases) { Text($0.rawValue).tag($0) }
+                    SegmentedControl(selection: $source, options: Source.allCases.map { ($0, $0.rawValue) })
+                }
+                FormCard(note: "Gaps are read from the description, so check it first.") {
+                    switch source {
+                    case .url:
+                        urlInput
+                        Hairline()
+                    case .application:
+                        if fixedApplication == nil {
+                            applicationPicker
+                            Hairline()
+                        }
+                    case .text:
+                        EmptyView()
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    FormField(label: "Company", prompt: "Where the job is", text: $companyName, kind: .name)
+                    Hairline()
+                    FormField(label: "Role", prompt: "Required", text: $role, kind: .name)
+                    Hairline()
+                    FormTextArea(label: "Job description", prompt: "Paste the posting here", text: $jobDescription, lines: 7...14)
                 }
-
-                switch source {
-                case .url:
-                    urlInput
-                case .application:
-                    if fixedApplication == nil {
-                        applicationPicker
-                    }
-                case .text:
-                    EmptyView()
-                }
-
-                TextField("Company", text: $companyName)
-                TextField("Role", text: $role)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Job description")
-                        .typography(.caption)
-                        .foregroundStyle(DesignSystem.Colors.ink3)
-                    TextEditor(text: $jobDescription)
-                        .font(.callout)
-                        .frame(minHeight: 160)
-                }
-            } header: {
-                Text("Job posting")
-            } footer: {
-                Text("Check the description before analyzing. Gaps are read from this text.")
             }
 
-            Section("Time") {
-                LabeledContent("Target date") {
+            FormCard("Your time") {
+                FormRow("Target date") {
                     DateField("Target date", date: $targetDate, minimumDate: Date())
                 }
-                Stepper("\(hoursPerWeek) hours per week", value: $hoursPerWeek, in: 1...40)
+                Hairline()
+                FormRow("Hours a week") {
+                    SettingsStepper(value: $hoursPerWeek, range: 1...40, label: "Hours a week")
+                }
             }
 
             if viewModel != nil, viewModel?.currentResumeRevision == nil {
-                Section {
-                    ApplicationStateLine(text: "Add your master resume in Resume first. Gaps are measured against it.", tone: .warning)
-                }
+                ApplicationStateLine(text: "Add your master resume in Resume first. Gaps are measured against it.", tone: .warning)
             }
-
             if let error = viewModel?.error {
-                Section {
-                    ApplicationStateLine(text: error, tone: .failure)
-                }
-            }
-
-            if isAnalyzing {
-                Section {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("Comparing your resume with the posting. This can take a minute.")
-                            .typography(.body)
-                            .foregroundStyle(DesignSystem.Colors.ink2)
-                    }
-                }
+                ApplicationStateLine(text: error, tone: .failure)
             }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .background(DesignSystem.Colors.ground)
-        .navigationTitle("New prep plan")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
+        .sheetFrame(
+            "New prep plan",
+            detail: "Compare your resume with a job and get a study plan for the gaps.",
+            note: isAnalyzing ? "Comparing your resume with the posting. This can take a minute." : nil,
+            action: SheetAction(title: isAnalyzing ? "Analyzing" : "Analyze gaps", isEnabled: canAnalyze, isBusy: isAnalyzing) {
+                Task { await analyze() }
             }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Analyze gaps") {
-                    Task { await analyze() }
-                }
-                .disabled(!canAnalyze)
-            }
-        }
+        )
         .onAppear {
             if viewModel == nil {
                 viewModel = PrepPlanViewModel(settingsViewModel: settingsViewModel, modelContext: modelContext)
@@ -173,28 +140,25 @@ struct NewPrepPlanView: View {
 
     @ViewBuilder
     private var urlInput: some View {
-        HStack(spacing: 8) {
-            TextField("Job link", text: $jobURL, prompt: Text(verbatim: "https://…"))
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                .keyboardType(.URL)
-                #endif
-
+        HStack(spacing: DesignSystem.Spacing.ms) {
+            Text("Job link").typography(.footnote).foregroundStyle(DesignSystem.Colors.ink2)
+                .frame(width: FormMetrics.labelWidth, alignment: .leading)
+            FormTextInput(label: "Job link", prompt: "https://…", text: $jobURL, kind: .url)
             Button {
                 Task { await fetchPosting() }
             } label: {
                 if isFetching {
-                    ProgressView()
-                        .controlSize(.small)
+                    ProgressView().controlSize(.small)
                 } else {
                     Text("Fetch")
                 }
             }
             .buttonStyle(.quiet)
             .controlSize(.small)
+            .fixedSize()
             .disabled(jobURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isFetching || isAnalyzing)
         }
+        .formRowFrame()
 
         if let fetchError {
             VStack(alignment: .leading, spacing: 4) {
@@ -205,16 +169,16 @@ struct NewPrepPlanView: View {
                         .foregroundStyle(DesignSystem.Colors.ink3)
                 }
             }
+            .formRowFrame()
         }
     }
 
     private var applicationPicker: some View {
-        Picker("Application", selection: $selectedApplicationID) {
-            Text("Choose…").tag(UUID?.none)
-            ForEach(applicationsWithDescription) { application in
-                Text("\(application.role) at \(application.companyName)").tag(UUID?.some(application.id))
-            }
-        }
+        FormMenu(
+            label: "Application",
+            selection: $selectedApplicationID,
+            options: [(nil, "Choose")] + applicationsWithDescription.map { (Optional($0.id), "\($0.role) at \($0.companyName)") }
+        )
     }
 
     private func fill(from application: JobApplication) {

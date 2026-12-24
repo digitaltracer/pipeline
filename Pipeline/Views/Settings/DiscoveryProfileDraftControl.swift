@@ -155,44 +155,24 @@ private struct DiscoveryProfileDraftPreviewView: View {
     let onCancel: () -> Void
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if changes.isEmpty {
-                    Section {
-                        Text("The draft matches your current titles and skills.")
-                            .foregroundColor(.secondary)
-                    }
-                } else {
-                    ForEach(changes) { change in
-                        Section(change.field) {
-                            LabeledContent("Current") {
-                                Text(change.current)
-                                    .foregroundColor(.secondary)
-                            }
-                            LabeledContent("Draft") {
-                                Text(change.drafted)
-                            }
-                        }
-                    }
-                }
-
-                Section {
-                    Text("Work authorization, visa sponsorship and the maximum posting age are never changed by a draft.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
+        FormPage {
+            if changes.isEmpty {
+                ApplicationStateLine(text: "The draft matches your current titles and skills.")
             }
-            .formStyle(.grouped)
-            .navigationTitle("Review Draft")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", action: onCancel)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply", action: onApply)
+            ForEach(changes) { change in
+                FormCard(change.field) {
+                    FormRow("Now") { Text(change.current).typography(.body).foregroundStyle(DesignSystem.Colors.ink2).multilineTextAlignment(.trailing) }
+                    Hairline()
+                    FormRow("Draft") { Text(change.drafted).typography(.body).fontWeight(.semibold).foregroundStyle(DesignSystem.Colors.ink).multilineTextAlignment(.trailing) }
                 }
             }
         }
+        .sheetFrame(
+            "Review draft",
+            note: "Work authorization, visa sponsorship and the maximum posting age never change.",
+            action: SheetAction(title: "Apply", run: onApply),
+            onDismiss: onCancel
+        )
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 420)
         #endif

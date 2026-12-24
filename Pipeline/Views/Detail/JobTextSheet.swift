@@ -71,42 +71,29 @@ struct JobTextSheet: View {
     private var trimmedText: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: DS.Spacing.ms) {
-                Text("Copy the whole job posting and paste it here. It is kept word for word.")
-                    .typography(.footnote)
-                    .foregroundStyle(DS.Colors.ink2)
-                TextEditor(text: $text)
-                    .typography(.body)
-                    .scrollContentBackground(.hidden)
-                    .padding(DS.Spacing.sm)
-                    .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous))
-                    .disabled(isReading)
-                    .accessibilityLabel("Job text")
-                    .accessibilityIdentifier("job-text")
-                if let problem {
-                    ApplicationStateLine(text: problem, tone: .failure)
-                }
-                Button { Task { await read() } } label: {
-                    Text(isReading ? "Reading…" : "Read and score").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.ink)
-                .controlSize(.large)
-                .disabled(trimmedText.isEmpty || isReading)
-                .accessibilityIdentifier("read-job-text")
-            }
-            .padding(DS.Spacing.margin)
-            .background(DS.Colors.ground.ignoresSafeArea())
-            .navigationTitle("Job text")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
+        VStack(alignment: .leading, spacing: DS.Spacing.ms) {
+            TextEditor(text: $text)
+                .typography(.body)
+                .scrollContentBackground(.hidden)
+                .padding(DS.Spacing.ms)
+                .appCard(cornerRadius: DS.Radius.card, shadow: true)
+                .disabled(isReading)
+                .accessibilityLabel("Job text")
+                .accessibilityIdentifier("job-text")
+            if let problem {
+                ApplicationStateLine(text: problem, tone: .failure)
             }
         }
+        .padding(.horizontal, FormMetrics.margin)
+        .padding(.top, DS.Spacing.xs)
+        .padding(.bottom, DS.Spacing.md)
+        .sheetFrame(
+            "Job text",
+            detail: "Copy the whole job posting and paste it here. It is kept word for word.",
+            action: SheetAction(title: isReading ? "Reading" : "Read and score", isEnabled: !trimmedText.isEmpty, isBusy: isReading) {
+                Task { await read() }
+            }
+        )
         #if os(macOS)
         .frame(width: 560, height: 560)
         #endif

@@ -130,7 +130,6 @@ struct ResumeWorkspaceView: View {
     @State private var editorJSON: String = ""
     @State private var showingImporter = false
     @State private var showingHistory = false
-    @State private var historySheetWidth: CGFloat = 980
     @State private var validationErrorMessage: String?
     @State private var actionError: String?
     @State private var masterJSONMode: MasterResumeJSONMode = DS.dense(.preview, mac: .editor)
@@ -173,9 +172,6 @@ struct ResumeWorkspaceView: View {
     }
 
     private func openHistory() {
-#if os(macOS)
-        historySheetWidth = preferredHistorySheetWidth()
-#endif
         showingHistory = true
     }
 
@@ -240,12 +236,7 @@ struct ResumeWorkspaceView: View {
                 }
             )
 #if os(macOS)
-            .frame(
-                minWidth: historySheetWidth,
-                idealWidth: historySheetWidth,
-                maxWidth: historySheetWidth,
-                minHeight: 620
-            )
+            .frame(minWidth: 600, idealWidth: 640, minHeight: 520, idealHeight: 620)
 #endif
         }
         .sheet(isPresented: $showingSkillAddition) {
@@ -809,13 +800,6 @@ struct ResumeWorkspaceView: View {
         """
     }
 
-#if os(macOS)
-    private func preferredHistorySheetWidth() -> CGFloat {
-        let windowWidth = NSApp.keyWindow?.frame.width ?? NSApp.mainWindow?.frame.width ?? 1220
-        let targetWidth = windowWidth * 0.8
-        return max(920, min(targetWidth, 1680))
-    }
-#endif
 }
 
 struct ResumeMasterHistoryView: View {
@@ -841,106 +825,19 @@ struct ResumeMasterHistoryView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if revisions.isEmpty {
-                    ContentUnavailableView(
-                        "No master revisions",
-                        systemImage: "doc.text",
-                        description: Text("Import JSON or save from the editor to create your first master revision.")
-                    )
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("\(revisions.count) revision\(revisions.count == 1 ? "" : "s")")
-                                .typography(.caption)
-                                .foregroundStyle(DesignSystem.Colors.ink2)
-
-                            ForEach(revisions, id: \.id) { revision in
-                                VStack(alignment: .leading, spacing: 12) {
-                                    HStack {
-                                        Text(revision.createdAt.formatted(date: .abbreviated, time: .shortened))
-                                            .typography(.headline)
-                                            .fontWeight(.semibold)
-
-                                        if revision.isCurrent {
-                                            Text("Current")
-                                                .typography(.caption).fontWeight(.semibold)
-                                                .padding(.horizontal, 10)
-                                                .padding(.vertical, 5)
-                                                .background(Capsule().fill(DesignSystem.Colors.ink.opacity(0.2)))
-                                        }
-
-                                        Spacer()
-
-                                        Button {
-                                            toggleDiff(for: revision)
-                                        } label: {
-                                            Label(
-                                                expandedRevisionIDs.contains(revision.id) ? "Hide diff" : "Show diff",
-                                                systemImage: expandedRevisionIDs.contains(revision.id) ? "chevron.up.circle.fill" : "chevron.down.circle.fill"
-                                            )
-                                            .typography(.body).fontWeight(.medium)
-                                        }
-                                        .buttonStyle(.quiet)
-                                        .controlSize(.small)
-                                        .fixedSize()
-                                    }
-
-                                    if !revision.unknownFieldPaths.isEmpty {
-                                        AppLabel("\(revision.unknownFieldPaths.count) fields are preserved but not rendered in PDF", icon: .info)
-                                            .typography(.caption)
-                                            .foregroundStyle(DesignSystem.Colors.ink2)
-                                    }
-
-                                    HStack(spacing: 12) {
-                                        Button("Restore") {
-                                            restoreRevision(revision)
-                                        }
-                                        .buttonStyle(.quiet)
-
-                                        Button("Export JSON") {
-                                            exportJSON(revision)
-                                        }
-                                        .buttonStyle(.quiet)
-
-                                        #if os(macOS)
-                                        Button("Export PDF") {
-                                            Task { await exportPDF(revision) }
-                                        }
-                                        .buttonStyle(.quiet)
-                                        #endif
-
-                                        Spacer()
-
-                                        Button("Delete", role: .destructive) {
-                                            deleteRevision(revision)
-                                        }
-                                        .buttonStyle(.quiet)
-                                        .foregroundStyle(DesignSystem.Colors.destructive)
-                                    }
-                                    .controlSize(.small)
-                                    .fixedSize(horizontal: false, vertical: true)
-
-                                    if expandedRevisionIDs.contains(revision.id) {
-                                        diffSection(for: revision)
-                                    }
-                                }
-                                .padding(16)
-                                .appCard(cornerRadius: 12, elevated: true, shadow: false)
-                            }
-                        }
-                        .padding(16)
-                    }
-                }
+        FormPage {
+            if revisions.isEmpty {
+                ContentUnavailableView(
+                    "No master revisions",
+                    systemImage: "doc.text",
+                    description: Text("Import JSON or save from the editor to create your first master revision.")
+                )
             }
-            .navigationTitle("Resume history")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
+            ForEach(revisions, id: \.id) { revision in
+                revisionCard(revision)
             }
         }
+        .sheetFrame("Resume history", detail: "\(revisions.count) revision\(revisions.count == 1 ? "" : "s")")
         .onAppear {
             refreshRevisions?()
         }
@@ -958,6 +855,51 @@ struct ResumeMasterHistoryView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(actionError ?? "Unknown error")
+        }
+    }
+
+    private func revisionCard(_ revision: ResumeMasterRevision) -> some View {
+        let isExpanded = expandedRevisionIDs.contains(revision.id)
+        return FormCard {
+            HStack(spacing: DesignSystem.Spacing.sm) {
+                Text(revision.createdAt.formatted(date: .abbreviated, time: .shortened))
+                    .typography(.body).fontWeight(.semibold).foregroundStyle(DesignSystem.Colors.ink)
+                if revision.isCurrent { Text("Current").modifier(ChipLook()) }
+                Spacer(minLength: DesignSystem.Spacing.sm)
+                Button(isExpanded ? "Hide changes" : "Show changes") { toggleDiff(for: revision) }
+                    .buttonStyle(.ghost)
+                    .controlSize(.small)
+                    .fixedSize()
+            }
+            .padding(.vertical, 4)
+            .formRowFrame()
+
+            if !revision.unknownFieldPaths.isEmpty {
+                ApplicationStateLine(text: "\(revision.unknownFieldPaths.count) fields are kept but don't show in the PDF")
+                    .formRowFrame()
+            }
+            if isExpanded {
+                Hairline()
+                diffSection(for: revision).padding(FormMetrics.rowInset)
+            }
+            Hairline()
+            HStack(spacing: DesignSystem.Spacing.sm) {
+                if !revision.isCurrent {
+                    Button("Restore") { restoreRevision(revision) }.buttonStyle(.quiet)
+                }
+                Button("Export JSON") { exportJSON(revision) }.buttonStyle(.quiet)
+                #if os(macOS)
+                Button("Export PDF") { Task { await exportPDF(revision) } }.buttonStyle(.quiet)
+                #endif
+                Spacer(minLength: 0)
+                Button("Delete", role: .destructive) { deleteRevision(revision) }
+                    .buttonStyle(.plain)
+                    .typography(.footnote).fontWeight(.semibold)
+                    .foregroundStyle(DesignSystem.Colors.destructive)
+            }
+            .controlSize(.small)
+            .padding(.vertical, 4)
+            .formRowFrame()
         }
     }
 
@@ -3349,7 +3291,6 @@ struct JobResumePanel: View {
     @State private var actionError: String?
     #if os(macOS)
     @State private var tailorWindowPresenter = TailorResumeWindowPresenter()
-    @State private var historySheetWidth: CGFloat = 980
     #endif
 
     @State private var isExportingFile = false
@@ -3469,12 +3410,7 @@ struct JobResumePanel: View {
         .sheet(isPresented: $showingHistory) {
             ResumeJobSnapshotHistoryView(application: application)
 #if os(macOS)
-                .frame(
-                    minWidth: historySheetWidth,
-                    idealWidth: historySheetWidth,
-                    maxWidth: historySheetWidth,
-                    minHeight: 620
-                )
+                .frame(minWidth: 600, idealWidth: 640, minHeight: 520, idealHeight: 620)
 #endif
         }
         .resumeFileExporter(
@@ -3606,9 +3542,6 @@ struct JobResumePanel: View {
     }
 
     private func openHistory() {
-#if os(macOS)
-        historySheetWidth = preferredHistorySheetWidth()
-#endif
         showingHistory = true
     }
 
@@ -3837,36 +3770,19 @@ struct ResumeJobSnapshotHistoryView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if snapshots.isEmpty {
-                    ContentUnavailableView(
-                        "No resume versions",
-                        systemImage: "clock.arrow.circlepath",
-                        description: Text("Tailor and save a resume to create version history for this job.")
-                    )
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("\(snapshots.count) snapshot\(snapshots.count == 1 ? "" : "s")")
-                                .typography(.caption)
-                                .foregroundStyle(DesignSystem.Colors.ink2)
-
-                            ForEach(snapshots) { snapshot in
-                                snapshotCard(snapshot)
-                            }
-                        }
-                        .padding(16)
-                    }
-                }
+        FormPage {
+            if snapshots.isEmpty {
+                ContentUnavailableView(
+                    "No resume versions",
+                    systemImage: "clock.arrow.circlepath",
+                    description: Text("Tailor and save a resume to create version history for this job.")
+                )
             }
-            .navigationTitle("Resume version history")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
+            ForEach(snapshots) { snapshot in
+                snapshotCard(snapshot)
             }
         }
+        .sheetFrame("Resume versions", detail: "\(snapshots.count) saved for this job")
         .resumeFileExporter(
             isPresented: $isExportingFile,
             format: exportFormat,
@@ -3959,7 +3875,7 @@ struct ResumeJobSnapshotHistoryView: View {
             }
         }
         .padding(16)
-        .appCard(cornerRadius: 12, elevated: true, shadow: false)
+        .appCard(cornerRadius: 12, shadow: false)
     }
 
     private func deleteSnapshot(_ snapshot: ResumeJobSnapshot) {
@@ -4225,60 +4141,43 @@ private struct AttachmentEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Details") {
-                    TextField("Title", text: $draft.title)
-
-                    Picker("Category", selection: $draft.category) {
-                        ForEach(ApplicationAttachmentCategory.allCases) { category in
-                            Text(category.displayName).tag(category)
-                        }
-                    }
-
-                    TextField("Tags", text: $draft.tagsText, prompt: Text("Comma separated"))
-                    TextField("Description", text: $draft.description, axis: .vertical)
-                }
-
-                switch draft.kind {
-                case .link:
-                    Section("Link") {
-                        TextField(text: $draft.urlString, prompt: Text(verbatim: "https://example.com")) { Text(verbatim: "Link") }
-                            #if os(iOS)
-                            .keyboardType(.URL)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            #endif
-                    }
-                case .note:
-                    Section("Note") {
-                        TextField("Body", text: $draft.noteBody, axis: .vertical)
-                            .lineLimit(6...12)
-                    }
-                case .file:
-                    if draft.category == .resume {
-                        Section("Resume") {
-                            Toggle("Mark as submitted resume", isOn: $draft.isSubmittedResume)
-                                .inkSwitchOnPhone()
-                        }
-                    }
-                }
+        FormPage {
+            FormCard {
+                FormField(label: "Title", prompt: "Required", text: $draft.title, kind: .name)
+                Hairline()
+                FormMenu(label: "Category", selection: $draft.category, options: ApplicationAttachmentCategory.allCases.map { ($0, $0.displayName) })
+                Hairline()
+                FormField(label: "Tags", prompt: "Comma separated", text: $draft.tagsText)
+                Hairline()
+                FormTextArea(label: "Description", prompt: "What this is for", text: $draft.description, lines: 2...5)
             }
-            .navigationTitle(editorTitle)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+            switch draft.kind {
+            case .link:
+                FormCard {
+                    FormField(label: "Link", prompt: "https://example.com", text: $draft.urlString, kind: .url)
                 }
-
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        onSave(draft)
-                        dismiss()
+            case .note:
+                FormCard {
+                    FormTextArea(label: "Note", prompt: "Write it here", text: $draft.noteBody, lines: 6...12)
+                }
+            case .file:
+                if draft.category == .resume {
+                    FormCard {
+                        FormToggle(label: "This is the resume I sent", isOn: $draft.isSubmittedResume)
                     }
-                    .disabled(!canSave)
                 }
             }
         }
+        .sheetFrame(
+            editorTitle,
+            action: SheetAction(title: "Save", isEnabled: canSave) {
+                onSave(draft)
+                dismiss()
+            }
+        )
+        #if os(macOS)
+        .frame(minWidth: 520, minHeight: 440)
+        #endif
     }
 
     private var editorTitle: String {
@@ -4311,26 +4210,17 @@ private struct AttachmentEditorView: View {
 }
 
 private struct AttachmentPreviewSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
     let item: AttachmentPreviewItem
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if isPDF {
-                    AttachmentPDFPreview(url: item.url)
-                } else {
-                    AttachmentImagePreview(url: item.url)
-                }
-            }
-            .navigationTitle(item.title)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
+        Group {
+            if isPDF {
+                AttachmentPDFPreview(url: item.url)
+            } else {
+                AttachmentImagePreview(url: item.url)
             }
         }
+        .sheetFrame(item.title)
     }
 
     private var isPDF: Bool {

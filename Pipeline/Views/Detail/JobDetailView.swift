@@ -866,11 +866,14 @@ struct JobDetailView: View {
         } label: {
             HStack(spacing: DesignSystem.Spacing.sm) {
                 Icon(.add, size: 18)
-                Text("Log activity")
+                Text("Log activity").fontWeight(.semibold)
             }
-            .frame(maxWidth: .infinity)
+            .foregroundStyle(DesignSystem.Colors.ink)
+            #if os(iOS)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            #endif
         }
-        .buttonStyle(.ink)
+        .buttonStyle(DesignSystem.dense(.ghost, mac: .quiet))
         .accessibilityIdentifier("log-activity")
     }
 
@@ -879,7 +882,6 @@ struct JobDetailView: View {
     private var phoneActionBar: some View {
         HStack(spacing: 4) {
             logActivityButton
-                .controlSize(.large)
             Menu { aiToolsMenuItems } label: {
                 Icon(.ai).foregroundStyle(DesignSystem.Colors.ink).frame(width: 44, height: 44).contentShape(Rectangle())
             }
@@ -924,6 +926,7 @@ struct JobDetailView: View {
             .fixedSize()
             .accessibilityIdentifier("AI tools")
         }
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 24)
         .padding(.vertical, DesignSystem.Spacing.md)
         .overlay(alignment: .top) { Hairline().padding(.horizontal, 24) }
@@ -1816,43 +1819,30 @@ private struct CompanyWorkspaceView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Picker("Company tab", selection: $selectedTab) {
-                        ForEach(CompanyWorkspaceTab.allCases) { tab in
-                            Text(tab.rawValue).tag(tab)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                SegmentedControl(selection: $selectedTab, options: CompanyWorkspaceTab.allCases.map { ($0, $0.rawValue) })
 
-                    switch selectedTab {
-                    case .overview:
-                        overviewTab
-                    case .research:
-                        researchTab
-                    case .salary:
-                        salaryTab
-                    }
-                }
-                .padding(20)
-            }
-            .navigationTitle(company.name)
-            #if os(macOS)
-            .frame(minWidth: 720, idealWidth: 860, minHeight: 640, idealHeight: 760)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-                ToolbarItem(placement: .automatic) {
-                    Button("Save") {
-                        saveProfile()
-                    }
-                    .disabled(selectedTab != .overview)
+                switch selectedTab {
+                case .overview:
+                    overviewTab
+                case .research:
+                    researchTab
+                case .salary:
+                    salaryTab
                 }
             }
+            .padding(.horizontal, FormMetrics.margin)
+            .padding(.bottom, DesignSystem.Spacing.lg)
         }
+        .sheetFrame(
+            company.name,
+            dismissTitle: "Close",
+            action: selectedTab == .overview ? SheetAction(title: "Save", run: saveProfile) : nil
+        )
+        #if os(macOS)
+        .frame(minWidth: 720, idealWidth: 860, minHeight: 640, idealHeight: 760)
+        #endif
         .sheet(isPresented: $showingSalaryEditor, onDismiss: {
             Task {
                 await researchViewModel.refreshComparison(baseCurrency: settingsViewModel.analyticsBaseCurrency)
@@ -2194,7 +2184,7 @@ private struct CompanyWorkspaceView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
+        .appCard(cornerRadius: 14, shadow: false)
     }
 
     private func sourceRow(_ source: CompanyResearchSource) -> some View {
@@ -2553,60 +2543,42 @@ private struct CompanySalarySnapshotEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Role") {
-                    TextField("Role title", text: $roleTitle)
-                    TextField("Location", text: $location)
-                }
-
-                Section("Source") {
-                    TextField("Source name", text: $sourceName)
-                    TextField("Source URL", text: $sourceURLString)
-                    Picker("Currency", selection: $currency) {
-                        ForEach(Currency.allCases) { currency in
-                            Text(currency.rawValue).tag(currency)
-                        }
-                    }
-                    Picker("Seniority", selection: $seniority) {
-                        Text("Auto").tag(nil as SeniorityBand?)
-                        ForEach(SeniorityBand.allCases) { band in
-                            Text(band.title).tag(band as SeniorityBand?)
-                        }
-                    }
-                }
-
-                Section("Compensation") {
-                    TextField("Min base", text: $minBaseCompensation)
-                    TextField("Max base", text: $maxBaseCompensation)
-                    TextField("Min total", text: $minTotalCompensation)
-                    TextField("Max total", text: $maxTotalCompensation)
-                }
-
-                Section {
-                    TextEditor(text: $notes)
-                        .frame(minHeight: 120)
-                    TextEditor(text: $confidenceNotes)
-                        .frame(minHeight: 100)
-                } header: {
-                    Text("Notes / Confidence")
-                }
+        FormPage {
+            FormCard {
+                FormField(label: "Role", prompt: "Job title", text: $roleTitle, kind: .name)
+                Hairline()
+                FormField(label: "Location", prompt: "Where it applies", text: $location, kind: .name)
+                Hairline()
+                FormMenu(
+                    label: "Seniority",
+                    selection: $seniority,
+                    options: [(nil, "Auto")] + SeniorityBand.allCases.map { (Optional($0), $0.title) }
+                )
             }
-            .navigationTitle(snapshot == nil ? "Add salary snapshot" : "Edit salary snapshot")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(snapshot == nil ? "Save" : "Update") {
-                        save()
-                    }
-                }
+            FormCard("Pay") {
+                FormMenu(label: "Currency", selection: $currency, options: Currency.allCases.map { ($0, $0.rawValue) })
+                Hairline()
+                FormRangeField(label: "Base", low: $minBaseCompensation, high: $maxBaseCompensation)
+                Hairline()
+                FormRangeField(label: "Total", low: $minTotalCompensation, high: $maxTotalCompensation)
             }
-            #if os(macOS)
-            .frame(minWidth: 520, idealWidth: 620, minHeight: 560, idealHeight: 640)
-            #endif
+            FormCard("Where it came from") {
+                FormField(label: "Source", prompt: "Such as Levels.fyi", text: $sourceName)
+                Hairline()
+                FormField(label: "Link", prompt: "https://…", text: $sourceURLString, kind: .url)
+                Hairline()
+                FormTextArea(label: "Notes", prompt: "Anything to remember", text: $notes)
+                Hairline()
+                FormTextArea(label: "How sure are you?", prompt: "Such as one data point from 2024", text: $confidenceNotes, lines: 2...5)
+            }
         }
+        .sheetFrame(
+            snapshot == nil ? "Add salary snapshot" : "Edit salary snapshot",
+            action: SheetAction(title: snapshot == nil ? "Save" : "Update", run: save)
+        )
+        #if os(macOS)
+        .frame(minWidth: 560, idealWidth: 600, minHeight: 600, idealHeight: 680)
+        #endif
         .alert("Unable to Save Salary Snapshot", isPresented: Binding(
             get: { saveErrorMessage != nil },
             set: { if !$0 { saveErrorMessage = nil } }
@@ -2807,132 +2779,29 @@ struct ApplicationTaskEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            #if os(macOS)
-            VStack(spacing: 0) {
-                // Header
-                HStack {
-                    Text(navigationTitle)
-                        .typography(.headline).fontWeight(.semibold)
-                    Spacer()
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 16)
-
-                Divider().overlay(DesignSystem.Colors.line)
-
-                // Content
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        // Task Details Card
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Task details")
-                                .typography(.section)
-                                .foregroundStyle(DesignSystem.Colors.ink3)
-
-                            VStack(alignment: .leading, spacing: 12) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("Title")
-                                        .typography(.caption).fontWeight(.medium)
-                                        .foregroundColor(DesignSystem.Colors.ink2)
-                                    TextField("What needs to be done?", text: $title)
-                                        .textFieldStyle(.plain)
-                                        .appInput()
-                                }
-
-                                HStack(spacing: 16) {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        Text("Priority")
-                                            .typography(.caption).fontWeight(.medium)
-                                            .foregroundColor(DesignSystem.Colors.ink2)
-                                        PriorityPicker(selection: $priority)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        Text("Due date")
-                                            .typography(.caption).fontWeight(.medium)
-                                            .foregroundColor(DesignSystem.Colors.ink2)
-                                        DateField("Due date", date: optionalDueDate)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                            }
-                        }
-                        .padding(DesignSystem.Spacing.md)
-                        .appCard(elevated: true)
-
-                        // Notes Card
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Notes")
-                                .typography(.section)
-                                .foregroundStyle(DesignSystem.Colors.ink3)
-
-                            TextEditor(text: $notes)
-                                .typography(.body)
-                                .frame(minHeight: 120)
-                                .scrollContentBackground(.hidden)
-                                .padding(10)
-                                .background(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
-                                        .fill(DesignSystem.Colors.inset)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: DesignSystem.Radius.control, style: .continuous)
-                                        .stroke(DesignSystem.Colors.line, lineWidth: 1)
-                                )
-                        }
-                        .padding(DesignSystem.Spacing.md)
-                        .appCard(elevated: true)
-                    }
-                    .padding(24)
-                }
-
-                Divider().overlay(DesignSystem.Colors.line)
-
-                // Footer
-                HStack {
-                    Button("Cancel") { dismiss() }
-                        .buttonStyle(.quiet)
-                        .interactiveHandCursor()
-
-                    Spacer()
-
-                    Button(primaryActionTitle) { saveTask() }
-                        .buttonStyle(.ink)
-                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .interactiveHandCursor()
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 14)
+        FormPage {
+            FormCard {
+                FormTextArea(label: "Task", prompt: "What needs to be done?", text: $title, lines: 1...3)
+                Hairline()
+                FormMenu(label: "Priority", selection: $priority, options: Priority.allCases.map { ($0, $0.displayName) })
+                Hairline()
+                FormRow("Due") { DateField("Due date", date: optionalDueDate) }
             }
-            .frame(minWidth: 560, idealWidth: 640, minHeight: 480, idealHeight: 540)
-            .background(DesignSystem.Colors.ground)
-            #else
-            Form {
-                Section("Task") {
-                    TextField("Title", text: $title)
-                    PriorityPicker(selection: $priority)
-                    LabeledContent("Due date") {
-                        DateField("Due date", date: optionalDueDate)
-                    }
-                }
-                Section("Notes") {
-                    TextEditor(text: $notes)
-                        .frame(minHeight: 140)
-                }
+            FormCard {
+                FormTextArea(label: "Notes", prompt: "Anything that helps", text: $notes, lines: 4...10)
             }
-            .navigationTitle(navigationTitle)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(primaryActionTitle) { saveTask() }
-                }
-            }
-            #endif
         }
+        .sheetFrame(
+            navigationTitle,
+            action: SheetAction(
+                title: primaryActionTitle,
+                isEnabled: !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                run: saveTask
+            )
+        )
+        #if os(macOS)
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 420, idealHeight: 460)
+        #endif
         .alert("Unable to Save Task", isPresented: Binding(
             get: { saveErrorMessage != nil },
             set: { if !$0 { saveErrorMessage = nil } }
@@ -3542,7 +3411,7 @@ private struct ApplicationChecklistSuggestionRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
+        .appCard(cornerRadius: 14, shadow: false)
     }
 }
 
@@ -3579,94 +3448,20 @@ private struct JobDescriptionDenoiseReviewSheet: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Group {
+        comparisonBody
+            .sheetFrame(
+                "Review cleaned description",
+                detail: "Compare it with the original before replacing it.",
+                action: SheetAction(title: "Replace description", run: onReplace),
+                onDismiss: {
+                    onCancel()
+                    dismiss()
+                }
+            )
             #if os(macOS)
-            VStack(spacing: 0) {
-                header
-                Divider().overlay(DesignSystem.Colors.line)
-                comparisonBody
-                Divider().overlay(DesignSystem.Colors.line)
-                footer
-            }
             .frame(width: 980, height: 680)
-            .background(DesignSystem.Colors.ground)
-            #else
-            NavigationStack {
-                comparisonBody
-                    .navigationTitle("Review denoised description")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") {
-                                onCancel()
-                                dismiss()
-                            }
-                        }
-
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Replace") {
-                                onReplace()
-                            }
-                        }
-                    }
-            }
-            .presentationDetents([.large])
             #endif
-        }
     }
-
-    #if os(macOS)
-    private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Review denoised description")
-                    .typography(.headline).fontWeight(.semibold)
-                Text("Compare the original import against the cleaned version before replacing it.")
-                    .typography(.body)
-                    .foregroundStyle(DesignSystem.Colors.ink2)
-            }
-
-            Spacer()
-
-            Button {
-                onCancel()
-                dismiss()
-            } label: {
-                Icon(.close, size: 13)
-                    .frame(width: 28, height: 28)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-                    .background(DesignSystem.Colors.inset)
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .interactiveHandCursor()
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-    }
-
-    private var footer: some View {
-        HStack(spacing: 12) {
-            Spacer()
-
-            Button("Cancel") {
-                onCancel()
-                dismiss()
-            }
-            .buttonStyle(.quiet)
-            .interactiveHandCursor()
-
-            Button("Replace description") {
-                onReplace()
-            }
-            .buttonStyle(.ink)
-            .interactiveHandCursor()
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-        .background(DesignSystem.Colors.inset)
-    }
-    #endif
 
     private var comparisonBody: some View {
         ScrollView {
@@ -3702,7 +3497,7 @@ private struct JobDescriptionDenoiseReviewSheet: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 260, maxHeight: .infinity, alignment: .topLeading)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
+        .appCard(cornerRadius: 14, shadow: false)
     }
 }
 
@@ -3781,319 +3576,62 @@ private struct InterviewLearningsSection: View {
 private struct InterviewDebriefSheet: View {
     @State var viewModel: InterviewDebriefViewModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         @Bindable var bindableViewModel = viewModel
 
-        NavigationStack {
-            #if os(macOS)
-            VStack(spacing: 0) {
-                // Header
-                HStack {
-                    Text("Interview debrief")
-                        .typography(.headline).fontWeight(.semibold)
-                    Spacer()
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 16)
-
-                Divider().overlay(DesignSystem.Colors.line)
-
-                // Content
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        // Questions Card
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Questions asked")
-                                .typography(.section)
-                                .foregroundStyle(DesignSystem.Colors.ink3)
-
-                            VStack(alignment: .leading, spacing: 14) {
-                                ForEach($bindableViewModel.questions) { $question in
-                                    VStack(alignment: .leading, spacing: 10) {
-                                        TextField("Question asked", text: $question.prompt, axis: .vertical)
-                                            .lineLimit(2 ... 4)
-                                            .textFieldStyle(.plain)
-                                            .appInput()
-
-                                        Picker("Category", selection: $question.category) {
-                                            ForEach(InterviewQuestionCategory.allCases) { category in
-                                                Text(category.displayName).tag(category)
-                                            }
-                                        }
-
-                                        TextField("How did you answer?", text: $question.answerNotes, axis: .vertical)
-                                            .lineLimit(2 ... 4)
-                                            .textFieldStyle(.plain)
-                                            .appInput()
-
-                                        TextField("Interviewer hint or context", text: $question.interviewerHint, axis: .vertical)
-                                            .lineLimit(1 ... 3)
-                                            .textFieldStyle(.plain)
-                                            .appInput()
-
-                                        HStack {
-                                            Spacer()
-                                            Button("Remove", role: .destructive) {
-                                                viewModel.removeQuestion(id: question.id)
-                                            }
-                                            .typography(.caption)
-                                        }
-                                    }
-                                    .padding(14)
-                                    .appCard()
-                                }
-
-                                Button {
-                                    viewModel.addQuestion()
-                                } label: {
-                                    AppLabel("Add question", icon: .add)
-                                        .typography(.body).fontWeight(.medium)
-                                        .foregroundColor(DesignSystem.Colors.ink)
-                                }
-                                .buttonStyle(.plain)
-                                .interactiveHandCursor()
-                            }
-                        }
-                        .padding(DesignSystem.Spacing.md)
-                        .appCard(elevated: true)
-
-                        // Confidence Card
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Confidence")
-                                .typography(.section)
-                                .foregroundStyle(DesignSystem.Colors.ink3)
-
-                            Stepper(value: $bindableViewModel.confidence, in: 1 ... 5) {
-                                HStack {
-                                    Text("How confident do you feel?")
-                                        .typography(.body)
-                                    Spacer()
-                                    Text("\(viewModel.confidence)/5")
-                                        .typography(.body).fontWeight(.semibold)
-                                        .foregroundColor(DesignSystem.Colors.ink2)
-                                }
-                            }
-                        }
-                        .padding(DesignSystem.Spacing.md)
-                        .appCard(elevated: true)
-
-                        // Reflection Card
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Reflection")
-                                .typography(.section)
-                                .foregroundStyle(DesignSystem.Colors.ink3)
-
-                            VStack(alignment: .leading, spacing: 12) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("What went well?")
-                                        .typography(.caption).fontWeight(.medium)
-                                        .foregroundColor(DesignSystem.Colors.ink2)
-                                    TextField("", text: $bindableViewModel.whatWentWell, axis: .vertical)
-                                        .lineLimit(2 ... 5)
-                                        .textFieldStyle(.plain)
-                                        .appInput()
-                                }
-
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("What would you do differently?")
-                                        .typography(.caption).fontWeight(.medium)
-                                        .foregroundColor(DesignSystem.Colors.ink2)
-                                    TextField("", text: $bindableViewModel.wouldDoDifferently, axis: .vertical)
-                                        .lineLimit(2 ... 5)
-                                        .textFieldStyle(.plain)
-                                        .appInput()
-                                }
-
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("Anything else to remember?")
-                                        .typography(.caption).fontWeight(.medium)
-                                        .foregroundColor(DesignSystem.Colors.ink2)
-                                    TextField("", text: $bindableViewModel.overallNotes, axis: .vertical)
-                                        .lineLimit(2 ... 5)
-                                        .textFieldStyle(.plain)
-                                        .appInput()
-                                }
-                            }
-                        }
-                        .padding(DesignSystem.Spacing.md)
-                        .appCard(elevated: true)
-
-                        // Follow-up Action Items Card
-                        VStack(alignment: .leading, spacing: 14) {
-                            HStack {
-                                Text("Follow-up action items")
-                                    .typography(.section)
-                                    .foregroundStyle(DesignSystem.Colors.ink3)
-                                Spacer()
-                            }
-
-                            Text("These become real tasks when you save the debrief.")
-                                .typography(.caption)
-                                .foregroundColor(DesignSystem.Colors.ink2)
-
-                            VStack(alignment: .leading, spacing: 10) {
-                                ForEach($bindableViewModel.followUpItems) { $item in
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        TextField("Action item", text: $item.title)
-                                            .textFieldStyle(.plain)
-                                            .appInput()
-
-                                        TextField("Optional notes", text: $item.notes, axis: .vertical)
-                                            .lineLimit(1 ... 3)
-                                            .textFieldStyle(.plain)
-                                            .appInput()
-
-                                        HStack {
-                                            Spacer()
-                                            Button("Remove", role: .destructive) {
-                                                viewModel.removeFollowUpItem(id: item.id)
-                                            }
-                                            .typography(.caption)
-                                        }
-                                    }
-                                    .padding(14)
-                                    .appCard()
-                                }
-
-                                Button {
-                                    viewModel.addFollowUpItem()
-                                } label: {
-                                    AppLabel("Add action item", icon: .add)
-                                        .typography(.body).fontWeight(.medium)
-                                        .foregroundColor(DesignSystem.Colors.ink)
-                                }
-                                .buttonStyle(.plain)
-                                .interactiveHandCursor()
-                            }
-                        }
-                        .padding(DesignSystem.Spacing.md)
-                        .appCard(elevated: true)
-                    }
-                    .padding(24)
-                }
-
-                Divider().overlay(DesignSystem.Colors.line)
-
-                // Footer
-                HStack {
-                    Button("Cancel") { dismiss() }
-                        .buttonStyle(.quiet)
-                        .interactiveHandCursor()
-
-                    Spacer()
-
-                    Button("Save") {
-                        do {
-                            try viewModel.save()
-                            dismiss()
-                        } catch {
-                            viewModel.errorMessage = error.localizedDescription
-                        }
-                    }
-                    .buttonStyle(.ink)
-                    .interactiveHandCursor()
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 14)
-            }
-            .frame(minWidth: 640, idealWidth: 740, minHeight: 660, idealHeight: 780)
-            .background(DesignSystem.Colors.ground)
-            #else
-            Form {
-                Section("Questions asked") {
-                    ForEach($bindableViewModel.questions) { $question in
-                        VStack(alignment: .leading, spacing: 10) {
-                            TextField("Question asked", text: $question.prompt, axis: .vertical)
-                                .lineLimit(2 ... 4)
-                            Picker("Category", selection: $question.category) {
-                                ForEach(InterviewQuestionCategory.allCases) { category in
-                                    Text(category.displayName).tag(category)
-                                }
-                            }
-                            TextField("How did you answer?", text: $question.answerNotes, axis: .vertical)
-                                .lineLimit(2 ... 4)
-                            TextField("Interviewer hint or context", text: $question.interviewerHint, axis: .vertical)
-                                .lineLimit(1 ... 3)
-                            HStack {
-                                Spacer()
-                                Button("Remove", role: .destructive) {
-                                    viewModel.removeQuestion(id: question.id)
-                                }
-                                .typography(.caption)
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                    Button {
-                        viewModel.addQuestion()
-                    } label: {
-                        AppLabel("Add question", icon: .add)
-                    }
-                }
-                Section("Confidence") {
-                    Stepper(value: $bindableViewModel.confidence, in: 1 ... 5) {
-                        HStack {
-                            Text("How confident do you feel?")
-                            Spacer()
-                            Text("\(viewModel.confidence)/5")
-                                .foregroundColor(DesignSystem.Colors.ink2)
-                        }
-                    }
-                }
-                Section("Reflection") {
-                    TextField("What went well?", text: $bindableViewModel.whatWentWell, axis: .vertical)
-                        .lineLimit(2 ... 5)
-                    TextField("What would you do differently?", text: $bindableViewModel.wouldDoDifferently, axis: .vertical)
-                        .lineLimit(2 ... 5)
-                    TextField("Anything else to remember?", text: $bindableViewModel.overallNotes, axis: .vertical)
-                        .lineLimit(2 ... 5)
-                }
-                Section("Follow-up action items") {
-                    Text("These become real tasks when you save the debrief.")
-                        .typography(.caption)
-                        .foregroundColor(DesignSystem.Colors.ink2)
-                    ForEach($bindableViewModel.followUpItems) { $item in
-                        VStack(alignment: .leading, spacing: 10) {
-                            TextField("Action item", text: $item.title)
-                            TextField("Optional notes", text: $item.notes, axis: .vertical)
-                                .lineLimit(1 ... 3)
-                            HStack {
-                                Spacer()
-                                Button("Remove", role: .destructive) {
-                                    viewModel.removeFollowUpItem(id: item.id)
-                                }
-                                .typography(.caption)
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                    Button {
-                        viewModel.addFollowUpItem()
-                    } label: {
-                        AppLabel("Add action item", icon: .add)
-                    }
+        FormPage {
+            ForEach($bindableViewModel.questions) { $question in
+                FormCard("Question asked") {
+                    FormTextArea(prompt: "What they asked", text: $question.prompt, lines: 1...4)
+                    Hairline()
+                    FormMenu(label: "Category", selection: $question.category, options: InterviewQuestionCategory.allCases.map { ($0, $0.displayName) })
+                    Hairline()
+                    FormTextArea(label: "Your answer", prompt: "How did you answer?", text: $question.answerNotes, lines: 2...4)
+                    Hairline()
+                    FormTextArea(label: "Hints", prompt: "Anything the interviewer hinted at", text: $question.interviewerHint, lines: 1...3)
+                    Hairline()
+                    removeRow { viewModel.removeQuestion(id: question.id) }
                 }
             }
-            .navigationTitle("Interview debrief")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        do {
-                            try viewModel.save()
-                            dismiss()
-                        } catch {
-                            viewModel.errorMessage = error.localizedDescription
-                        }
-                    }
+            Button("Add question") { viewModel.addQuestion() }.buttonStyle(.quiet)
+
+            FormCard("How it went") {
+                FormRow("Confidence") { ScoreSegments(rating: $bindableViewModel.confidence, size: 18) }
+                Hairline()
+                FormTextArea(label: "What went well?", prompt: "Worth repeating", text: $bindableViewModel.whatWentWell, lines: 2...5)
+                Hairline()
+                FormTextArea(label: "What would you do differently?", prompt: "Worth changing", text: $bindableViewModel.wouldDoDifferently, lines: 2...5)
+                Hairline()
+                FormTextArea(label: "Anything else?", prompt: "Names, dates, next steps", text: $bindableViewModel.overallNotes, lines: 2...5)
+            }
+
+            ForEach($bindableViewModel.followUpItems) { $item in
+                FormCard("Follow-up task") {
+                    FormField(label: "Task", prompt: "What to do", text: $item.title)
+                    Hairline()
+                    FormTextArea(label: "Notes", prompt: "Optional", text: $item.notes, lines: 1...3)
+                    Hairline()
+                    removeRow { viewModel.removeFollowUpItem(id: item.id) }
                 }
             }
-            #endif
+            Button("Add follow-up task") { viewModel.addFollowUpItem() }.buttonStyle(.quiet)
         }
+        .sheetFrame(
+            "Interview debrief",
+            note: "Follow-up tasks are added to the application when you save.",
+            action: SheetAction(title: "Save") {
+                do {
+                    try viewModel.save()
+                    dismiss()
+                } catch {
+                    viewModel.errorMessage = error.localizedDescription
+                }
+            }
+        )
+        #if os(macOS)
+        .frame(minWidth: 580, idealWidth: 620, minHeight: 640, idealHeight: 740)
+        #endif
         .alert("Unable to Save Debrief", isPresented: Binding(
             get: { viewModel.errorMessage != nil },
             set: { if !$0 { viewModel.errorMessage = nil } }
@@ -4102,6 +3640,17 @@ private struct InterviewDebriefSheet: View {
         } message: {
             Text(viewModel.errorMessage ?? "An unknown error occurred.")
         }
+    }
+
+    private func removeRow(_ action: @escaping () -> Void) -> some View {
+        HStack {
+            Spacer()
+            Button("Remove", role: .destructive, action: action)
+                .buttonStyle(.plain)
+                .typography(.footnote).fontWeight(.semibold)
+                .foregroundStyle(DesignSystem.Colors.destructive)
+        }
+        .formRowFrame()
     }
 }
 
@@ -4159,40 +3708,23 @@ private struct InterviewLearningsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                Picker("View", selection: $selectedTab) {
-                    ForEach(Tab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding()
-
-                if selectedTab == .patterns {
-                    patternsView
-                } else {
-                    questionBankView
-                }
+        VStack(spacing: DesignSystem.Spacing.ms) {
+            SegmentedControl(selection: $selectedTab, options: Tab.allCases.map { ($0, $0.rawValue) })
+                .padding(.horizontal, FormMetrics.margin)
+            if selectedTab == .patterns {
+                patternsView
+            } else {
+                questionBankView
             }
-            .navigationTitle("Interview learnings")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        Task { await viewModel.refresh() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(viewModel.isLoading)
-                }
-            }
-            #if os(macOS)
-            .frame(minWidth: 760, idealWidth: 900, minHeight: 640, idealHeight: 760)
-            #endif
         }
+        .sheetFrame(
+            "Interview learnings",
+            dismissTitle: "Close",
+            tools: [SheetTool(title: "Refresh", icon: .refresh, isEnabled: !viewModel.isLoading) { Task { await viewModel.refresh() } }]
+        )
+        #if os(macOS)
+        .frame(minWidth: 760, idealWidth: 860, minHeight: 640, idealHeight: 760)
+        #endif
         .task {
             viewModel.load()
         }
@@ -4238,39 +3770,27 @@ private struct InterviewLearningsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 SearchBar(text: $searchText, placeholder: "Search questions, companies, or notes...")
 
-                HStack(spacing: 12) {
-                    Menu {
+                HStack(spacing: DesignSystem.Spacing.sm) {
+                    ChipMenu(title: selectedCategory?.displayName ?? "All categories") {
                         Button("All categories") { selectedCategory = nil }
                         ForEach(InterviewQuestionCategory.allCases) { category in
                             Button(category.displayName) {
                                 selectedCategory = category
                             }
                         }
-                    } label: {
-                        filterLabel(selectedCategory?.displayName ?? "All categories")
                     }
-                    .interactiveHandCursor()
-
-                    Menu {
+                    ChipMenu(title: selectedCompany) {
                         ForEach(availableCompanies, id: \.self) { company in
                             Button(company) { selectedCompany = company }
                         }
-                    } label: {
-                        filterLabel(selectedCompany)
                     }
-                    .interactiveHandCursor()
-
-                    Menu {
+                    ChipMenu(title: selectedStage) {
                         ForEach(availableStages, id: \.self) { stage in
                             Button(stage) { selectedStage = stage }
                         }
-                    } label: {
-                        filterLabel(selectedStage)
                     }
-                    .interactiveHandCursor()
-
-                    Spacer()
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 if filteredEntries.isEmpty {
                     ContentUnavailableView(
@@ -4305,7 +3825,7 @@ private struct InterviewLearningsView: View {
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14)
-                                .appCard(cornerRadius: 14, elevated: true, shadow: false)
+                                .appCard(cornerRadius: 14, shadow: false)
                             }
                         }
                     }
@@ -4344,22 +3864,7 @@ private struct InterviewLearningsView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
-    }
-
-    private func filterLabel(_ title: String) -> some View {
-        HStack(spacing: 6) {
-            Text(title)
-            Icon(.expand, size: 16)
-                .typography(.caption)
-        }
-        .typography(.caption).fontWeight(.semibold)
-        .lineLimit(1)
-        .fixedSize()
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(DesignSystem.Colors.ink2.opacity(0.12))
-        .clipShape(Capsule())
+        .appCard(cornerRadius: 14, shadow: false)
     }
 }
 
@@ -4472,7 +3977,7 @@ private struct RejectionAnalysisSection: View {
             }
         }
         .padding(16)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
+        .appCard(cornerRadius: 14, shadow: false)
     }
 
     private func loggedState(log: RejectionLog) -> some View {
@@ -4588,199 +4093,41 @@ struct RejectionLogSheet: View {
     var body: some View {
         @Bindable var bindableViewModel = viewModel
 
-        NavigationStack {
-            #if os(macOS)
-            VStack(spacing: 0) {
-                // Header
-                HStack {
-                    Text("Rejection log")
-                        .typography(.headline).fontWeight(.semibold)
-                    Spacer()
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 16)
-
-                Divider().overlay(DesignSystem.Colors.line)
-
-                // Content
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        // Stage Card
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Stage")
-                                .typography(.section)
-                                .foregroundStyle(DesignSystem.Colors.ink3)
-
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("Rejected at")
-                                    .typography(.caption).fontWeight(.medium)
-                                    .foregroundColor(DesignSystem.Colors.ink2)
-                                Picker("", selection: $bindableViewModel.stageCategory) {
-                                    ForEach(RejectionStageCategory.allCases) { stage in
-                                        Text(stage.displayName).tag(stage)
-                                    }
-                                }
-                                .labelsHidden()
-                            }
-                        }
-                        .padding(DesignSystem.Spacing.md)
-                        .appCard(elevated: true)
-
-                        // Reason Card
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Reason")
-                                .typography(.section)
-                                .foregroundStyle(DesignSystem.Colors.ink3)
-
-                            VStack(alignment: .leading, spacing: 12) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("Likely reason")
-                                        .typography(.caption).fontWeight(.medium)
-                                        .foregroundColor(DesignSystem.Colors.ink2)
-                                    Picker("", selection: $bindableViewModel.reasonCategory) {
-                                        ForEach(RejectionReasonCategory.allCases) { reason in
-                                            Text(reason.displayName).tag(reason)
-                                        }
-                                    }
-                                    .labelsHidden()
-                                }
-
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("Feedback source")
-                                        .typography(.caption).fontWeight(.medium)
-                                        .foregroundColor(DesignSystem.Colors.ink2)
-                                    Picker("", selection: $bindableViewModel.feedbackSource) {
-                                        ForEach(RejectionFeedbackSource.allCases) { source in
-                                            Text(source.displayName).tag(source)
-                                        }
-                                    }
-                                    .labelsHidden()
-                                }
-                            }
-                        }
-                        .padding(DesignSystem.Spacing.md)
-                        .appCard(elevated: true)
-
-                        // Notes Card
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Notes")
-                                .typography(.section)
-                                .foregroundStyle(DesignSystem.Colors.ink3)
-
-                            VStack(alignment: .leading, spacing: 12) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("Feedback received")
-                                        .typography(.caption).fontWeight(.medium)
-                                        .foregroundColor(DesignSystem.Colors.ink2)
-                                    TextField("What did they say?", text: $bindableViewModel.feedbackText, axis: .vertical)
-                                        .lineLimit(2 ... 5)
-                                        .textFieldStyle(.plain)
-                                        .appInput()
-                                }
-
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("Your reflection")
-                                        .typography(.caption).fontWeight(.medium)
-                                        .foregroundColor(DesignSystem.Colors.ink2)
-                                    TextField("What did you learn?", text: $bindableViewModel.candidateReflection, axis: .vertical)
-                                        .lineLimit(2 ... 5)
-                                        .textFieldStyle(.plain)
-                                        .appInput()
-                                }
-
-                                Toggle("Do not suggest re-applying here", isOn: $bindableViewModel.doNotReapply)
-                                    .inkSwitchOnPhone()
-                                    .typography(.body)
-                            }
-                        }
-                        .padding(DesignSystem.Spacing.md)
-                        .appCard(elevated: true)
-                    }
-                    .padding(24)
-                }
-
-                Divider().overlay(DesignSystem.Colors.line)
-
-                // Footer
-                HStack {
-                    Button("Skip") { dismiss() }
-                        .buttonStyle(.quiet)
-                        .interactiveHandCursor()
-
-                    Spacer()
-
-                    Button(viewModel.isSaving ? "Saving…" : "Save") {
-                        Task {
-                            do {
-                                try await viewModel.save()
-                                onSaved?()
-                                dismiss()
-                            } catch {
-                                viewModel.errorMessage = error.localizedDescription
-                            }
-                        }
-                    }
-                    .buttonStyle(.ink)
-                    .disabled(viewModel.isSaving)
-                    .interactiveHandCursor()
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 14)
+        FormPage {
+            FormCard {
+                FormMenu(label: "Rejected at", selection: $bindableViewModel.stageCategory, options: RejectionStageCategory.allCases.map { ($0, $0.displayName) })
+                Hairline()
+                FormMenu(label: "Likely reason", selection: $bindableViewModel.reasonCategory, options: RejectionReasonCategory.allCases.map { ($0, $0.displayName) })
+                Hairline()
+                FormMenu(label: "How you know", selection: $bindableViewModel.feedbackSource, options: RejectionFeedbackSource.allCases.map { ($0, $0.displayName) })
             }
-            .frame(minWidth: 560, idealWidth: 640, minHeight: 540, idealHeight: 640)
-            .background(DesignSystem.Colors.ground)
-            #else
-            Form {
-                Section("Stage") {
-                    Picker("Rejected at", selection: $bindableViewModel.stageCategory) {
-                        ForEach(RejectionStageCategory.allCases) { stage in
-                            Text(stage.displayName).tag(stage)
-                        }
-                    }
-                }
-                Section("Reason") {
-                    Picker("Likely reason", selection: $bindableViewModel.reasonCategory) {
-                        ForEach(RejectionReasonCategory.allCases) { reason in
-                            Text(reason.displayName).tag(reason)
-                        }
-                    }
-                    Picker("Feedback source", selection: $bindableViewModel.feedbackSource) {
-                        ForEach(RejectionFeedbackSource.allCases) { source in
-                            Text(source.displayName).tag(source)
-                        }
-                    }
-                }
-                Section("Notes") {
-                    TextField("Feedback received", text: $bindableViewModel.feedbackText, axis: .vertical)
-                        .lineLimit(2 ... 5)
-                    TextField("Your reflection", text: $bindableViewModel.candidateReflection, axis: .vertical)
-                        .lineLimit(2 ... 5)
-                    Toggle("Do not suggest re-applying here", isOn: $bindableViewModel.doNotReapply)
-                        .inkSwitchOnPhone()
-                }
+            FormCard {
+                FormTextArea(label: "Feedback", prompt: "What did they say?", text: $bindableViewModel.feedbackText, lines: 2...6)
+                Hairline()
+                FormTextArea(label: "Your reflection", prompt: "What did you learn?", text: $bindableViewModel.candidateReflection, lines: 2...6)
+                Hairline()
+                FormToggle(label: "Don't suggest applying here again", isOn: $bindableViewModel.doNotReapply)
             }
-            .navigationTitle("Rejection log")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Skip") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(viewModel.isSaving ? "Saving…" : "Save") {
-                        Task {
-                            do {
-                                try await viewModel.save()
-                                onSaved?()
-                                dismiss()
-                            } catch {
-                                viewModel.errorMessage = error.localizedDescription
-                            }
-                        }
-                    }
-                    .disabled(viewModel.isSaving)
-                }
-            }
-            #endif
         }
+        .sheetFrame(
+            "Rejection log",
+            detail: "A minute now makes your rejection learnings useful later.",
+            dismissTitle: "Skip",
+            action: SheetAction(title: viewModel.isSaving ? "Saving" : "Save", isBusy: viewModel.isSaving) {
+                Task {
+                    do {
+                        try await viewModel.save()
+                        onSaved?()
+                        dismiss()
+                    } catch {
+                        viewModel.errorMessage = error.localizedDescription
+                    }
+                }
+            }
+        )
+        #if os(macOS)
+        .frame(minWidth: 540, idealWidth: 580, minHeight: 500, idealHeight: 560)
+        #endif
         .alert("Unable to Save Rejection Log", isPresented: Binding(
             get: { viewModel.errorMessage != nil },
             set: { if !$0 { viewModel.errorMessage = nil } }

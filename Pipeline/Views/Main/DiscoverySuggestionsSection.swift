@@ -13,14 +13,25 @@ struct DiscoverySuggestionsSection: View {
     private var coordinator: DiscoveryCoordinator { .shared }
 
     var body: some View {
-        Section {
-            Toggle("Use this device for AI company suggestions", isOn: Binding(
+        FormCard(
+            "Suggestions",
+            note: "Once a week, this device runs up to \(CompanySuggestionService.defaultMaxSearches) web searches with your AI provider for boards that match your search profile. Your provider bills each search. Only boards found in search results and confirmed to exist are suggested."
+        ) {
+            FormToggle(label: "Suggest companies with AI on this device", isOn: Binding(
                 get: { coordinator.suggestionsEnabled },
                 set: { coordinator.suggestionsEnabled = $0 }
             ))
-                .inkSwitchOnPhone()
-
-            HStack {
+            Hairline()
+            HStack(spacing: DS.Spacing.ms) {
+                if coordinator.isSuggesting {
+                    ProgressView().controlSize(.small)
+                }
+                if let lastRun = coordinator.suggestionsLastRunAt {
+                    Text("Last run \(lastRun.formatted(.relative(presentation: .named)))")
+                        .typography(.caption)
+                        .foregroundStyle(DS.Colors.ink3)
+                }
+                Spacer(minLength: DS.Spacing.sm)
                 Button("Suggest companies now") {
                     Task {
                         await coordinator.suggestCompaniesIfDue(
@@ -32,35 +43,20 @@ struct DiscoverySuggestionsSection: View {
                 }
                 .buttonStyle(.quiet)
                 .controlSize(.small)
+                .fixedSize()
                 .disabled(coordinator.isSuggesting)
-
-                if coordinator.isSuggesting {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-
-                Spacer()
-
-                if let lastRun = coordinator.suggestionsLastRunAt {
-                    Text("Last run \(lastRun.formatted(.relative(presentation: .named)))")
-                        .typography(.caption)
-                        .foregroundStyle(DS.Colors.ink3)
-                }
             }
+            .formRowFrame()
 
             if let message = coordinator.suggestionMessage {
-                Text(message)
-                    .typography(.caption)
-                    .foregroundStyle(DS.Colors.ink2)
+                Hairline()
+                ApplicationStateLine(text: message).formRowFrame()
             }
 
             ForEach(coordinator.suggestions) { suggestion in
-                suggestionRow(suggestion)
+                Hairline()
+                suggestionRow(suggestion).padding(.vertical, 6).formRowFrame()
             }
-        } header: {
-            Text("Suggestions")
-        } footer: {
-            Text("Once a week, this device runs up to \(CompanySuggestionService.defaultMaxSearches) web searches with your selected AI provider to find Greenhouse, Lever and Ashby boards that match your search profile. Your provider bills each search. Only boards linked from search citations and confirmed to exist are suggested.")
         }
     }
 
@@ -90,15 +86,15 @@ struct DiscoverySuggestionsSection: View {
             Button("Approve") {
                 onApprove(suggestion)
             }
-            .buttonStyle(.ink)
+            .buttonStyle(.quiet)
             .controlSize(.small)
-            Button("Reject", role: .destructive) {
+            .fixedSize()
+            Button("Reject") {
                 coordinator.rejectSuggestion(suggestion)
             }
-            .buttonStyle(.plain)
-            .typography(.footnote)
-            .fontWeight(.semibold)
-            .foregroundStyle(DS.Colors.destructive)
+            .buttonStyle(.ghost)
+            .controlSize(.small)
+            .fixedSize()
         }
     }
 }

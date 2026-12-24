@@ -6,7 +6,6 @@ private typealias DS = DesignSystem
 
 struct DiscoveryWatchlistView: View {
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.dismiss) private var dismiss
     @Query(filter: #Predicate<CompanyProfile> { $0.isWatched == true }, sort: \CompanyProfile.name)
     private var watchedCompanies: [CompanyProfile]
     @Query private var applications: [JobApplication]
@@ -55,30 +54,20 @@ struct DiscoveryWatchlistView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                addByURLSection
-                trackerSection
-                DiscoverySuggestionsSection(settingsViewModel: settingsViewModel) { suggestion in
-                    let validation = suggestion.validation
-                    // Lever and Ashby don't report who owns a board, so their names must come from the user.
-                    let suggested = validation.reportsCompanyName ? validation.companyName : ""
-                    pendingBoard = PendingBoard(validation: validation, suggestedCompanyName: suggested)
-                }
-                watchedSection
-            }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-            .background(DS.Colors.ground.ignoresSafeArea())
-            .navigationTitle("Watchlist")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
+        FormPage {
+            addByURLSection
+            trackerSection
+            watchedSection
+            DiscoverySuggestionsSection(settingsViewModel: settingsViewModel) { suggestion in
+                let validation = suggestion.validation
+                // Lever and Ashby don't report who owns a board, so their names must come from the user.
+                let suggested = validation.reportsCompanyName ? validation.companyName : ""
+                pendingBoard = PendingBoard(validation: validation, suggestedCompanyName: suggested)
             }
         }
+        .sheetFrame("Watchlist", detail: "New postings from these companies show up in Discover.")
         #if os(macOS)
-        .frame(minWidth: 560, minHeight: 560)
+        .frame(minWidth: 560, idealWidth: 600, minHeight: 600, idealHeight: 680)
         #endif
         .onAppear(perform: reloadScanStates)
         .onChange(of: coordinator.isRunning) { _, _ in reloadScanStates() }
@@ -96,36 +85,30 @@ struct DiscoveryWatchlistView: View {
     // MARK: - Sections
 
     private var addByURLSection: some View {
-        Section {
-            // Verbatim, so the example link isn't styled as a link.
-            TextField("", text: $urlText, prompt: Text(verbatim: "https://jobs.lever.co/company").foregroundColor(DS.Colors.ink3))
-                .onSubmit(checkURL)
-
-            if needsGreenhouseBoardName {
-                TextField("Greenhouse board name", text: $greenhouseBoardName)
+        FormCard(
+            "Add by link",
+            note: "Paste a careers page or posting link from Greenhouse, Lever, Ashby, Workable or SmartRecruiters. Pages with a gh_jid link need the Greenhouse board name."
+        ) {
+            HStack(spacing: DS.Spacing.ms) {
+                FormTextInput(label: "Board link", prompt: "https://jobs.lever.co/company", text: $urlText, kind: .url)
                     .onSubmit(checkURL)
-            }
-
-            HStack {
-                if let inputMessage {
-                    Text(inputMessage)
-                        .typography(.caption)
-                        .foregroundStyle(DS.Colors.warning)
-                }
-                Spacer()
-                if isCheckingURL {
-                    ProgressView()
-                        .controlSize(.small)
-                }
+                if isCheckingURL { ProgressView().controlSize(.small) }
                 Button("Check board", action: checkURL)
                     .buttonStyle(.quiet)
                     .controlSize(.small)
+                    .fixedSize()
                     .disabled(urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || validatingKey != nil)
             }
-        } header: {
-            Text("Add by link")
-        } footer: {
-            Text("Paste a careers page or posting link from boards.greenhouse.io, job-boards.greenhouse.io, jobs.lever.co, jobs.ashbyhq.com, apply.workable.com, jobs.smartrecruiters.com or careers.smartrecruiters.com. Pages with a gh_jid link need the Greenhouse board name.")
+            .formRowFrame()
+            if needsGreenhouseBoardName {
+                Hairline()
+                FormField(label: "Board name", prompt: "The part after boards.greenhouse.io/", text: $greenhouseBoardName, kind: .url)
+                    .onSubmit(checkURL)
+            }
+            if let inputMessage {
+                Hairline()
+                ApplicationStateLine(text: inputMessage, tone: .warning).formRowFrame()
+            }
         }
     }
 
@@ -133,21 +116,14 @@ struct DiscoveryWatchlistView: View {
     private var trackerSection: some View {
         let candidates = trackerCandidates
         if !candidates.isEmpty {
-            Section {
+            FormCard("From your tracker", note: "Job boards found in your saved applications, including browser captures.") {
                 ForEach(candidates) { candidate in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(candidate.companyName)
-                                .typography(.body)
-                                .foregroundStyle(DS.Colors.ink)
-                            Text("\(candidate.reference.provider.displayName) · \(candidate.reference.slug)")
-                                .typography(.caption)
-                                .foregroundStyle(DS.Colors.ink3)
-                        }
-                        Spacer()
+                    if candidate.id != candidates.first?.id { Hairline() }
+                    HStack(spacing: DS.Spacing.ms) {
+                        boardName(candidate.companyName, "\(candidate.reference.provider.displayName) · \(candidate.reference.slug)")
+                        Spacer(minLength: DS.Spacing.sm)
                         if validatingKey == candidate.id {
-                            ProgressView()
-                                .controlSize(.small)
+                            ProgressView().controlSize(.small)
                         } else {
                             Button("Check") {
                                 validate(candidate.reference, suggestedCompanyName: candidate.companyName)
@@ -157,29 +133,34 @@ struct DiscoveryWatchlistView: View {
                             .disabled(validatingKey != nil)
                         }
                     }
+                    .padding(.vertical, 4)
+                    .formRowFrame()
                 }
-            } header: {
-                Text("From your tracker")
-            } footer: {
-                Text("Job boards found in your saved applications, including browser captures.")
             }
         }
     }
 
+    private func boardName(_ name: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+            Text(detail).typography(.caption).foregroundStyle(DS.Colors.ink3)
+        }
+    }
+
     private var watchedSection: some View {
-        Section {
+        FormCard("Watched companies") {
             if watchedCompanies.isEmpty {
                 Text("No companies watched yet.")
                     .typography(.body)
                     .foregroundStyle(DS.Colors.ink2)
+                    .formRowFrame()
             }
-
             ForEach(watchedCompanies) { company in
-                HStack {
+                if company.id != watchedCompanies.first?.id { Hairline() }
+                HStack(spacing: DS.Spacing.ms) {
+                    Avatar(name: company.name)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(company.name)
-                            .typography(.body)
-                            .foregroundStyle(DS.Colors.ink)
+                        Text(company.name).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
                         if let reference = company.jobBoardReference {
                             Text("\(reference.provider.displayName) · \(reference.slug)")
                                 .typography(.caption)
@@ -187,18 +168,15 @@ struct DiscoveryWatchlistView: View {
                             scanStatusText(for: reference.key)
                         }
                     }
-                    Spacer()
-                    Button("Unwatch", role: .destructive) {
-                        unwatch(company)
-                    }
-                    .buttonStyle(.plain)
-                    .typography(.footnote)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(DS.Colors.destructive)
+                    Spacer(minLength: DS.Spacing.sm)
+                    Button("Unwatch") { unwatch(company) }
+                        .buttonStyle(.quiet)
+                        .controlSize(.small)
+                        .fixedSize()
                 }
+                .padding(.vertical, 6)
+                .formRowFrame()
             }
-        } header: {
-            Text("Watched companies")
         }
     }
 
@@ -321,7 +299,6 @@ struct DiscoveryWatchlistView: View {
 private struct DiscoveryBoardConfirmationView: View {
     let pending: DiscoveryWatchlistView.PendingBoard
     let onConfirm: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
     @State private var companyName: String
 
     init(pending: DiscoveryWatchlistView.PendingBoard, onConfirm: @escaping (String) -> Void) {
@@ -332,57 +309,45 @@ private struct DiscoveryBoardConfirmationView: View {
 
     private var reference: JobBoardReference { pending.validation.reference }
 
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Company name", text: $companyName)
-                } header: {
-                    Text("\(reference.provider.displayName) board “\(reference.slug)”")
-                } footer: {
-                    if pending.validation.reportsCompanyName {
-                        Text("\(reference.provider.displayName) lists this board as “\(pending.validation.companyName)”.")
-                    } else {
-                        Text("\(reference.provider.displayName) doesn't say which company owns a board, and the board name can differ from the company. Check the sample titles below and confirm the company name.")
-                    }
-                }
+    private var ownerNote: String {
+        pending.validation.reportsCompanyName
+            ? "\(reference.provider.displayName) lists this board as “\(pending.validation.companyName)”."
+            : "\(reference.provider.displayName) doesn't say which company owns a board, and the board name can differ from the company. Check the postings below and confirm the name."
+    }
 
-                Section {
-                    if pending.validation.sampleTitles.isEmpty {
-                        if reference.provider.reportsUnknownBoards {
-                            Text("No open postings right now. The board is valid and will be checked on each refresh.")
-                                .foregroundStyle(DS.Colors.ink2)
-                        } else {
-                            Text("\(reference.provider.displayName) shows no open postings for “\(reference.slug)”. It can't tell an unknown company ID from one with no openings, so check the ID matches the company's careers page.")
-                                .foregroundStyle(DS.Colors.warning)
-                        }
-                    } else {
-                        ForEach(pending.validation.sampleTitles, id: \.self) { title in
-                            Text(title)
-                        }
-                    }
-                } header: {
-                    Text("\(pending.validation.jobCount) open posting\(pending.validation.jobCount == 1 ? "" : "s")")
-                }
+    var body: some View {
+        FormPage {
+            FormCard(note: ownerNote) {
+                FormField(label: "Company", prompt: "Company name", text: $companyName, kind: .name)
             }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-            .background(DS.Colors.ground.ignoresSafeArea())
-            .navigationTitle("Watch this board?")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Watch") {
-                        onConfirm(companyName)
+            FormCard("\(pending.validation.jobCount) open posting\(pending.validation.jobCount == 1 ? "" : "s")") {
+                if pending.validation.sampleTitles.isEmpty {
+                    if reference.provider.reportsUnknownBoards {
+                        ApplicationStateLine(text: "No open postings right now. The board is valid and will be checked on each refresh.").formRowFrame()
+                    } else {
+                        ApplicationStateLine(
+                            text: "\(reference.provider.displayName) shows no open postings for “\(reference.slug)”. It can't tell an unknown company ID from one with no openings, so check the ID matches the company's careers page.",
+                            tone: .warning
+                        )
+                        .formRowFrame()
                     }
-                    .disabled(companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } else {
+                    ForEach(Array(pending.validation.sampleTitles.enumerated()), id: \.offset) { index, title in
+                        if index > 0 { Hairline() }
+                        Text(title).typography(.body).foregroundStyle(DS.Colors.ink).formRowFrame()
+                    }
                 }
             }
         }
+        .sheetFrame(
+            "Watch this board?",
+            detail: "\(reference.provider.displayName) · \(reference.slug)",
+            action: SheetAction(title: "Watch", isEnabled: !companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                onConfirm(companyName)
+            }
+        )
         #if os(macOS)
-        .frame(minWidth: 460, minHeight: 420)
+        .frame(minWidth: 480, minHeight: 440)
         #endif
     }
 }

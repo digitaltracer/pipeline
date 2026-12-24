@@ -108,7 +108,12 @@ struct NewApplicationFields: View {
 /// Stage and priority, then everything else in the full form.
 struct NewApplicationStageCard: View {
     @Bindable var viewModel: AddEditApplicationViewModel
+    #if os(macOS)
+    @State private var showsMore = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #endif
 
+    @ViewBuilder
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.ms) {
             Text("Stage").typography(.caption).foregroundStyle(DS.Colors.ink3)
@@ -122,24 +127,40 @@ struct NewApplicationStageCard: View {
                 options: [(Priority.low, "Low"), (.medium, "Medium"), (.high, "High")]
             )
             Hairline()
-            NavigationLink {
-                ManualEntryFormView(viewModel: viewModel)
-                    .navigationTitle("Details")
-            } label: {
-                HStack {
-                    Text("Source, pay, dates and more")
-                        .typography(.body)
-                        .foregroundStyle(DS.Colors.ink)
-                    Spacer()
-                    Icon(.forward, size: 16).foregroundStyle(DS.Colors.ink3)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+            #if os(macOS)
+            Button { withAnimation(DS.Motion.standard(0.3, reduceMotion: reduceMotion)) { showsMore.toggle() } } label: {
+                moreLabel(Icon(.expand, size: 16).rotationEffect(.degrees(showsMore ? 180 : 0)))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("more-fields")
+            #else
+            NavigationLink {
+                FormPage { ManualEntryFormView(viewModel: viewModel, showsBasics: false) }
+                    .background(DS.Colors.ground.ignoresSafeArea())
+                    .navigationTitle("Details")
+            } label: {
+                moreLabel(Icon(.forward, size: 16))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("more-fields")
+            #endif
         }
         .padding(DS.Spacing.md)
         .appCard(cornerRadius: DS.Radius.card, shadow: true)
+        #if os(macOS)
+        if showsMore { ManualEntryFormView(viewModel: viewModel, showsBasics: false).padding(.top, 4) }
+        #endif
+    }
+
+    private func moreLabel(_ icon: some View) -> some View {
+        HStack {
+            Text("Source, pay, dates and more")
+                .typography(.body)
+                .foregroundStyle(DS.Colors.ink)
+            Spacer()
+            icon.foregroundStyle(DS.Colors.ink3)
+        }
+        .frame(minHeight: DS.dense(44, mac: 30))
+        .contentShape(Rectangle())
     }
 }

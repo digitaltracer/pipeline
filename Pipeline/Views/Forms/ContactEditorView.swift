@@ -88,30 +88,16 @@ struct ContactEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: DS.dense(14, mac: 12)) {
-                    identityCard
-                    reachCard
-                    notesCard
-                }
-                .padding(.horizontal, DS.dense(DS.Spacing.margin, mac: 24))
-                .padding(.top, DS.Spacing.sm)
-                .padding(.bottom, DS.Spacing.lg)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .background(DS.Colors.ground.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom) { footer }
-            .navigationTitle(isEditing ? "Edit contact" : "New contact")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
+        FormPage {
+            identityCard
+            reachCard
+            notesCard
         }
+        .sheetFrame(
+            isEditing ? "Edit contact" : "New contact",
+            note: "Only the name is required.",
+            action: SheetAction(title: isEditing ? "Save changes" : "Save contact", isEnabled: isFormValid, run: saveContact)
+        )
         #if os(macOS)
         .frame(minWidth: 520, idealWidth: 560, minHeight: 620)
         #endif
@@ -126,12 +112,12 @@ struct ContactEditorView: View {
     }
 
     private var identityCard: some View {
-        VStack(spacing: 0) {
-            ContactLabeledField(label: "Full name", prompt: "Their name", text: $fullName)
+        FormCard {
+            FormField(label: "Full name", prompt: "Their name", text: $fullName, kind: .name)
             Hairline()
-            ContactLabeledField(label: "Role or title", prompt: "Their job title", text: $title)
+            FormField(label: "Role or title", prompt: "Their job title", text: $title, kind: .name)
             Hairline()
-            ContactLabeledField(label: "Company", prompt: "Where they work", text: $companyName)
+            FormField(label: "Company", prompt: "Where they work", text: $companyName, kind: .name)
             Hairline()
             VStack(alignment: .leading, spacing: 10) {
                 Text("Relationship").typography(.footnote).foregroundStyle(DS.Colors.ink2)
@@ -145,23 +131,20 @@ struct ContactEditorView: View {
                         .accessibilityLabel("Relationship")
                 }
             }
-            .padding(.horizontal, DS.dense(DS.Spacing.md, mac: 14))
-            .padding(.vertical, DS.dense(14, mac: 10))
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 6)
+            .formRowFrame()
         }
-        .appCard(cornerRadius: DS.Radius.card, shadow: true)
     }
 
     private var reachCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            VStack(spacing: 0) {
-                ContactLabeledField(label: "Email", prompt: "name@company.com", text: $email, kind: .email)
+            FormCard {
+                FormField(label: "Email", prompt: "name@company.com", text: $email, kind: .email)
                 Hairline()
-                ContactLabeledField(label: "Phone", prompt: "With country code", text: $phone, kind: .phone)
+                FormField(label: "Phone", prompt: "With country code", text: $phone, kind: .phone)
                 Hairline()
-                ContactLabeledField(label: "LinkedIn URL", prompt: "linkedin.com/in/…", text: $linkedInURL, kind: .url)
+                FormField(label: "LinkedIn URL", prompt: "linkedin.com/in/…", text: $linkedInURL, kind: .url)
             }
-            .appCard(cornerRadius: DS.Radius.card, shadow: true)
             if let emailValidationMessage {
                 ApplicationStateLine(text: emailValidationMessage, tone: .warning).padding(.horizontal, 4)
             }
@@ -169,39 +152,9 @@ struct ContactEditorView: View {
     }
 
     private var notesCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Notes").typography(.footnote).foregroundStyle(DS.Colors.ink2)
-            TextField("", text: $notes, prompt: Text("How you met and what they said").foregroundColor(DS.Colors.ink3), axis: .vertical)
-                .textFieldStyle(.plain)
-                .typography(.body)
-                .foregroundStyle(DS.Colors.ink)
-                .lineLimit(6...12)
-                .accessibilityLabel("Notes")
+        FormCard {
+            FormTextArea(label: "Notes", prompt: "How you met and what they said", text: $notes, lines: 5...12)
         }
-        .padding(.horizontal, DS.dense(DS.Spacing.md, mac: 14))
-        .padding(.vertical, DS.dense(14, mac: 10))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard(cornerRadius: DS.Radius.card, shadow: true)
-    }
-
-    private var footer: some View {
-        VStack(spacing: 10) {
-            Text(normalizedName.isEmpty ? "Only the name is required." : (isEditing ? "Changes save to this contact." : "Only the name is required."))
-                .typography(.caption)
-                .foregroundStyle(DS.Colors.ink3)
-            Button(action: saveContact) {
-                Text(isEditing ? "Save changes" : "Save contact").frame(maxWidth: DS.dense(CGFloat.infinity, mac: 200))
-            }
-                .buttonStyle(.ink)
-                .controlSize(DS.dense(ControlSize.large, mac: .regular))
-                .disabled(!isFormValid)
-                .keyboardShortcut(.defaultAction)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, DS.dense(DS.Spacing.margin, mac: 24))
-        .padding(.top, DS.Spacing.sm)
-        .padding(.bottom, DS.dense(DS.Spacing.sm, mac: 18))
-        .background(DS.Colors.ground)
     }
 
     static let relationships = ["Recruiter", "Hiring manager", "Interviewer", "Referrer", "Other"]
@@ -270,37 +223,5 @@ struct ContactEditorView: View {
     private static func looksLikeValidEmail(_ value: String) -> Bool {
         let pattern = #"^[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}$"#
         return value.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
-    }
-}
-
-/// A label on the left and its field on the right, as on the contact form board.
-private struct ContactLabeledField: View {
-    enum Kind { case text, email, phone, url }
-
-    let label: String
-    let prompt: String
-    @Binding var text: String
-    var kind: Kind = .text
-
-    var body: some View {
-        HStack(spacing: DS.Spacing.ms) {
-            Text(label)
-                .typography(.footnote)
-                .foregroundStyle(DS.Colors.ink2)
-                .frame(width: DS.dense(96, mac: 92), alignment: .leading)
-            TextField("", text: $text, prompt: Text(verbatim: prompt).foregroundColor(DS.Colors.ink3))
-                .textFieldStyle(.plain)
-                .typography(.body)
-                .fontWeight(text.isEmpty ? .regular : .semibold)
-                .foregroundStyle(DS.Colors.ink)
-                .accessibilityLabel(label)
-                #if os(iOS)
-                .keyboardType(kind == .email ? .emailAddress : kind == .phone ? .phonePad : kind == .url ? .URL : .default)
-                .textInputAutocapitalization(kind == .text ? .words : .never)
-                #endif
-                .autocorrectionDisabled(kind != .text)
-        }
-        .padding(.horizontal, DS.dense(DS.Spacing.md, mac: 14))
-        .frame(maxWidth: .infinity, minHeight: DS.dense(52, mac: 38), alignment: .leading)
     }
 }

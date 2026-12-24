@@ -51,35 +51,30 @@ struct ActivityEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(applicationContextLine)
-                        .typography(.footnote)
-                        .foregroundStyle(DesignSystem.Colors.ink2)
-                        .frame(maxWidth: .infinity)
-                    kindPicker
-                    whenCard
-                    if selectedKind == .interview { interviewCard }
-                    if selectedKind == .email { emailCard }
-                    notesCard
-                }
-                .padding(.horizontal, DesignSystem.Spacing.margin)
-                .padding(.vertical, DesignSystem.Spacing.sm)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                #if os(iOS)
+                Text(applicationContextLine)
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+                    .frame(maxWidth: .infinity)
+                #endif
+                kindPicker
+                whenCard
+                if selectedKind == .interview { interviewCard }
+                if selectedKind == .email { emailCard }
+                notesCard
             }
-            .background(DesignSystem.Colors.ground.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom, spacing: 0) { footer }
-            .navigationTitle(navigationTitle)
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                        .foregroundStyle(DesignSystem.Colors.ink2)
-                }
-            }
+            .padding(.horizontal, FormMetrics.margin)
+            .padding(.top, DesignSystem.dense(DesignSystem.Spacing.sm, mac: 4))
+            .padding(.bottom, DesignSystem.Spacing.lg)
         }
+        .sheetFrame(
+            navigationTitle,
+            detail: applicationContextLine,
+            note: footerMessage,
+            action: SheetAction(title: primaryActionTitle, run: saveActivity)
+        )
         #if os(macOS)
         .frame(minWidth: 560, idealWidth: 600, minHeight: 640, idealHeight: 720)
         #endif
@@ -245,26 +240,6 @@ struct ActivityEditorView: View {
         }
         .padding(DesignSystem.Spacing.md)
         .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
-    }
-
-    private var footer: some View {
-        VStack(spacing: DesignSystem.Spacing.sm) {
-            Text(footerMessage)
-                .typography(.footnote)
-                .foregroundStyle(DesignSystem.Colors.ink2)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-            Button { saveActivity() } label: {
-                Text(primaryActionTitle).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.ink)
-            .controlSize(.large)
-            .accessibilityIdentifier("Save Activity")
-        }
-        .padding(.horizontal, DesignSystem.Spacing.margin)
-        .padding(.top, DesignSystem.Spacing.sm)
-        .padding(.bottom, DesignSystem.Spacing.ms)
-        .background(DesignSystem.Colors.ground)
     }
 
     private func formRow<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
