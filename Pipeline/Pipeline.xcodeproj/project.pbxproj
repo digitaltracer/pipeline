@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D70000000000000000000002 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = D70000000000000000000001 /* AppIcon.icon */; };
 		EB000000000000000000001D /* WaitingJobs.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0000000000000000000009 /* WaitingJobs.swift */; };
 		EB000000000000000000001C /* StageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000013 /* StageViews.swift */; };
 		EB000000000000000000009C /* StageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000013 /* StageViews.swift */; };
@@ -346,6 +347,7 @@
 		100000000000000000000001 /* PipelineApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineApp.swift; sourceTree = "<group>"; };
 		100000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		100000000000000000000003 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D70000000000000000000001 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		100000000000000000000004 /* JobApplication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobApplication.swift; sourceTree = "<group>"; };
 		100000000000000000000005 /* InterviewLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterviewLog.swift; sourceTree = "<group>"; };
 		100000000000000000000006 /* SidebarFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarFilter.swift; sourceTree = "<group>"; };
@@ -725,6 +727,7 @@
 			children = (
 				E7000000000000000000000D /* AssistantKit */,
 				100000000000000000000003 /* Assets.xcassets */,
+				D70000000000000000000001 /* AppIcon.icon */,
 				100000000000000000000068 /* ResumeTemplate.json */,
 				100000000000000000000069 /* ResumeFonts */,
 				100000000000000000000074 /* tectonic */,
@@ -1164,6 +1167,7 @@
 			files = (
 				E7000000000000000000000E /* AssistantKit in Resources */,
 				000000000000000000000003 /* Assets.xcassets in Resources */,
+				D70000000000000000000002 /* AppIcon.icon in Resources */,
 				000000000000000000000068 /* ResumeTemplate.json in Resources */,
 				000000000000000000000069 /* ResumeFonts in Resources */,
 				000000000000000000000074 /* tectonic in Resources */,
