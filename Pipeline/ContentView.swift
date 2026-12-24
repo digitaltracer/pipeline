@@ -91,27 +91,15 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             platformContent
-                .blur(radius: onboardingStore.isPresentingIntro ? 4 : 0)
                 .allowsHitTesting(!onboardingStore.isPresentingIntro)
+                .accessibilityHidden(onboardingStore.isPresentingIntro)
 
             if onboardingStore.isPresentingIntro {
-                Color.black.opacity(0.24)
-                    .ignoresSafeArea()
-
-                OnboardingFlowView(
-                    progress: onboardingProgress,
-                    onAction: handleOnboardingAction,
-                    onComplete: {
-                        onboardingStore.completeIntro()
-                    },
-                    onSkip: {
-                        onboardingStore.skipIntro()
-                    }
-                )
-                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                OnboardingFlowView(onAction: handleOnboardingAction, onComplete: { onboardingStore.completeIntro() })
+                    .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.22), value: onboardingStore.isPresentingIntro)
+        .animation(.easeInOut(duration: 0.35), value: onboardingStore.isPresentingIntro)
         .onAppear {
             onboardingStore.presentIntroIfNeeded()
             presentPendingJobImportIfNeeded()

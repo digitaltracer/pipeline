@@ -1,513 +1,550 @@
-import SwiftUI
-import SwiftData
 import PipelineKit
+import SwiftData
+import SwiftUI
 
 private typealias DS = DesignSystem
 
-/// The guided tour: seven full screens on iPhone, one centred panel on Mac.
+private enum FirstRunStep {
+    case opening, save, add, done
+}
+
+/// The first run: an opening, how to save a job from anywhere, then one real application.
 struct OnboardingFlowView: View {
-    let progress: OnboardingProgress
     let onAction: (OnboardingAction) -> Void
     let onComplete: () -> Void
-    let onSkip: () -> Void
 
-    @State private var index = 0
-    @State private var forward = true
+    @State private var stage = LightStage()
+    @State private var step = FirstRunStep.opening
+    @State private var added: JobApplication?
+    @State private var size = CGSize.zero
+    @State private var topInset: CGFloat = 0
+    @State private var isTyping = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let steps = OnboardingStep.allCases
-    private var step: OnboardingStep { steps[index] }
-
     var body: some View {
-        #if os(iOS)
-        VStack(spacing: 0) {
-            page
-            OnboardingFooter(index: index, count: steps.count, onNext: next, onBack: back, onSkip: onSkip)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 14)
-        }
-        .background(DS.Colors.ground.ignoresSafeArea())
-        #else
-        VStack(spacing: 0) {
-            page
-            Hairline()
-            OnboardingFooter(index: index, count: steps.count, onNext: next, onBack: back, onSkip: onSkip)
-                .padding(.horizontal, 28)
-                .padding(.vertical, 16)
-        }
-        .frame(width: 560, height: 660)
-        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).stroke(DS.Colors.line, lineWidth: 1))
-        .shadow(color: .black.opacity(0.18), radius: 30, y: 16)
-        #endif
-    }
-
-    private var page: some View {
-        ScrollView {
-            OnboardingStepPage(step: step, progress: progress, onAction: completeAndRun)
-                .padding(.horizontal, DS.dense(20, mac: 32))
-                .padding(.top, DS.dense(92, mac: 36))
-                .padding(.bottom, DS.Spacing.lg)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        ZStack {
+            FirstRunLight(stage: stage).ignoresSafeArea()
+            content
                 .id(step)
-                .transition(pageTransition)
+                .transition(reduceMotion ? .opacity : .asymmetric(insertion: .firstRunStep.animation(DS.Motion.ease(0.6).delay(0.2)), removal: .opacity.animation(.easeOut(duration: 0.2))))
         }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-
-    private var pageTransition: AnyTransition {
-        if reduceMotion { return .opacity }
-        let edge: Edge = forward ? .trailing : .leading
-        return .asymmetric(
-            insertion: .opacity.combined(with: .offset(x: edge == .trailing ? 24 : -24)),
-            removal: .opacity
-        )
-    }
-
-    private func next() {
-        guard index < steps.count - 1 else { return onComplete() }
-        forward = true
-        withAnimation(DS.Motion.standard(0.35, reduceMotion: reduceMotion)) { index += 1 }
-    }
-
-    private func back() {
-        guard index > 0 else { return }
-        forward = false
-        withAnimation(DS.Motion.standard(0.35, reduceMotion: reduceMotion)) { index -= 1 }
-    }
-
-    private func completeAndRun(_ action: OnboardingAction) {
-        onComplete()
-        onAction(action)
-    }
-}
-
-/// Seven segments, then Next or Finish, then Back and Skip tour.
-private struct OnboardingFooter: View {
-    let index: Int
-    let count: Int
-    let onNext: () -> Void
-    let onBack: () -> Void
-    let onSkip: () -> Void
-
-    private var isFirst: Bool { index == 0 }
-    private var isLast: Bool { index == count - 1 }
-
-    var body: some View {
+        .coordinateSpace(name: FirstRunSpace.name)
+        .environment(\.colorScheme, .dark)
+        .onGeometryChange(for: [CGFloat].self) { [$0.size.width, $0.size.height, $0.safeAreaInsets.top, $0.safeAreaInsets.bottom] } action: { values in
+            topInset = values[2]
+            size = CGSize(width: values[0], height: values[1] + values[2] + values[3])
+            place(animated: false)
+        }
+        .onAppear {
+            stage.reduceMotion = reduceMotion
+            if reduceMotion { stage.settle() } else { stage.replay() }
+        }
+        .onChange(of: isTyping) { place(animated: true) }
         #if os(iOS)
-        VStack(spacing: 0) {
-            indicator.padding(.bottom, 18)
-            Button(isLast ? "Finish" : "Next", action: onNext)
-                .buttonStyle(OnboardingPrimaryStyle())
-            HStack {
-                if !isFirst { Button("Back", action: onBack) }
-                if !isFirst && !isLast { Spacer() }
-                if !isLast { skip }
-            }
-            .buttonStyle(.ghost)
-            .foregroundStyle(DS.Colors.ink2)
-            .padding(.top, 4)
-        }
-        #else
-        HStack(spacing: DS.Spacing.ms) {
-            indicator
-            Spacer()
-            if !isLast { skip.buttonStyle(.ghost) }
-            if !isFirst { Button("Back", action: onBack).buttonStyle(.quiet) }
-            Button(isLast ? "Finish" : "Next", action: onNext)
-                .buttonStyle(.ink)
-                .keyboardShortcut(.defaultAction)
-        }
+        .statusBarHidden()
         #endif
     }
 
-    private var skip: some View {
-        Button("Skip tour", action: onSkip).accessibilityIdentifier("Skip Tour")
-    }
-
-    private var indicator: some View {
-        HStack(spacing: 5) {
-            ForEach(0..<count, id: \.self) { segment in
-                Capsule()
-                    .fill(segment <= index ? DS.Colors.ink : DS.Colors.line2)
-                    .frame(width: DS.dense(22, mac: 16), height: 4)
+    @ViewBuilder
+    private var content: some View {
+        switch step {
+        case .opening:
+            FirstRunOpening(stage: stage, onStart: { go(.save) }, onSkip: onComplete)
+        case .save:
+            #if os(iOS)
+            FirstRunShareStep(onSave: { stage.fly(from: $0, bend: 70) }, onNext: { go(.add) })
+            #else
+            FirstRunBrowserStep(onSetUp: { onComplete(); onAction(.openIntegrations) }, onNext: { go(.add) })
+            #endif
+        case .add:
+            FirstRunAddStep(isTyping: $isTyping, onLater: onComplete) { application, point in
+                added = application
+                stage.fly(from: point, bend: -110)
+                go(.done)
             }
+        case .done:
+            if let added { FirstRunDoneStep(application: added, onFinish: onComplete) }
         }
-        .animation(DS.Motion.ease(0.3), value: index)
-        .accessibilityElement()
-        .accessibilityLabel("Step \(index + 1) of \(count)")
+    }
+
+    private func go(_ next: FirstRunStep) {
+        stage.settle()
+        step = next
+        place(animated: true)
+    }
+
+    /// Where the mark sits for each step, in the coordinates of the whole screen.
+    private func place(animated: Bool) {
+        guard size.width > 0 else { return }
+        stage.size = size
+        let pose: LightStage.Pose
+        switch step {
+        case .opening:
+            let scale = min(1, size.height / DS.dense(844, mac: 760))
+            stage.openingPose = .init(center: CGPoint(x: size.width / 2, y: size.height * DS.dense(0.47, mac: 0.45)), size: DS.dense(326, mac: 350) * scale)
+            pose = .init(center: CGPoint(x: size.width / 2, y: size.height * DS.dense(0.355, mac: 0.335)), size: DS.dense(272, mac: 286) * scale)
+        #if os(macOS)
+        case .save:
+            pose = .init(center: CGPoint(x: FirstRunBrowserStep.leading + 58, y: size.height / 2 - 178), size: 128)
+        #endif
+        default:
+            // The keyboard needs the room, so the mark leaves while someone types.
+            let y = isTyping ? -110 : topInset + FirstRunPage<EmptyView, EmptyView>.markHeight / 2
+            pose = .init(center: CGPoint(x: size.width / 2, y: y), size: 112)
+        }
+        if step != .opening, stage.openingPose != nil { stage.leaveOpening(to: pose) } else { stage.move(to: pose, animated: animated) }
     }
 }
 
-/// The board's 52pt ink button with an 18pt radius.
-private struct OnboardingPrimaryStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(DS.Colors.onInk)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(DS.Colors.ink, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(DS.Motion.ease(0.15), value: configuration.isPressed)
+private enum FirstRunSpace {
+    static let name = "first-run"
+}
+
+private struct FirstRunStepModifier: ViewModifier {
+    let hidden: Bool
+
+    func body(content: Content) -> some View {
+        content.opacity(hidden ? 0 : 1).blur(radius: hidden ? 10 : 0).offset(y: hidden ? 14 : 0)
     }
 }
 
-/// One step: a heading and one real piece of the app with sample data.
-private struct OnboardingStepPage: View {
-    let step: OnboardingStep
-    let progress: OnboardingProgress
-    let onAction: (OnboardingAction) -> Void
+private extension AnyTransition {
+    static var firstRunStep: AnyTransition {
+        .modifier(active: FirstRunStepModifier(hidden: true), identity: FirstRunStepModifier(hidden: false))
+    }
+}
+
+// MARK: - Opening
+
+private struct FirstRunOpening: View {
+    let stage: LightStage
+    let onStart: () -> Void
+    let onSkip: () -> Void
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    private let title = ["See", "every", "job", "through"]
 
     var body: some View {
-        switch step {
-        case .welcome: OnboardingWelcome()
-        case .pipeline: OnboardingStep2()
-        case .focus: OnboardingStep3()
-        case .ai: OnboardingStep4()
-        case .googleCalendar: OnboardingStep5()
-        case .linkedInImport: OnboardingStep6()
-        case .launch: OnboardingSetup(progress: progress, onAction: onAction)
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button("Skip", action: onSkip)
+                    .buttonStyle(.ghost)
+                    .accessibilityLabel("Skip the introduction")
+                    .accessibilityIdentifier("Skip Tour")
+            }
+            Spacer(minLength: 0)
+            VStack(spacing: 14) {
+                HStack(spacing: 9) {
+                    ForEach(title.indices, id: \.self) { index in
+                        Text(title[index]).modifier(FirstRunReveal(shown: shown, delay: Double(index) * 0.09))
+                    }
+                }
+                .font(.system(size: DS.dense(37, mac: 44), weight: .medium))
+                .tracking(-1.2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .foregroundStyle(DS.Colors.ink)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                Text("Your whole search in one line, and a short\nlist each morning of what needs you.")
+                    .firstRunLede()
+                    .modifier(FirstRunReveal(shown: shown, delay: 0.5))
+                Button(action: onStart) {
+                    Text("Get started").frame(maxWidth: DS.dense(.infinity, mac: 120))
+                }
+                .buttonStyle(.ink)
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+                .padding(.top, 18)
+                .modifier(FirstRunReveal(shown: shown, delay: 0.75))
+            }
         }
+        .padding(.horizontal, DS.Spacing.margin)
+        .padding(.top, DS.Spacing.sm)
+        .padding(.bottom, DS.dense(14, mac: 60))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            stage.hurry()
+            shown = true
+        }
+        .task {
+            if !reduceMotion, !voiceOver { try? await Task.sleep(for: .seconds(LightStage.wordsDelay)) }
+            shown = true
+        }
+    }
+}
+
+/// Words rise from below and come into focus one after another.
+private struct FirstRunReveal: ViewModifier {
+    let shown: Bool
+    let delay: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .blur(radius: shown || reduceMotion ? 0 : 12)
+            .offset(y: shown || reduceMotion ? 0 : 90)
+            .animation(reduceMotion ? .easeInOut(duration: 0.2) : DS.Motion.ease(1.25).delay(delay), value: shown)
     }
 }
 
 // MARK: - Steps
 
-private enum OnboardingSample {
-    static let flow: [FlowBar.Segment] = [
-        .init(stage: .saved, count: 6), .init(stage: .applied, count: 9), .init(stage: .interview, count: 3),
-        .init(stage: .offer, count: 1), .init(stage: .reject, count: 4)
-    ]
-
-    /// The coming Thursday at 10:30, so the sample reads naturally in any locale.
-    static var interviewDate: Date {
-        let calendar = Calendar.current
-        let thursday = calendar.nextDate(after: .now, matching: DateComponents(hour: 10, minute: 30, weekday: 5), matchingPolicy: .nextTime)
-        return thursday ?? .now
+private extension View {
+    func firstRunLede() -> some View {
+        font(.system(size: 16)).lineSpacing(3).foregroundStyle(DS.Colors.ink2)
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
     }
 }
 
-private struct OnboardingWelcome: View {
+/// A step under the mark: a heading, one line, the content, then the buttons.
+private struct FirstRunPage<Content: View, Buttons: View>: View {
+    let title: String
+    var detail: String?
+    var showsMark = true
+    @ViewBuilder let content: Content
+    @ViewBuilder let buttons: Buttons
+
+    static var markHeight: CGFloat { DS.dense(150, mac: 190) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 32) {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: DS.Spacing.ms) {
-                    AppMark(side: 44)
-                    Text("Pipeline").typography(.headline).foregroundStyle(DS.Colors.ink)
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: DS.Spacing.lg) {
+                    VStack(spacing: 10) {
+                        Text(title)
+                            .font(.system(size: 30, weight: .semibold)).tracking(-0.8)
+                            .foregroundStyle(DS.Colors.ink)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                        if let detail { Text(detail).firstRunLede() }
+                    }
+                    content
                 }
-                Text("Every application, what it needs next, and how the search is going.")
-                    .typography(.title)
-                    .foregroundStyle(DS.Colors.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, showsMark ? Self.markHeight : DS.Spacing.sm)
+                .padding(.bottom, DS.Spacing.md)
+                .frame(maxWidth: 440)
+                .frame(maxWidth: .infinity)
             }
-            VStack(alignment: .leading, spacing: 10) {
-                OnboardingCaption("One application and where it stands")
-                WelcomeApplicationCard()
-            }
-            VStack(alignment: .leading, spacing: DS.Spacing.ms) {
-                OnboardingCaption("The whole search at a glance")
-                FlowBar(segments: OnboardingSample.flow)
-                HStack(alignment: .top) {
-                    ForEach(OnboardingSample.flow) { segment in
-                        VStack(alignment: .leading, spacing: 1) {
-                            HStack(spacing: 6) {
-                                StageDot(stage: segment.stage)
-                                Text("\(segment.count)").typography(.headline).monospacedDigit().foregroundStyle(DS.Colors.ink)
-                            }
-                            Text(segment.stage.title).typography(.caption).foregroundStyle(DS.Colors.ink3).lineLimit(1).minimumScaleFactor(0.8)
-                        }
-                        if segment.stage != .reject { Spacer(minLength: 4) }
+            .scrollBounceBehavior(.basedOnSize)
+            VStack(spacing: 4) { buttons }
+                .frame(maxWidth: 440)
+        }
+        .padding(.horizontal, DS.Spacing.margin)
+        .padding(.bottom, DS.dense(14, mac: 44))
+    }
+}
+
+#if os(iOS)
+/// A stand-in for the share sheet, to try Save to Pipeline once before needing it.
+private struct FirstRunShareStep: View {
+    let onSave: (CGPoint) -> Void
+    let onNext: () -> Void
+    @State private var saved = false
+    @State private var origin = CGPoint.zero
+    @State private var asking = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        FirstRunPage(
+            title: "Save a job from\nwherever you find it",
+            detail: saved ? "That's all it takes, from LinkedIn,\nSafari or a screenshot." : "Share it, then pick Save to Pipeline. Try it now."
+        ) {
+            VStack(alignment: .leading, spacing: DS.Spacing.lg) {
+                HStack(spacing: DS.Spacing.ms) {
+                    Avatar(name: "Northwind")
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Senior Backend Engineer").typography(.body).fontWeight(.semibold)
+                        Text("Northwind · Remote").typography(.footnote).opacity(0.72)
                     }
                 }
                 .accessibilityElement(children: .combine)
-            }
-        }
-    }
-}
-
-private struct WelcomeApplicationCard: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.md) {
-            HStack(spacing: DS.Spacing.ms) {
-                Avatar(name: "Northwind")
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Senior Backend Engineer").typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
-                    Text("Northwind · Remote").typography(.footnote).foregroundStyle(DS.Colors.ink2)
-                }
-            }
-            StageTrack(stage: .interview, progress: 0.6)
-            Hairline()
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Next").typography(.caption).foregroundStyle(DS.Colors.ink3)
-                Text("Tech round 2 on \(OnboardingSample.interviewDate.formatted(.dateTime.weekday(.wide).hour().minute()))")
-                    .typography(.footnote).fontWeight(.semibold).foregroundStyle(DS.Colors.ink).lineLimit(1)
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, DS.Spacing.md)
-        .padding(.bottom, 14)
-        .appCard(cornerRadius: DS.Radius.card, shadow: true)
-    }
-}
-
-private struct OnboardingStep2: View {
-    var body: some View {
-        OnboardingStepLayout(number: 2, title: "Track everything", detail: "Every job becomes a record with its stage, people and history.") {
-            SampleRow(initial: "Tailspin", title: "Backend Lead", subtitle: "Tailspin · Austin", stage: .interview)
-            SampleRow(initial: "Initech", title: "Platform Engineer", subtitle: "Initech · Berlin", stage: .saved)
-            SampleRow(initial: "Fabrikam", title: "Staff Engineer", subtitle: "Fabrikam · Remote", stage: .applied)
-        }
-    }
-}
-
-private struct SampleRow: View {
-    let initial: String
-    let title: String
-    let subtitle: String
-    let stage: DesignSystem.Stage
-
-    var body: some View {
-        HStack(alignment: .top, spacing: DS.Spacing.ms) {
-            Avatar(name: initial)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
-                Text(subtitle).typography(.footnote).foregroundStyle(DS.Colors.ink2)
-                HStack(spacing: DS.Spacing.sm) {
-                    StageRail(stage: stage)
-                    Text(stage.title).typography(.footnote).fontWeight(.semibold).foregroundStyle(stage.text)
-                }
-                .padding(.top, 4)
-            }
-        }
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) { Hairline() }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct OnboardingStep3: View {
-    var body: some View {
-        OnboardingStepLayout(number: 3, title: "See momentum", detail: "One bar shows where the whole search stands and what is moving.") {
-            VStack(alignment: .leading, spacing: 10) {
-                FlowBar(segments: OnboardingSample.flow)
-                Text("23 applications, by stage").typography(.caption).foregroundStyle(DS.Colors.ink3)
-            }
-            .padding(.vertical, DS.Spacing.md)
-            .overlay(alignment: .bottom) { Hairline() }
-            SampleFigureRow(label: "Submitted this month", value: "14")
-            SampleFigureRow(label: "Interviews", value: "3")
-            SampleFigureRow(label: "Offers", value: "1")
-        }
-    }
-}
-
-private struct SampleFigureRow: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label).typography(.body).foregroundStyle(DS.Colors.ink2)
-            Spacer()
-            Text(value).typography(.headline).monospacedDigit().foregroundStyle(DS.Colors.ink)
-        }
-        .padding(.vertical, 14)
-        .overlay(alignment: .bottom) { Hairline() }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct OnboardingStep4: View {
-    var body: some View {
-        OnboardingStepLayout(number: 4, title: "Use AI deliberately", detail: "AI fills things in. You check them before they count, and it stays optional.", topRule: false) {
-            HStack(spacing: DS.Spacing.sm) {
-                Icon(.link, size: 16).foregroundStyle(DS.Colors.ink3)
-                Text(verbatim: "jobs.lever.co/northwind").typography(.body).foregroundStyle(DS.Colors.ink).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, DS.Spacing.ms)
-            .frame(minHeight: 44)
-            .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous))
-            .padding(.bottom, 4)
-            SampleReadRow(label: "Company", value: "Northwind")
-            SampleReadRow(label: "Location", value: "Remote")
-            SampleReadRow(label: "Pay", value: nil)
-        }
-    }
-}
-
-private struct SampleReadRow: View {
-    let label: String
-    let value: String?
-
-    var body: some View {
-        HStack(spacing: DS.Spacing.sm) {
-            Text(label).typography(.caption).foregroundStyle(DS.Colors.ink3).frame(width: 84, alignment: .leading)
-            if let value {
-                Text(value).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
-                Spacer()
-                Icon(.ai, size: 18).foregroundStyle(DS.Colors.ink2)
-            } else {
-                ShimmerBar(width: 120)
-                Spacer()
-            }
-        }
-        .frame(minHeight: 44)
-        .overlay(alignment: .bottom) { Hairline() }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(value.map { "\(label), \($0), filled from the link" } ?? "\(label), reading")
-    }
-}
-
-private struct OnboardingStep5: View {
-    var body: some View {
-        OnboardingStepLayout(number: 5, title: "Sync interview timing", detail: "Connect Google Calendar and interviews find their application.") {
-            HStack(alignment: .top, spacing: DS.Spacing.ms) {
-                Icon(.today, size: 22).foregroundStyle(DS.Colors.ink).frame(width: 44, height: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Northwind interview").typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
-                    Text(OnboardingSample.interviewDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))
-                        .typography(.footnote).monospacedDigit().foregroundStyle(DS.Colors.ink2)
-                }
-            }
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .bottom) { Hairline() }
-            VStack(alignment: .leading, spacing: DS.Spacing.sm) {
-                Text("Matched to").typography(.caption).foregroundStyle(DS.Colors.ink3)
-                HStack(alignment: .top, spacing: DS.Spacing.ms) {
-                    Avatar(name: "Northwind")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Northwind").typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
-                        HStack(spacing: 6) {
-                            StageDot(stage: .interview)
-                            Text("Tech round 2").typography(.footnote).fontWeight(.semibold).foregroundStyle(DesignSystem.Stage.interview.text)
+                HStack(alignment: .top, spacing: 0) {
+                    action("Copy") { Image(systemName: "doc.on.doc").font(.system(size: 24, weight: .light)) }
+                        .accessibilityHidden(true)
+                    action("Add to\nReading List") { Image(systemName: "eyeglasses").font(.system(size: 24, weight: .light)) }
+                        .accessibilityHidden(true)
+                    Button(action: save) {
+                        action(saved ? "Saved" : "Save to\nPipeline", highlighted: !saved) {
+                            Image("Line/mark").resizable().frame(width: 40, height: 40)
                         }
                     }
+                    .buttonStyle(.plain)
+                    .allowsHitTesting(!saved)
+                    .accessibilityLabel(saved ? "Saved" : "Save to Pipeline")
+                    .accessibilityIdentifier("try-save")
                 }
             }
-            .padding(.vertical, 14)
+            .foregroundStyle(.white)
+            .padding(22)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .bottom) { Hairline() }
+            .background(Color(hex: 0x3A3C43), in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+            .padding(.top, DS.Spacing.md)
+        } buttons: {
+            Button(action: onNext) { Text(saved ? "Next" : "Skip").frame(maxWidth: .infinity) }
+                .buttonStyle(saved ? .ink : .quiet)
+                .controlSize(.large)
+                .accessibilityIdentifier("first-run-next")
+        }
+        .onAppear { asking = true }
+    }
+
+    private func save() {
+        onSave(origin)
+        Task {
+            if !reduceMotion { try? await Task.sleep(for: .seconds(LightStage.flightDuration)) }
+            withAnimation(DS.Motion.standard(0.3, reduceMotion: reduceMotion)) { saved = true }
         }
     }
-}
 
-private struct OnboardingStep6: View {
+    private func action<Glyph: View>(_ title: String, highlighted: Bool = false, @ViewBuilder glyph: () -> Glyph) -> some View {
+        VStack(spacing: 9) {
+            glyph()
+                .foregroundStyle(highlighted ? Color.black : .white)
+                .frame(width: 66, height: 66)
+                .background(highlighted ? .white : .white.opacity(0.14), in: Circle())
+                .background {
+                    if highlighted, !reduceMotion {
+                        Circle().stroke(.white, lineWidth: 2)
+                            .scaleEffect(asking ? 1.45 : 1).opacity(asking ? 0 : 0.6)
+                            .animation(.easeOut(duration: 1.9).repeatForever(autoreverses: false), value: asking)
+                    }
+                }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(FirstRunSpace.name)) } action: { frame in
+                    if highlighted { origin = CGPoint(x: frame.midX, y: frame.midY) }
+                }
+            Text(title)
+                .font(.system(size: 13, weight: highlighted ? .semibold : .regular))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+    }
+}
+#else
+/// On the Mac a job is saved with the browser button.
+private struct FirstRunBrowserStep: View {
+    let onSetUp: () -> Void
+    let onNext: () -> Void
+
+    static let leading: CGFloat = 72
+
     var body: some View {
-        OnboardingStepLayout(number: 6, title: "Unlock referrals", detail: "Import your LinkedIn connections to see who can open a door.") {
-            VStack(alignment: .leading, spacing: DS.Spacing.sm) {
-                Text("At Northwind, you know").typography(.caption).foregroundStyle(DS.Colors.ink3)
-                HStack(alignment: .top, spacing: DS.Spacing.ms) {
-                    ContactInitials(initials: "DO")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Dana Okafor").typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
-                        Text("Former colleague").typography(.footnote).foregroundStyle(DS.Colors.ink2)
+        HStack(spacing: 64) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Save a job without leaving the page")
+                    .font(.system(size: 34, weight: .semibold)).tracking(-0.9)
+                    .foregroundStyle(DS.Colors.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Text("The browser button reads the posting and files it here. Works in Chrome and Safari.")
+                    .font(.system(size: 16)).lineSpacing(3).foregroundStyle(DS.Colors.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    Button("Set up the browser button", action: onSetUp).buttonStyle(.ink).keyboardShortcut(.defaultAction)
+                    Button("Later", action: onNext).buttonStyle(.ghost).accessibilityIdentifier("first-run-next")
+                }
+                .controlSize(.large)
+                .padding(.top, 14)
+            }
+            .frame(width: 330)
+            .padding(.top, 150)
+            page
+        }
+        .padding(.leading, Self.leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .clipped()
+    }
+
+    private var page: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(verbatim: "jobs.lever.co/northwind").font(.system(size: 13)).foregroundStyle(DS.Colors.ink2)
+                    .padding(.horizontal, 14).frame(width: 300, height: 32, alignment: .leading)
+                    .background(DS.Colors.inset, in: Capsule())
+                Spacer()
+                Image("Line/mark").resizable().frame(width: 22, height: 22).foregroundStyle(DS.Colors.onInk)
+                    .frame(width: 34, height: 34)
+                    .background(DS.Colors.ink, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .padding(.horizontal, 16).frame(height: 52)
+            Hairline()
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Senior Backend Engineer").font(.system(size: 22, weight: .semibold)).foregroundStyle(DS.Colors.ink)
+                Text("Northwind · Remote").foregroundStyle(DS.Colors.ink2)
+                ForEach([330, 360, 270, 340, 210], id: \.self) { width in
+                    Capsule().fill(DS.Colors.inset).frame(width: width, height: 9)
+                }
+            }
+            .padding(32)
+            Spacer(minLength: 0)
+        }
+        .frame(width: 560, height: 480, alignment: .topLeading)
+        .background(DS.Colors.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(DS.Colors.line2, lineWidth: 1))
+        .overlay(alignment: .topTrailing) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 11) {
+                    Avatar(name: "Northwind")
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Senior Backend Engineer").font(.system(size: 14, weight: .semibold)).foregroundStyle(DS.Colors.ink)
+                        Text("Northwind · Remote").typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                    }
+                }
+                Text("Save to Pipeline").font(.system(size: 14, weight: .semibold)).foregroundStyle(DS.Colors.onInk)
+                    .frame(maxWidth: .infinity, minHeight: 38).background(DS.Colors.ink, in: Capsule())
+            }
+            .padding(16).frame(width: 260)
+            .background(Color(hex: 0x23252C), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(DS.Colors.line2, lineWidth: 1))
+            .shadow(color: .black.opacity(0.5), radius: 24, y: 16)
+            .padding(.top, 60).padding(.trailing, 14)
+        }
+        .accessibilityHidden(true)
+    }
+}
+#endif
+
+/// Company, role, location and stage: enough for a real record.
+private struct FirstRunAddStep: View {
+    @Binding var isTyping: Bool
+    let onLater: () -> Void
+    let onAdded: (JobApplication, CGPoint) -> Void
+
+    @State private var viewModel = AddEditApplicationViewModel()
+    @State private var origin = CGPoint.zero
+    @State private var errorMessage: String?
+    @FocusState private var focus: Field?
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private enum Field { case company, role, location }
+    private let stages: [ApplicationStatus] = [.saved, .applied, .interviewing]
+
+    var body: some View {
+        FirstRunPage(title: "Now add a real one", detail: isTyping ? nil : "Something you have saved,\napplied to or heard back from.", showsMark: !isTyping) {
+            VStack(spacing: 0) {
+                field("Company", prompt: "Northwind", text: $viewModel.companyName, tag: .company, next: .role)
+                Hairline()
+                field("Role", prompt: "Senior Backend Engineer", text: $viewModel.role, tag: .role, next: .location)
+                Hairline()
+                field("Location", prompt: "Remote", text: $viewModel.location, tag: .location, next: nil)
+            }
+            .appCard(cornerRadius: DS.Radius.card, shadow: false)
+            VStack(spacing: 6) {
+                Text("Where does it stand?").typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                HStack(spacing: DS.Spacing.sm) {
+                    ForEach(stages) { status in
+                        Chip(title: status.displayName, stage: DS.Stage(status), isOn: viewModel.status == status) { viewModel.status = status }
                     }
                 }
             }
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .bottom) { Hairline() }
-            Text("Ask for a referral")
-                .font(.system(size: DS.dense(15, mac: 13), weight: .semibold))
+            if let errorMessage {
+                Text(errorMessage).typography(.footnote).foregroundStyle(DS.Colors.destructive).multilineTextAlignment(.center)
+            }
+        } buttons: {
+            Button(action: add) { Text("Add it").frame(maxWidth: .infinity) }
+                .buttonStyle(.ink)
+                .controlSize(.large)
+                .disabled(!viewModel.isValid)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("first-run-add")
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(FirstRunSpace.name)) } action: { origin = CGPoint(x: $0.midX, y: $0.midY) }
+            Button("I'll do this later", action: onLater)
+                .buttonStyle(.ghost)
+        }
+        #if os(iOS)
+        .onChange(of: focus) { _, field in
+            withAnimation(DS.Motion.standard(0.4, reduceMotion: reduceMotion)) { isTyping = field != nil }
+        }
+        #endif
+    }
+
+    private func field(_ label: String, prompt: String, text: Binding<String>, tag: Field, next: Field?) -> some View {
+        HStack(spacing: DS.Spacing.ms) {
+            Text(label).typography(.body).foregroundStyle(DS.Colors.ink3).frame(width: 78, alignment: .leading)
+            TextField(label, text: text, prompt: Text(prompt).foregroundColor(DS.Colors.ink3))
+                .textFieldStyle(.plain)
+                .font(.system(size: DS.dense(16, mac: 14), weight: .medium))
                 .foregroundStyle(DS.Colors.ink)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
-                .padding(.vertical, 14)
-                .accessibilityHidden(true)
+                .focused($focus, equals: tag)
+                .submitLabel(next == nil ? .done : .next)
+                .onSubmit { focus = next }
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("first-run-\(label.lowercased())")
+        }
+        .padding(.horizontal, DS.Spacing.md)
+        .frame(minHeight: DS.dense(54, mac: 44))
+    }
+
+    private func add() {
+        focus = nil
+        do {
+            onAdded(try viewModel.save(context: modelContext).application, origin)
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 }
 
-/// Step N, the title, one sentence, then the sample between hairlines.
-private struct OnboardingStepLayout<Content: View>: View {
-    let number: Int
-    let title: String
-    let detail: String
-    var topRule = true
-    @ViewBuilder let content: Content
+/// The new application with its stage lit, and what comes next for it.
+private struct FirstRunDoneStep: View {
+    let application: JobApplication
+    let onFinish: () -> Void
+
+    private var next: String {
+        if let next = ApplicationNext(application) { return next.title }
+        return application.status == .interviewing ? "Add the interview time" : "Apply, or set a date to decide"
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Step \(number)").typography(.caption).foregroundStyle(DS.Colors.ink3)
-                Text(title).typography(.largeTitle).foregroundStyle(DS.Colors.ink)
-                Text(detail).typography(.body).foregroundStyle(DS.Colors.ink2).fixedSize(horizontal: false, vertical: true)
+        FirstRunPage(title: "\(application.companyName) is in") {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: DS.Spacing.ms) {
+                    Avatar(name: application.companyName)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(application.role).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                        Text("\(application.companyName) · \(application.location)").typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                    }
+                    .lineLimit(1)
+                }
+                if let stage = DS.Stage(application.status) { StageTrack(stage: stage) }
+                Hairline()
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("Next").typography(.caption).foregroundStyle(DS.Colors.ink3)
+                    Text(next).typography(.footnote).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                }
             }
-            VStack(alignment: .leading, spacing: 0) {
-                if topRule { Hairline() }
-                content
-            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .appCard(cornerRadius: DS.Radius.card, shadow: false)
+            Text("That's all the setup there is. Your resume, AI key and calendar can wait until you need them.")
+                .font(.system(size: 15)).lineSpacing(3).foregroundStyle(DS.Colors.ink2)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        } buttons: {
+            Button(action: onFinish) { Text("Go to Today").frame(maxWidth: .infinity) }
+                .buttonStyle(.ink)
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("first-run-finish")
         }
     }
 }
 
-private struct OnboardingCaption: View {
-    let text: String
-    init(_ text: String) { self.text = text }
+// MARK: - Shared pieces
 
-    var body: some View {
-        Text(text).typography(.section).foregroundStyle(DS.Colors.ink3)
-    }
-}
-
-/// The app's mark: the kanban glyph on an ink tile.
+/// The app's mark: a job arriving in the P, the same drawing as the app icon.
 struct AppMark: View {
     let side: CGFloat
 
     var body: some View {
-        Icon(.pipeline, size: side * 0.53, filled: true)
-            .foregroundStyle(DS.Colors.onInk)
-            .frame(width: side, height: side)
-            .background(DS.Colors.ink, in: RoundedRectangle(cornerRadius: side * 0.295, style: .continuous))
-            .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Setup
-
-/// Launch your workspace: four rows that open the real screens.
-private struct OnboardingSetup: View {
-    let progress: OnboardingProgress
-    let onAction: (OnboardingAction) -> Void
-    @Query(sort: \GoogleCalendarAccount.createdAt) private var calendarAccounts: [GoogleCalendarAccount]
-    @Query private var networkImports: [NetworkImportBatch]
-
-    private var hasIntegration: Bool {
-        GoogleCalendarConnection.shared.isConnected(to: calendarAccounts.first) || !networkImports.isEmpty
-    }
-
-    private var rows: [OnboardingSetupRow.Item] {
-        [
-            .init(title: "Add your first application", detail: "Everything else builds on a real one.", isDone: progress.hasApplication, action: .addApplication),
-            .init(title: "Set up AI", detail: "Add a key so job links fill themselves in.", isDone: progress.hasConfiguredAI, action: .openAISettings),
-            .init(title: "Add your resume", detail: "Tailoring and match scores start from it.", isDone: progress.hasSavedResume, action: .openResumeWorkspace),
-            .init(title: "Review integrations", detail: "Sync your calendar and import LinkedIn.", isDone: hasIntegration, action: .openIntegrations)
-        ]
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Launch your workspace").typography(.largeTitle).foregroundStyle(DS.Colors.ink)
-                Text("Four things get the app working for you. Each one opens the real screen.")
-                    .typography(.body).foregroundStyle(DS.Colors.ink2).fixedSize(horizontal: false, vertical: true)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Core setup").typography(.headline).foregroundStyle(DS.Colors.ink)
-                    Spacer()
-                    Text("\(rows.filter(\.isDone).count) of \(rows.count) done").typography(.caption).monospacedDigit().foregroundStyle(DS.Colors.ink3)
-                }
-                ForEach(rows) { item in
-                    OnboardingSetupRow(item: item) { onAction(item.action) }
-                }
-                Text("You do not need to do all of this today.")
-                    .typography(.footnote).foregroundStyle(DS.Colors.ink2).padding(.top, DS.Spacing.ms)
-            }
-        }
+        Image("AppMark").resizable().frame(width: side, height: side).accessibilityHidden(true)
     }
 }
 
@@ -550,5 +587,5 @@ struct OnboardingSetupRow: View {
 }
 
 #Preview {
-    OnboardingFlowView(progress: .preview, onAction: { _ in }, onComplete: {}, onSkip: {})
+    OnboardingFlowView(onAction: { _ in }, onComplete: {})
 }
