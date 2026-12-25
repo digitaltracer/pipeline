@@ -11,6 +11,9 @@ final class InterviewPrepViewModel {
     var personalQuestionHighlights: [InterviewQuestionBankEntry] = []
     var personalHistorySignals: [String] = []
 
+    /// The last prep for each application, so opening the sheet again doesn't ask the AI again.
+    private static var recent: [UUID: (result: InterviewPrepResult, questions: [InterviewQuestionBankEntry], signals: [String])] = [:]
+
     private let application: JobApplication
     private let settingsViewModel: SettingsViewModel
     private let modelContext: ModelContext?
@@ -24,6 +27,9 @@ final class InterviewPrepViewModel {
         self.application = application
         self.settingsViewModel = settingsViewModel
         self.modelContext = modelContext
+        if let last = Self.recent[application.id] {
+            (result, personalQuestionHighlights, personalHistorySignals) = last
+        }
     }
 
     var hasResult: Bool { result != nil }
@@ -84,6 +90,7 @@ final class InterviewPrepViewModel {
                 )
             }
             result = prepResult
+            Self.recent[application.id] = (prepResult, personalQuestionHighlights, personalHistorySignals)
             recordUsage(
                 feature: .interviewPrep,
                 provider: provider,

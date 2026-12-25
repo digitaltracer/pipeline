@@ -1,39 +1,88 @@
 import SwiftUI
 import PipelineKit
 
+/// While a draft is being written: lines where the text will be, what is happening, and Stop.
+struct DraftWriting: View {
+    let message: String
+    let onStop: () -> Void
+
+    var body: some View {
+        VStack(spacing: DesignSystem.Spacing.md) {
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(Array([0.42, 1, 0.94, 0.98, 0.6].enumerated()), id: \.offset) { _, share in
+                    ShimmerBar().scaleEffect(x: share, anchor: .leading)
+                }
+                Spacer(minLength: DesignSystem.Spacing.lg)
+                Text(message).typography(.footnote).foregroundStyle(DesignSystem.Colors.ink2)
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, maxHeight: 360, alignment: .topLeading)
+            .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
+            Button(action: onStop) { Text("Stop").frame(maxWidth: .infinity) }
+                .buttonStyle(.quiet)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, FormMetrics.margin)
+        .padding(.vertical, DesignSystem.Spacing.sm)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// Nothing written: it was stopped, or it failed.
+struct DraftNotWritten: View {
+    let title: String
+    var detail: String?
+    let actionTitle: String
+    let onStart: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            Text(title).typography(.headline).foregroundStyle(DesignSystem.Colors.ink)
+            if let detail {
+                Text(detail).typography(.body).foregroundStyle(DesignSystem.Colors.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+            Button(actionTitle, action: onStart).buttonStyle(.ink).padding(.top, DesignSystem.Spacing.xs)
+        }
+        .padding(.horizontal, FormMetrics.margin + 4)
+        .padding(.vertical, DesignSystem.Spacing.md)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
 struct FollowUpDrafterView: View {
     @State var viewModel: FollowUpDrafterViewModel
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
     @State private var showingLogSentEmail = false
+    @State private var writing: Task<Void, Never>?
+    @State private var isStopped = false
 
     var body: some View {
         Group {
             if viewModel.isLoading {
-                loadingView
+                DraftWriting(message: "Writing a follow-up", onStop: stop)
             } else if viewModel.hasResult {
                 editorView
+            } else if isStopped {
+                DraftNotWritten(title: "Stopped", actionTitle: "Write it", onStart: write)
             } else if let error = viewModel.error {
-                errorView(error)
+                DraftNotWritten(title: "Couldn't write it", detail: error, actionTitle: "Try again", onStart: write)
             } else {
-                emptyView
+                Color.clear
             }
         }
         .sheetFrame(
             "Draft follow-up",
             dismissTitle: "Close",
             tools: viewModel.hasResult ? [
-                SheetTool(title: "Copy", icon: .copy) { viewModel.copyToClipboard() },
-                SheetTool(title: "Mail", icon: .email) {
-                    if let url = viewModel.mailtoURL { openURL(url) }
-                },
-                SheetTool(title: "Regenerate", icon: .refresh, isEnabled: !viewModel.isLoading) { Task { await viewModel.generate() } }
+                SheetTool(title: "Regenerate", icon: .refresh, isEnabled: !viewModel.isLoading, run: write)
             ] : [],
             action: viewModel.hasResult ? SheetAction(title: "Log as sent") { showingLogSentEmail = true } : nil
         )
         #if os(macOS)
         .frame(minWidth: 600, idealWidth: 660, minHeight: 520, idealHeight: 640)
         #endif
+        .task { if !viewModel.hasResult, viewModel.error == nil, writing == nil { write() } }
+        .onDisappear { writing?.cancel() }
         .sheet(isPresented: $showingLogSentEmail) {
             LogSentEmailView(
                 application: viewModel.applicationForLogging,
@@ -43,64 +92,15 @@ struct FollowUpDrafterView: View {
         }
     }
 
-    // MARK: - States
-
-    private var loadingView: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-                .scaleEffect(1.2)
-            Text("Drafting follow-up email...")
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    /// Opening the sheet starts it, so there is no page with only a button.
+    private func write() {
+        isStopped = false
+        writing = Task { await viewModel.generate() }
     }
 
-    private var emptyView: some View {
-        VStack(spacing: 16) {
-            Icon(.email, size: 40)
-                .foregroundColor(DesignSystem.Colors.ink2)
-            Text("Generate a follow-up email")
-                .typography(.headline)
-            Text("AI will draft a professional follow-up email based on your application details and interview history.")
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-
-            if viewModel.daysSinceLastContact > 0 {
-                Text("\(viewModel.daysSinceLastContact) days since last contact")
-                    .typography(.caption)
-                    .foregroundColor(DesignSystem.Colors.warning)
-            }
-
-            Button {
-                Task { await viewModel.generate() }
-            } label: {
-                AppLabel("Draft email", icon: .ai)
-            }
-            .buttonStyle(.ink)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func errorView(_ message: String) -> some View {
-        VStack(spacing: 16) {
-            Icon(.warning, size: 36)
-                .foregroundColor(DesignSystem.Colors.warning)
-            Text(message)
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-            Button {
-                Task { await viewModel.generate() }
-            } label: {
-                AppLabel("Try again", icon: .refresh)
-            }
-            .buttonStyle(.ink)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private func stop() {
+        isStopped = true
+        writing?.cancel()
     }
 
     // MARK: - Editor
@@ -108,55 +108,18 @@ struct FollowUpDrafterView: View {
     private var editorView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                // Subject
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Icon(.article, size: 16)
-                            .foregroundColor(DesignSystem.Colors.ink)
-                        Text("Subject")
-                            .typography(.body).fontWeight(.semibold)
-                            .foregroundColor(DesignSystem.Colors.ink2)
-                    }
-
-                    TextField("Subject", text: $viewModel.editableSubject)
-                        .textFieldStyle(.roundedBorder)
+                FormCard {
+                    FormField(label: "Subject", prompt: "Subject line", text: $viewModel.editableSubject)
+                    Hairline()
+                    FormTextArea(label: "Message", prompt: "What to say", text: $viewModel.editableBody, lines: 8...40)
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .appCard()
-
-                // Body
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Icon(.article, size: 16)
-                            .foregroundColor(DesignSystem.Colors.ink)
-                        Text("Body")
-                            .typography(.body).fontWeight(.semibold)
-                            .foregroundColor(DesignSystem.Colors.ink2)
-                    }
-
-                    TextEditor(text: $viewModel.editableBody)
-                        .typography(.body)
-                        .frame(minHeight: 250)
-                        #if os(macOS)
-                        .scrollContentBackground(.hidden)
-                        .padding(8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(DesignSystem.Colors.inset.opacity(0.5))
-                        )
-                        #endif
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .appCard()
 
                 // Actions
                 HStack(spacing: 12) {
                     Button {
                         viewModel.copyToClipboard()
                     } label: {
-                        AppLabel("Copy to Clipboard", icon: .copy)
+                        AppLabel("Copy", icon: .copy)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.quiet)
@@ -169,17 +132,8 @@ struct FollowUpDrafterView: View {
                         AppLabel("Open in Mail", icon: .email)
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.ink)
+                    .buttonStyle(.quiet)
                 }
-
-                Button {
-                    showingLogSentEmail = true
-                } label: {
-                    AppLabel("Log sent email", icon: .success)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.quiet)
-                .padding(16)
             }
             .padding(20)
         }
@@ -193,34 +147,36 @@ struct ReferralRequestDraftView: View {
 
     @State private var successMessage: String?
     @State private var actionErrorMessage: String?
+    @State private var writing: Task<Void, Never>?
+    @State private var isStopped = false
 
     var body: some View {
         Group {
             if viewModel.isLoading {
-                loadingView
+                DraftWriting(message: "Writing a referral request", onStop: stop)
             } else if viewModel.hasResult {
                 editorView
+            } else if isStopped {
+                DraftNotWritten(title: "Stopped", actionTitle: "Write it", onStart: write)
             } else if let error = viewModel.error {
-                errorView(error)
+                DraftNotWritten(title: "Couldn't write it", detail: error, actionTitle: "Try again", onStart: write)
             } else {
-                emptyView
+                Color.clear
             }
         }
         .sheetFrame(
             "Ask for a referral",
             dismissTitle: "Close",
             tools: viewModel.hasResult ? [
-                SheetTool(title: "Copy", icon: .copy) { viewModel.copyToClipboard() },
-                SheetTool(title: "Mail", icon: .email, isEnabled: viewModel.canSendEmail) {
-                    if let url = viewModel.mailtoURL { openURL(url) }
-                },
-                SheetTool(title: "Regenerate", icon: .refresh, isEnabled: !viewModel.isLoading) { Task { await viewModel.generate() } }
+                SheetTool(title: "Regenerate", icon: .refresh, isEnabled: !viewModel.isLoading, run: write)
             ] : [],
             action: viewModel.hasResult ? SheetAction(title: "Log as sent", run: logReferral) : nil
         )
         #if os(macOS)
         .frame(minWidth: 600, idealWidth: 660, minHeight: 520, idealHeight: 640)
         #endif
+        .task { if !viewModel.hasResult, viewModel.error == nil, writing == nil { write() } }
+        .onDisappear { writing?.cancel() }
         .alert("Referral request", isPresented: Binding(
             get: { successMessage != nil || actionErrorMessage != nil },
             set: { if !$0 { successMessage = nil; actionErrorMessage = nil } }
@@ -231,64 +187,15 @@ struct ReferralRequestDraftView: View {
         }
     }
 
-    private var loadingView: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-                .scaleEffect(1.2)
-            Text("Drafting referral request...")
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    /// Opening the sheet starts it, so there is no page with only a button.
+    private func write() {
+        isStopped = false
+        writing = Task { await viewModel.generate() }
     }
 
-    private var emptyView: some View {
-        VStack(spacing: 16) {
-            Icon(.addContact, size: 40)
-                .foregroundColor(DesignSystem.Colors.ink2)
-            Text("Draft a referral request")
-                .typography(.headline)
-            Text("Pipeline will draft a warm, concise request tailored to the role, company, and your current resume.")
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-
-            if !viewModel.canSendEmail {
-                Text("This connection has no email address yet. You can still draft and copy outreach text.")
-                    .typography(.caption)
-                    .foregroundColor(DesignSystem.Colors.warning)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-            }
-
-            Button {
-                Task { await viewModel.generate() }
-            } label: {
-                AppLabel("Draft request", icon: .ai)
-            }
-            .buttonStyle(.ink)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func errorView(_ message: String) -> some View {
-        VStack(spacing: 16) {
-            Icon(.warning, size: 36)
-                .foregroundColor(DesignSystem.Colors.warning)
-            Text(message)
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-            Button {
-                Task { await viewModel.generate() }
-            } label: {
-                AppLabel("Try again", icon: .refresh)
-            }
-            .buttonStyle(.ink)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private func stop() {
+        isStopped = true
+        writing?.cancel()
     }
 
     private var editorView: some View {
@@ -318,52 +225,17 @@ struct ReferralRequestDraftView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .appCard()
 
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Icon(.article, size: 16)
-                            .foregroundColor(DesignSystem.Colors.ink)
-                        Text("Subject")
-                            .typography(.body).fontWeight(.semibold)
-                            .foregroundColor(DesignSystem.Colors.ink2)
-                    }
-
-                    TextField("Subject", text: $viewModel.editableSubject)
-                        .textFieldStyle(.roundedBorder)
+                FormCard {
+                    FormField(label: "Subject", prompt: "Subject line", text: $viewModel.editableSubject)
+                    Hairline()
+                    FormTextArea(label: "Message", prompt: "What to say", text: $viewModel.editableBody, lines: 8...40)
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .appCard()
-
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Icon(.article, size: 16)
-                            .foregroundColor(DesignSystem.Colors.ink)
-                        Text("Body")
-                            .typography(.body).fontWeight(.semibold)
-                            .foregroundColor(DesignSystem.Colors.ink2)
-                    }
-
-                    TextEditor(text: $viewModel.editableBody)
-                        .typography(.body)
-                        .frame(minHeight: 260)
-                        #if os(macOS)
-                        .scrollContentBackground(.hidden)
-                        .padding(8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(DesignSystem.Colors.inset.opacity(0.5))
-                        )
-                        #endif
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .appCard()
 
                 HStack(spacing: 12) {
                     Button {
                         viewModel.copyToClipboard()
                     } label: {
-                        AppLabel("Copy to Clipboard", icon: .copy)
+                        AppLabel("Copy", icon: .copy)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.quiet)
@@ -376,18 +248,9 @@ struct ReferralRequestDraftView: View {
                         AppLabel("Open in Mail", icon: .email)
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.ink)
+                    .buttonStyle(.quiet)
                     .disabled(!viewModel.canSendEmail)
                 }
-
-                Button {
-                    logReferral()
-                } label: {
-                    AppLabel("Log sent referral", icon: .success)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.quiet)
-                .padding(16)
             }
             .padding(20)
         }
@@ -405,24 +268,77 @@ struct ReferralRequestDraftView: View {
 
 struct CoverLetterEditorView: View {
     @State var viewModel: CoverLetterEditorViewModel
-    @Environment(\.colorScheme) private var colorScheme
+    @State private var writing: Task<Void, Never>?
+    @State private var isStopped = false
+    /// A tone waiting for a yes, because writing again replaces what was edited.
+    @State private var pendingTone: CoverLetterTone?
 
     var body: some View {
-        Group {
-            if viewModel.isLoading && !viewModel.hasResult {
-                loadingView
-            } else if viewModel.hasResult {
-                editorView
-            } else if let error = viewModel.error {
-                errorView(error)
-            } else {
-                emptyView
-            }
+        VStack(spacing: DesignSystem.Spacing.ms) {
+            SegmentedControl(selection: tone, options: CoverLetterTone.allCases.map { ($0, $0.displayName) })
+                .padding(.horizontal, FormMetrics.margin)
+                .disabled(viewModel.isLoading)
+                .accessibilityLabel("Tone")
+            content
         }
-        .sheetFrame("Cover letter", dismissTitle: "Close", tools: viewModel.hasResult ? tools : [])
+        .padding(.top, DesignSystem.dense(DesignSystem.Spacing.sm, mac: 0))
+        .sheetFrame("Cover letter", detail: "\(viewModel.companyName) · \(viewModel.roleTitle)", dismissTitle: "Close", tools: viewModel.hasResult ? tools : [])
         #if os(macOS)
-        .frame(minWidth: 740, idealWidth: 860, minHeight: 620, idealHeight: 760)
+        .frame(minWidth: 640, idealWidth: 720, minHeight: 620, idealHeight: 760)
         #endif
+        .task { if !viewModel.hasResult, viewModel.error == nil, writing == nil { write() } }
+        .confirmationDialog(
+            "Write the letter again?",
+            isPresented: Binding(get: { pendingTone != nil }, set: { if !$0 { pendingTone = nil } }),
+            titleVisibility: .visible,
+            presenting: pendingTone
+        ) { tone in
+            Button("Write a \(tone.displayName.lowercased()) one") { rewrite(in: tone) }
+            Button("Keep this letter", role: .cancel) {}
+        } message: { _ in
+            Text("Your edits are replaced.")
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if viewModel.isLoading {
+            DraftWriting(message: "Writing in \(viewModel.editableTone == .enthusiastic ? "an" : "a") \(viewModel.editableTone.displayName.lowercased()) tone", onStop: stop)
+        } else if viewModel.hasResult {
+            editorView
+        } else if isStopped {
+            DraftNotWritten(title: "Stopped", actionTitle: "Write it", onStart: write)
+        } else if let error = viewModel.error {
+            DraftNotWritten(title: "Couldn't write it", detail: error, actionTitle: "Try again", onStart: write)
+        } else {
+            Color.clear
+        }
+    }
+
+    private var tone: Binding<CoverLetterTone> {
+        Binding(
+            get: { viewModel.editableTone },
+            set: { tone in
+                guard tone != viewModel.editableTone else { return }
+                if viewModel.hasEdits { pendingTone = tone } else { rewrite(in: tone) }
+            }
+        )
+    }
+
+    private func rewrite(in tone: CoverLetterTone) {
+        viewModel.updateTone(tone)
+        write()
+    }
+
+    // Closing the sheet doesn't stop it: the letter is saved with the application when it is done.
+    private func write() {
+        isStopped = false
+        writing = Task { await viewModel.generate() }
+    }
+
+    private func stop() {
+        isStopped = true
+        writing?.cancel()
     }
 
     private var tools: [SheetTool] {
@@ -437,318 +353,44 @@ struct CoverLetterEditorView: View {
             isEnabled: !viewModel.isExportingPDF
         ) { Task { await viewModel.exportPDF() } })
         #endif
-        tools.append(SheetTool(title: "Regenerate all", icon: .refresh, isEnabled: !viewModel.isLoading) { Task { await viewModel.generate() } })
+        tools.append(SheetTool(title: "Regenerate all", icon: .refresh, isEnabled: !viewModel.isLoading, run: write))
         return tools
     }
 
-    private var loadingView: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-                .scaleEffect(1.2)
-            Text("Generating tailored cover letter...")
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var emptyView: some View {
-        VStack(spacing: 18) {
-            Icon(.article, size: 40)
-                .foregroundColor(DesignSystem.Colors.ink2)
-            Text("Generate a tailored cover letter")
-                .typography(.headline)
-
-            Text("Pipeline will use your latest tailored resume when available, fall back to your master resume, and map your experience directly to this job description.")
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 36)
-
-            tonePicker
-                .padding(.horizontal, 24)
-
-            Button {
-                Task { await viewModel.generate() }
-            } label: {
-                AppLabel("Generate cover letter", icon: .ai)
-            }
-            .buttonStyle(.ink)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func errorView(_ message: String) -> some View {
-        VStack(spacing: 16) {
-            Icon(.warning, size: 36)
-                .foregroundColor(DesignSystem.Colors.warning)
-            Text(message)
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-            tonePicker
-                .padding(.horizontal, 32)
-            Button {
-                Task { await viewModel.generate() }
-            } label: {
-                AppLabel("Try again", icon: .refresh)
-            }
-            .buttonStyle(.ink)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
     private var editorView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                headerCard
-                toneCard
-
-                if let error = viewModel.error {
-                    banner(
-                        text: error,
-                        systemImage: "exclamationmark.triangle.fill",
-                        tint: DesignSystem.Colors.warning
-                    )
-                } else if let notice = viewModel.notice {
-                    banner(
-                        text: notice,
-                        systemImage: "checkmark.circle.fill",
-                        tint: DesignSystem.Colors.ink
-                    )
-                }
-
-                sectionCard(
-                    title: "Greeting",
-                    icon: "hand.wave",
-                    isBusy: viewModel.isRegenerating(.greeting)
-                ) {
-                    Task { await viewModel.regenerateSection(.greeting) }
-                } content: {
-                    sectionEditor(
-                        text: Binding(
-                            get: { viewModel.editableGreeting },
-                            set: { viewModel.updateGreeting($0) }
-                        ),
-                        minHeight: 84
-                    )
-                }
-
-                sectionCard(
-                    title: "Hook",
-                    icon: "bolt.fill",
-                    isBusy: viewModel.isRegenerating(.hook)
-                ) {
-                    Task { await viewModel.regenerateSection(.hook) }
-                } content: {
-                    sectionEditor(
-                        text: Binding(
-                            get: { viewModel.editableHookParagraph },
-                            set: { viewModel.updateHookParagraph($0) }
-                        ),
-                        minHeight: 140
-                    )
-                }
-
-                ForEach(Array(viewModel.editableBodyParagraphs.enumerated()), id: \.offset) { index, _ in
-                    sectionCard(
-                        title: "Body Paragraph \(index + 1)",
-                        icon: "text.alignleft",
-                        isBusy: viewModel.isRegenerating(.body(index))
-                    ) {
-                        Task { await viewModel.regenerateSection(.body(index)) }
-                    } content: {
-                        sectionEditor(
-                            text: Binding(
-                                get: { viewModel.editableBodyParagraphs[index] },
-                                set: { viewModel.updateBodyParagraph($0, at: index) }
-                            ),
-                            minHeight: 150
-                        )
-                    }
-                }
-
-                sectionCard(
-                    title: "Closing",
-                    icon: "signature",
-                    isBusy: viewModel.isRegenerating(.closing)
-                ) {
-                    Task { await viewModel.regenerateSection(.closing) }
-                } content: {
-                    sectionEditor(
-                        text: Binding(
-                            get: { viewModel.editableClosingParagraph },
-                            set: { viewModel.updateClosingParagraph($0) }
-                        ),
-                        minHeight: 110
-                    )
-                }
+        FormPage {
+            if let error = viewModel.error, !isStopped {
+                ApplicationStateLine(text: error, tone: .warning)
             }
-            .padding(20)
-        }
-    }
-
-    private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(DesignSystem.Colors.ink.opacity(0.12))
-                        .frame(width: 54, height: 54)
-                    Icon(.resume, size: 24)
-                        .foregroundColor(DesignSystem.Colors.ink)
+            FormCard(note: savedLine) {
+                part("Greeting", .greeting, Binding(get: { viewModel.editableGreeting }, set: viewModel.updateGreeting), lines: 1...4)
+                Hairline()
+                part("Opening", .hook, Binding(get: { viewModel.editableHookParagraph }, set: viewModel.updateHookParagraph))
+                ForEach(viewModel.editableBodyParagraphs.indices, id: \.self) { index in
+                    Hairline()
+                    part("Paragraph \(index + 1)", .body(index), Binding(
+                        get: { viewModel.editableBodyParagraphs.indices.contains(index) ? viewModel.editableBodyParagraphs[index] : "" },
+                        set: { viewModel.updateBodyParagraph($0, at: index) }
+                    ))
                 }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Cover letter generator")
-                        .typography(.headline).fontWeight(.semibold)
-                    Text("For \(viewModel.companyName) · \(viewModel.roleTitle)")
-                        .typography(.body)
-                        .foregroundColor(DesignSystem.Colors.ink2)
-                }
-            }
-
-            HStack(spacing: 10) {
-                if let sourceResumeLabel = viewModel.sourceResumeLabel {
-                    chip(label: sourceResumeLabel, systemImage: "doc.text")
-                }
-
-                if let autosaveStatusText = viewModel.autosaveStatusText {
-                    chip(label: autosaveStatusText, systemImage: "checkmark.circle")
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard()
-    }
-
-    private var toneCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            AppLabel("Tone", icon: .search)
-                .typography(.body).fontWeight(.semibold)
-                .foregroundColor(DesignSystem.Colors.ink2)
-            tonePicker
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard()
-    }
-
-    private var tonePicker: some View {
-        HStack(spacing: 10) {
-            ForEach(CoverLetterTone.allCases) { tone in
-                Button {
-                    viewModel.updateTone(tone)
-                } label: {
-                    VStack(spacing: 6) {
-                        Text(tone.displayName)
-                            .typography(.headline)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                        Text(tone.subtitle)
-                            .typography(.caption)
-                            .foregroundColor(DesignSystem.Colors.ink2)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(
-                                viewModel.editableTone == tone
-                                    ? DesignSystem.Colors.ink.opacity(colorScheme == .dark ? 0.18 : 0.1)
-                                    : DesignSystem.Colors.inset
-                            )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .stroke(
-                                viewModel.editableTone == tone ? DesignSystem.Colors.ink : DesignSystem.Colors.line,
-                                lineWidth: viewModel.editableTone == tone ? 1.5 : 1
-                            )
-                    )
-                }
-                .buttonStyle(.plain)
+                Hairline()
+                part("Closing", .closing, Binding(get: { viewModel.editableClosingParagraph }, set: viewModel.updateClosingParagraph), lines: 2...12)
             }
         }
     }
 
-    private func banner(text: String, systemImage: String, tint: Color) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: systemImage)
-                .foregroundColor(tint)
-            Text(text)
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(tint.opacity(colorScheme == .dark ? 0.14 : 0.09))
+    private func part(_ title: String, _ target: CoverLetterRegenerationTarget, _ text: Binding<String>, lines: ClosedRange<Int> = 3...24) -> some View {
+        let isBusy = viewModel.isRegenerating(target)
+        return FormTextArea(
+            label: isBusy ? "\(title), writing again…" : title, prompt: title, text: text, lines: lines,
+            tool: SheetTool(title: "Write this part again", icon: .refresh, isEnabled: !isBusy) {
+                Task { await viewModel.regenerateSection(target) }
+            }
         )
     }
 
-    private func chip(label: String, systemImage: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: systemImage)
-            Text(label)
-        }
-        .typography(.caption)
-        .foregroundColor(DesignSystem.Colors.ink2)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Capsule().fill(DesignSystem.Colors.inset))
-    }
-
-    private func sectionCard<Content: View>(
-        title: String,
-        icon: String,
-        isBusy: Bool,
-        onRegenerate: @escaping () -> Void,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label(title, systemImage: icon)
-                    .typography(.body).fontWeight(.semibold)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-
-                Spacer()
-
-                Button {
-                    onRegenerate()
-                } label: {
-                    if isBusy {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        AppLabel("Regenerate", icon: .refresh)
-                    }
-                }
-                .buttonStyle(.quiet)
-                .disabled(isBusy || viewModel.isLoading)
-            }
-
-            content()
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard()
-    }
-
-    private func sectionEditor(text: Binding<String>, minHeight: CGFloat) -> some View {
-        TextEditor(text: text)
-            .typography(.body)
-            .frame(minHeight: minHeight)
-            #if os(macOS)
-            .scrollContentBackground(.hidden)
-            .padding(8)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(DesignSystem.Colors.inset.opacity(0.55))
-            )
-            #endif
+    private var savedLine: String? {
+        let parts = [viewModel.sourceResumeLabel.map { "Written from \($0)" }, viewModel.autosaveStatusText].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

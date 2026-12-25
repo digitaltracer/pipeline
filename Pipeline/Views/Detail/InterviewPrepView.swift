@@ -3,18 +3,22 @@ import PipelineKit
 
 struct InterviewPrepView: View {
     @State var viewModel: InterviewPrepViewModel
+    @State private var writing: Task<Void, Never>?
+    @State private var isStopped = false
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {
             if viewModel.isLoading {
-                loadingView
+                DraftWriting(message: "Getting questions, talking points and company notes for this role", onStop: stop)
             } else if let result = viewModel.result {
                 resultView(result)
+            } else if isStopped {
+                DraftNotWritten(title: "Stopped", actionTitle: "Get interview prep", onStart: write)
             } else if let error = viewModel.error {
-                errorView(error)
+                DraftNotWritten(title: "Couldn't get interview prep", detail: error, actionTitle: "Try again", onStart: write)
             } else {
-                emptyView
+                Color.clear
             }
         }
         .sheetFrame(
@@ -22,65 +26,25 @@ struct InterviewPrepView: View {
             dismissTitle: "Close",
             tools: viewModel.hasResult ? [
                 SheetTool(title: "Copy all", icon: .copy, run: copyAll),
-                SheetTool(title: "Regenerate", icon: .refresh, isEnabled: !viewModel.isLoading) { Task { await viewModel.generate() } }
+                SheetTool(title: "Regenerate", icon: .refresh, isEnabled: !viewModel.isLoading, run: write)
             ] : []
         )
         #if os(macOS)
         .frame(minWidth: 560, idealWidth: 640, minHeight: 480, idealHeight: 640)
         #endif
+        .task { if !viewModel.hasResult, viewModel.error == nil, writing == nil { write() } }
+        .onDisappear { writing?.cancel() }
     }
 
-    // MARK: - States
-
-    private var loadingView: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-                .scaleEffect(1.2)
-            Text("Generating interview prep...")
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    /// Opening the sheet starts it, so there is no page with only a button.
+    private func write() {
+        isStopped = false
+        writing = Task { await viewModel.generate() }
     }
 
-    private var emptyView: some View {
-        VStack(spacing: 16) {
-            Icon(.ai, size: 40)
-                .foregroundColor(DesignSystem.Colors.ink2)
-            Text("Generate AI-powered interview prep materials")
-                .typography(.headline)
-            Text("Get likely questions, talking points, and company research tailored to this role.")
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-            Button {
-                Task { await viewModel.generate() }
-            } label: {
-                AppLabel("Generate prep", icon: .ai)
-            }
-            .buttonStyle(.ink)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func errorView(_ message: String) -> some View {
-        VStack(spacing: 16) {
-            Icon(.warning, size: 36)
-                .foregroundColor(DesignSystem.Colors.warning)
-            Text(message)
-                .typography(.body)
-                .foregroundColor(DesignSystem.Colors.ink2)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-            Button {
-                Task { await viewModel.generate() }
-            } label: {
-                AppLabel("Try again", icon: .refresh)
-            }
-            .buttonStyle(.ink)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private func stop() {
+        isStopped = true
+        writing?.cancel()
     }
 
     // MARK: - Result

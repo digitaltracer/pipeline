@@ -35,8 +35,15 @@ final class FollowUpDrafterViewModel {
             self.editableSubject = subject
             self.editableBody = body
             self.result = FollowUpEmailResult(subject: subject, body: body)
+        } else if followUpStep == nil, let last = Self.recent[application.id] {
+            self.editableSubject = last.subject
+            self.editableBody = last.body
+            self.result = last
         }
     }
+
+    /// The last draft for each application, so opening the sheet again doesn't ask the AI again.
+    private static var recent: [UUID: FollowUpEmailResult] = [:]
 
     var hasResult: Bool { result != nil }
 
@@ -110,6 +117,7 @@ final class FollowUpDrafterViewModel {
             result = emailResult
             editableSubject = emailResult.subject
             editableBody = emailResult.body
+            Self.recent[application.id] = emailResult
             try persistDraftIfNeeded(subject: emailResult.subject, body: emailResult.body)
             recordUsage(
                 feature: .followUpDraft,
@@ -520,6 +528,8 @@ final class CoverLetterEditorViewModel {
     var editableClosingParagraph: String = ""
     var lastAutosavedAt: Date?
     var regeneratingTargets = Set<CoverLetterRegenerationTarget>()
+    /// The text was changed by hand, or came from an earlier visit and may have been.
+    private(set) var hasEdits = false
     #if os(macOS)
     var isExportingPDF = false
     #endif
@@ -584,22 +594,26 @@ final class CoverLetterEditorViewModel {
 
     func updateGreeting(_ text: String) {
         editableGreeting = text
+        hasEdits = true
         scheduleAutosave()
     }
 
     func updateHookParagraph(_ text: String) {
         editableHookParagraph = text
+        hasEdits = true
         scheduleAutosave()
     }
 
     func updateBodyParagraph(_ text: String, at index: Int) {
         guard editableBodyParagraphs.indices.contains(index) else { return }
         editableBodyParagraphs[index] = text
+        hasEdits = true
         scheduleAutosave()
     }
 
     func updateClosingParagraph(_ text: String) {
         editableClosingParagraph = text
+        hasEdits = true
         scheduleAutosave()
     }
 
@@ -896,6 +910,7 @@ final class CoverLetterEditorViewModel {
         editableHookParagraph = result.hookParagraph
         editableBodyParagraphs = result.bodyParagraphs
         editableClosingParagraph = result.closingParagraph
+        hasEdits = false
     }
 
     private func applyRegeneratedSection(_ result: CoverLetterSectionRegenerationResult) {
@@ -919,6 +934,7 @@ final class CoverLetterEditorViewModel {
         editableHookParagraph = draft.hookParagraph
         editableBodyParagraphs = draft.bodyParagraphs
         editableClosingParagraph = draft.closingParagraph
+        hasEdits = hasResult
     }
 
     private func scheduleAutosave() {

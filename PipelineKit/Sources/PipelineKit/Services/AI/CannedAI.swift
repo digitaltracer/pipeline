@@ -114,7 +114,8 @@ public final class CannedAI: URLProtocol {
         }
         // Slow enough for the tour to see the waiting state.
         let isTour = !ProcessInfo.processInfo.processName.contains("test")
-        reply(status, body, to: url, after: Self.aiHosts.contains(host) && isTour ? 2 : 0)
+        let wait = max(2, UserDefaults.standard.double(forKey: "uiTestAIDelay"))
+        reply(status, body, to: url, after: Self.aiHosts.contains(host) && isTour ? wait : 0)
     }
 
     private func reply(_ status: Int, _ body: Data, to url: URL, after delay: TimeInterval) {
@@ -150,6 +151,17 @@ public final class CannedAI: URLProtocol {
              "missingSkills": ["Kubernetes in production", "Leading incident response"],
              "summary": "Strong on Go and PostgreSQL. The biggest gap is Kubernetes in production.",
              "gapAnalysis": "Critical: Kubernetes in production. Minor: leading incident response."}
+            """
+        } else if prompt.contains("drafts follow-up emails") {
+            content = """
+            {"subject": "Following up on the backend role", "body": "Dear Hiring Team,\\n\\nThank you for the time last week. The ledger work you described is close to what I do now, and I would like to hear about the next step.\\n\\nBest regards,\\nSam"}
+            """
+        } else if prompt.contains("hookParagraph") {
+            let tone = ["conversational", "enthusiastic"].first { prompt.lowercased().contains("tone: \($0)") } ?? "formal"
+            content = """
+            {"greeting": "Dear hiring team,", "hookParagraph": "This is the \(tone) letter. Six years of payment APIs in Go is the closest match I have to your ledger team.",
+             "bodyParagraphs": ["At Acme I built payment APIs that serve 2M requests a day.", "I also ran PostgreSQL migrations with zero downtime."],
+             "closingParagraph": "I would be glad to talk it through.\\n\\nBest regards,"}
             """
         } else if prompt.contains("Tailwind Traders") {
             // A posting that names a yearly amount gets one read from it.
