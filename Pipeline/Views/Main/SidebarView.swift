@@ -25,25 +25,12 @@ struct SidebarView: View {
     let todayCount: Int
     let discoverCount: Int
     let offeredCount: Int
-    let isOfferComparisonEnabled: Bool
 
     /// Too narrow for names: icons only, with the names as tooltips.
     @State private var isRail = false
 
-    private var canCompareOffers: Bool {
-        offeredCount >= 2 && isOfferComparisonEnabled
-    }
-
     var body: some View {
         VStack(alignment: isRail ? .center : .leading, spacing: 18) {
-            HStack(spacing: 9) {
-                AppMark(side: 26)
-                if !isRail { Text("Pipeline").typography(.headline).foregroundStyle(DS.Colors.ink).lineLimit(1) }
-            }
-            .padding(.horizontal, isRail ? 0 : 6)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Pipeline")
-
             newApplicationButton
 
             VStack(spacing: 2) {
@@ -72,11 +59,14 @@ struct SidebarView: View {
                 SidebarItem(icon: .contacts, title: "Contacts", count: contacts.count, isOn: selectedDestination == .contacts) {
                     selectedDestination = .contacts
                 }
-                SidebarItem(icon: .compareOffers, title: "Compare offers", isOn: selectedDestination == .offerComparison) {
+                SidebarItem(
+                    icon: .compareOffers,
+                    title: "Compare offers",
+                    hint: offeredCount < 2 ? "\(offeredCount) of 2" : nil,
+                    isOn: selectedDestination == .offerComparison
+                ) {
                     selectedDestination = .offerComparison
                 }
-                .disabled(!canCompareOffers)
-                .help(compareOffersHelp)
             }
 
             Spacer(minLength: 0)
@@ -95,32 +85,9 @@ struct SidebarView: View {
         .onGeometryChange(for: Bool.self) { $0.size.width < SidebarMetrics.namesNeed } action: { isRail = $0 }
     }
 
-    @ViewBuilder
     private var newApplicationButton: some View {
-        if isRail {
-            Button { showingAddApplication = true } label: {
-                Icon(.add, size: 16)
-                    .foregroundStyle(DS.Colors.onInk)
-                    .frame(width: 34, height: 34)
-                    .background(DS.Colors.ink, in: Circle())
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .sidebarHandCursor()
-            .help("New application")
-            .accessibilityLabel("New application")
-        } else {
-            Button {
-                showingAddApplication = true
-            } label: {
-                HStack {
-                    Text("New application")
-                    Spacer()
-                    Text("⌘N").fontWeight(.medium).opacity(0.6)
-                }
-            }
-            .buttonStyle(.ink)
-            .sidebarHandCursor()
+        SidebarItem(icon: .newApplication, title: "New application", isOn: false, isOutlined: true) {
+            showingAddApplication = true
         }
     }
 
@@ -134,13 +101,6 @@ struct SidebarView: View {
                 selectedDestination = destination
             }
         }
-    }
-
-    private var compareOffersHelp: String {
-        if offeredCount < 2 {
-            return offeredCount == 1 ? "Needs two offers. You have one." : "Needs two offers."
-        }
-        return isOfferComparisonEnabled ? "Compare offers side by side" : "Configure AI in Settings to compare offers."
     }
 }
 
@@ -163,17 +123,20 @@ private struct SidebarItem: View {
     var count: Int?
     var hint: String?
     let isOn: Bool
+    /// An outline and full ink, for the one row that is an action.
+    var isOutlined = false
     let action: () -> Void
     @State private var isHovering = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.sidebarIsRail) private var isRail
 
-    init(icon: AppIcon, title: String, count: Int? = nil, hint: String? = nil, isOn: Bool, action: @escaping () -> Void) {
+    init(icon: AppIcon, title: String, count: Int? = nil, hint: String? = nil, isOn: Bool, isOutlined: Bool = false, action: @escaping () -> Void) {
         self.icon = icon
         self.title = title
         self.count = count
         self.hint = hint
         self.isOn = isOn
+        self.isOutlined = isOutlined
         self.action = action
     }
 
@@ -195,11 +158,11 @@ private struct SidebarItem: View {
                         Icon(icon, size: 18, filled: isOn)
                     }
                 }
-                .foregroundStyle(isOn ? DS.Colors.ink : DS.Colors.ink2)
+                .foregroundStyle(isStrong ? DS.Colors.ink : DS.Colors.ink2)
                 if !isRail {
                     Text(title)
-                        .font(.system(size: 13.5, weight: isOn ? .semibold : .medium))
-                        .foregroundStyle(isOn ? DS.Colors.ink : DS.Colors.ink2)
+                        .font(.system(size: 13.5, weight: isStrong ? .semibold : .medium))
+                        .foregroundStyle(isStrong ? DS.Colors.ink : DS.Colors.ink2)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     if let trailing {
@@ -216,6 +179,9 @@ private struct SidebarItem: View {
                 if isOn || (isHovering && isEnabled) {
                     RoundedRectangle(cornerRadius: 9, style: .continuous).fill(DS.Colors.inset)
                 }
+                if isOutlined {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(DS.Colors.line2, lineWidth: 1)
+                }
             }
             .opacity(isEnabled ? 1 : 0.5)
             .contentShape(Rectangle())
@@ -228,6 +194,8 @@ private struct SidebarItem: View {
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
         .accessibilityValue(count.map { "\($0)" } ?? "")
     }
+
+    private var isStrong: Bool { isOn || isOutlined }
 
     private var trailing: String? {
         if let hint { return hint }
@@ -257,7 +225,6 @@ struct SidebarView: View {
     let todayCount: Int
     let discoverCount: Int
     let offeredCount: Int
-    let isOfferComparisonEnabled: Bool
 
     var body: some View {
         EmptyView()

@@ -3,34 +3,14 @@ import PipelineKit
 
 private typealias DS = DesignSystem
 
-/// A match score as a number with a short bar; a button when it hasn't been scored, a dash when it is out of date.
+/// A match score, or a dash when there is none or it is out of date.
 private struct MatchCell: View {
     let application: JobApplication
     let score: Int?
-    let onScore: (() -> Void)?
 
     var body: some View {
         if let score {
-            #if os(macOS)
-            HStack(spacing: 9) {
-                bar(score, width: 44)
-                number(score)
-            }
-            .accessibilityElement()
-            .accessibilityLabel("Match \(score) percent")
-            #else
-            VStack(alignment: .trailing, spacing: 5) {
-                number(score)
-                bar(score, width: 30)
-            }
-            .accessibilityElement()
-            .accessibilityLabel("Match \(score) percent")
-            #endif
-        } else if let onScore, application.matchAssessment == nil {
-            Button("Score", action: onScore)
-                .buttonStyle(ChipButtonStyle(isOn: false))
-                .controlSize(.small)
-                .accessibilityLabel("Score the match for \(application.role)")
+            MatchBar(score: score)
         } else {
             Text("–")
                 .typography(.body)
@@ -38,16 +18,38 @@ private struct MatchCell: View {
                 .accessibilityLabel(application.matchAssessment == nil ? "Not scored yet" : "Score out of date")
         }
     }
+}
 
-    private func number(_ score: Int) -> some View {
-        Text("\(score)")
-            .font(.system(size: DS.dense(16, mac: 13), weight: .semibold))
-            .monospacedDigit()
-            .foregroundStyle(DS.Colors.ink)
-    }
+/// The end of the list: how many jobs have no score, and one button that scores them.
+struct PipelineUnscoredRow: View {
+    let applications: [JobApplication]
+    let onScore: ([JobApplication]) async -> Void
+    @State private var isScoring = false
 
-    private func bar(_ score: Int, width: CGFloat) -> some View {
-        ProgressBar(value: Double(score) / 100, height: 4).frame(width: width)
+    var body: some View {
+        HStack(spacing: DS.Spacing.ms) {
+            Text(applications.count == 1 ? "1 job has no score" : "\(applications.count) jobs have no score")
+                .foregroundStyle(DS.Colors.ink2)
+            Spacer(minLength: DS.Spacing.sm)
+            Button {
+                isScoring = true
+                Task {
+                    await onScore(applications)
+                    isScoring = false
+                }
+            } label: {
+                Text(isScoring ? "Scoring…" : (applications.count == 1 ? "Score it" : "Score them"))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(DS.Colors.ink)
+                    .frame(minHeight: DS.dense(44, mac: 32))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isScoring)
+            .accessibilityIdentifier("score-unscored")
+        }
+        .typography(.body)
+        .padding(.top, DS.Spacing.sm)
     }
 }
 
@@ -155,7 +157,6 @@ struct PipelineTableRow: View {
     let score: Int?
     let isSelected: Bool
     let isLast: Bool
-    let onScore: (() -> Void)?
     @State private var isHovering = false
 
     private static let added: RelativeDateTimeFormatter = {
@@ -182,7 +183,7 @@ struct PipelineTableRow: View {
                 text(addedLabel, DS.Colors.ink2)
                     .frame(width: added, alignment: .leading)
             }
-            MatchCell(application: application, score: score, onScore: onScore)
+            MatchCell(application: application, score: score)
                 .frame(width: PipelineColumns.match, alignment: .trailing)
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 48, alignment: .leading)
@@ -230,7 +231,6 @@ struct PipelineListRow: View {
     let application: JobApplication
     let score: Int?
     let isLast: Bool
-    let onScore: (() -> Void)?
 
     var body: some View {
         let summary = PipelineRowSummary(application)
@@ -257,7 +257,7 @@ struct PipelineListRow: View {
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            MatchCell(application: application, score: score, onScore: onScore)
+            MatchCell(application: application, score: score)
         }
         .padding(.vertical, 12)
         .overlay(alignment: .bottom) { Hairline().opacity(isLast ? 0 : 1) }

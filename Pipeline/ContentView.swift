@@ -467,7 +467,7 @@ struct ContentView: View {
                 onboardingStore.muteGuidance()
             },
             header: AnyView(pipelineHeader),
-            onScore: scoreApplication
+            onScore: score
         )
         .background(DesignSystem.Colors.ground.ignoresSafeArea())
         .popMenu($openMenu, anchor: { _ in .options }, items: { pipelineMenus.items(for: $0) })
@@ -538,8 +538,8 @@ struct ContentView: View {
         .padding(.top, DesignSystem.Spacing.sm)
     }
 
-    private func scoreApplication(_ application: JobApplication) {
-        Task {
+    private func score(_ applications: [JobApplication]) async {
+        for application in applications {
             await JobMatchScoringCoordinator.shared.refresh(
                 application: application,
                 modelContext: modelContext,

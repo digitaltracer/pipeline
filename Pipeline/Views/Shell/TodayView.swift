@@ -368,9 +368,6 @@ struct TodayPhoneHeader: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 Spacer()
-                #if os(iOS)
-                PasteImportButton()
-                #endif
                 if canSearch {
                     IconButton(icon: showingSearch ? .close : .search, label: showingSearch ? "Close search" : "Search") {
                         showingSearch.toggle()
@@ -565,7 +562,7 @@ private struct TodayWeeksRead: View {
                 if !insight.body.isEmpty {
                     Text(insight.body).font(.system(size: 12.5)).foregroundStyle(DS.Colors.ink2).fixedSize(horizontal: false, vertical: true)
                 }
-                Button("Open this week", action: onOpen)
+                Button("Open weekly review", action: onOpen)
                     .buttonStyle(.quiet)
                     .padding(.top, 6)
             }

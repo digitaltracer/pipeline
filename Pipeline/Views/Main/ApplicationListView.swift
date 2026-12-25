@@ -21,8 +21,8 @@ struct ApplicationListView: View {
     var onHideOnboardingGuidance: (() -> Void)? = nil
     /// Scrolls with the list on iPhone: the Pipeline title and tabs.
     var header: AnyView? = nil
-    /// Starts match scoring for an unscored application.
-    var onScore: ((JobApplication) -> Void)? = nil
+    /// Scores applications that have no match score.
+    var onScore: (([JobApplication]) async -> Void)? = nil
     @State private var actionErrorMessage: String?
     @State private var rejectionPromptActivity: ApplicationActivity?
     private let detailViewModel = ApplicationDetailViewModel()
@@ -32,6 +32,10 @@ struct ApplicationListView: View {
     #endif
 
     private var applications: [JobApplication] { sections.flatMap(\.applications) }
+
+    private var unscored: [JobApplication] {
+        applications.filter { $0.matchAssessment == nil && $0.status != .rejected && $0.status != .archived }
+    }
 
     private var statusMenuOptions: [ApplicationStatus] {
         let defaults = ApplicationStatus.allCases.sorted { $0.sortOrder < $1.sortOrder }
@@ -118,6 +122,9 @@ struct ApplicationListView: View {
                     }
                 }
             }
+            if let onScore, !unscored.isEmpty {
+                PipelineUnscoredRow(applications: unscored, onScore: onScore)
+            }
         }
         .padding(.horizontal, Self.margin)
     }
@@ -163,14 +170,13 @@ struct ApplicationListView: View {
             currentResumeRevisionID: currentResumeRevisionID,
             preferences: matchPreferences
         )
-        let onScore = onScore.map { start in { start(application) } }
         #if os(macOS)
         return PipelineTableRow(
             application: application, columns: columns, score: score,
-            isSelected: selectedApplication?.id == application.id, isLast: isLast, onScore: onScore
+            isSelected: selectedApplication?.id == application.id, isLast: isLast
         )
         #else
-        return PipelineListRow(application: application, score: score, isLast: isLast, onScore: onScore)
+        return PipelineListRow(application: application, score: score, isLast: isLast)
         #endif
     }
 
@@ -228,23 +234,19 @@ struct ApplicationListView: View {
         Divider()
 
         Menu("Change status") {
-            ForEach(statusMenuOptions) { status in
-                Button {
-                    applyStatus(status, to: application)
-                } label: {
-                    Label(status.displayName, systemImage: status.icon)
-                }
+            Picker("Status", selection: Binding(get: { application.status }, set: { applyStatus($0, to: application) })) {
+                ForEach(statusMenuOptions) { StageMenuLabel(status: $0).tag($0) }
             }
+            .pickerStyle(.inline)
+            .labelsHidden()
         }
 
         Menu("Set priority") {
-            ForEach(Priority.allCases) { priority in
-                Button {
-                    applyPriority(priority, to: application)
-                } label: {
-                    Label(priority.displayName, systemImage: priority.icon)
-                }
+            Picker("Priority", selection: Binding(get: { application.priority }, set: { applyPriority($0, to: application) })) {
+                ForEach(Priority.allCases) { Text($0.displayName).tag($0) }
             }
+            .pickerStyle(.inline)
+            .labelsHidden()
         }
 
         Divider()

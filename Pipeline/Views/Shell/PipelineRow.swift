@@ -3,7 +3,7 @@ import PipelineKit
 
 private typealias DS = DesignSystem
 
-/// One of a contact's applications: initial, role, company and place, the rail with its state, and the match ring.
+/// One of a contact's applications: initial, role, company and place, its stage, and the match ring.
 struct PipelineRow: View {
     let application: JobApplication
     let score: Int?
@@ -79,7 +79,7 @@ struct PipelineRow: View {
     private var status: some View {
         HStack(spacing: DS.Spacing.sm) {
             if let stage = summary.stage {
-                StageRail(stage: stage, reached: summary.reached)
+                StageDot(stage: stage)
             } else {
                 Circle().fill(DS.Colors.line2).frame(width: 8, height: 8)
             }

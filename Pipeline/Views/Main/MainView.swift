@@ -119,14 +119,6 @@ struct MainView: View {
         applications.filter { $0.status == .offered }
     }
 
-    private var isOfferComparisonEnabled: Bool {
-        #if DEBUG
-        // The tour runs without an API key; it still opens Compare offers so the screen can be checked.
-        if UITestSupport.usesIsolatedStore { return true }
-        #endif
-        return settingsViewModel.canResearchWeb
-    }
-
     /// Things to do now, the count beside Today in the sidebar.
     private var todayCount: Int {
         TodayAgenda(
@@ -254,8 +246,8 @@ struct MainView: View {
                     onHideOnboardingGuidance: {
                         onboardingStore.muteGuidance()
                     },
-                    onScore: { application in
-                        Task {
+                    onScore: { applications in
+                        for application in applications {
                             await JobMatchScoringCoordinator.shared.refresh(
                                 application: application,
                                 modelContext: modelContext,
@@ -365,17 +357,10 @@ struct MainView: View {
     private var contactsColumn: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("Contacts")
-                        .typography(.title)
-                        .foregroundStyle(DesignSystem.Colors.ink)
-                    Text(ContactsFormat.countLine(
-                        total: filteredContactRows.count,
-                        live: filteredContactRows.filter { ContactsFormat.isLive($0.contact) }.count
-                    ))
-                    .typography(.caption)
-                    .foregroundStyle(DesignSystem.Colors.ink2)
-                    Spacer()
+                MacPageHeader(title: "Contacts", detail: ContactsFormat.countLine(
+                    total: filteredContactRows.count,
+                    live: filteredContactRows.filter { ContactsFormat.isLive($0.contact) }.count
+                )) {
                     Button { showingAddContact = true } label: {
                         HStack(spacing: 6) {
                             Icon(.addContact, size: 14)
@@ -383,13 +368,12 @@ struct MainView: View {
                         }
                     }
                     .buttonStyle(.quiet)
-                    .controlSize(.small)
                     .help("New contact")
                 }
                 InsetField(icon: .search, prompt: "Search name, company or role", text: $searchText)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 22)
+            .padding(.horizontal, MacPage.margin)
+            .padding(.top, MacPage.top)
             .padding(.bottom, 8)
 
             ContactsListView(
@@ -438,8 +422,7 @@ struct MainView: View {
             )[.all] ?? 0,
             todayCount: todayCount,
             discoverCount: DiscoveryCoordinator.shared.newPostingCount,
-            offeredCount: offeredApplications.count,
-            isOfferComparisonEnabled: isOfferComparisonEnabled
+            offeredCount: offeredApplications.count
         )
         .toolbar(removing: onboardingStore.isPresentingIntro || usesRail ? .sidebarToggle : nil)
         .navigationSplitViewColumnWidth(min: usesRail ? SidebarMetrics.railWidth : 200, ideal: usesRail ? SidebarMetrics.railWidth : 232, max: usesRail ? SidebarMetrics.railWidth : 280)

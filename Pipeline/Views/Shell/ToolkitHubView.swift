@@ -74,7 +74,6 @@ struct ToolkitHubView: View {
             NavigationLink(value: MainDestination.offerComparison) {
                 ToolkitRow(icon: .compareOffers, title: "Compare offers", subtitle: offersSubtitle)
             }
-            .disabled(offeredCount < 2)
         }
         .buttonStyle(.plain)
         .appCard(cornerRadius: DS.Radius.card, shadow: true)
@@ -161,7 +160,6 @@ private struct ToolkitRow: View {
     let icon: AppIcon
     let title: String
     let subtitle: String
-    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         CardRow {
@@ -171,11 +169,8 @@ private struct ToolkitRow: View {
                 Text(subtitle).typography(.body).foregroundStyle(DS.Colors.ink2).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if isEnabled {
-                Icon(.forward, size: 16).foregroundStyle(DS.Colors.ink3)
-            }
+            Icon(.forward, size: 16).foregroundStyle(DS.Colors.ink3)
         }
-        .opacity(isEnabled ? 1 : 0.5)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

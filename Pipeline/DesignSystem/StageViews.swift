@@ -129,25 +129,3 @@ struct StageTrack: View {
         return 0
     }
 }
-
-/// The small track for rows: one segment per stage reached, in the current stage's colour.
-struct StageRail: View {
-    let stage: DesignSystem.Stage
-    /// Stages reached; needed for a rejection, otherwise taken from the stage.
-    var reached: Int?
-
-    private var count: Int { reached ?? min(stage.rawValue + 1, 4) }
-
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(0..<4, id: \.self) { index in
-                Capsule()
-                    .fill(index < count ? stage.fill : DS.Colors.line2)
-                    .frame(height: 4)
-            }
-        }
-        .frame(width: 56)
-        .animation(DS.Motion.ease(0.5), value: count)
-        .accessibilityHidden(true)
-    }
-}
