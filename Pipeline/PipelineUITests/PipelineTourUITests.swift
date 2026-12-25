@@ -42,9 +42,13 @@ final class PipelineTourUITests: XCTestCase {
 
     /// Opens an old section name in the new navigation: Insights tabs, Pipeline filters and Toolkit rows.
     private func open(_ section: String) {
-        let insights = ["Dashboard": "Search", "Weekly Digest": "This week", "Cost Center": "AI spend"]
+        let insights = ["Dashboard": "Overview", "Weekly Digest": "Weekly review"]
         switch section {
-        case "Dashboard", "Weekly Digest", "Cost Center":
+        case "Cost Center":
+            openToolkitRow("AI providers")
+            _ = scrollTo(app.buttons["ai-spend"].firstMatch, limit: 6)
+            tap(app.buttons["ai-spend"].firstMatch, "AI spend row", timeout: 4)
+        case "Dashboard", "Weekly Digest":
             tab("insights")
             tap(app.buttons["segment-\(insights[section] ?? "")"].firstMatch, "\(section) segment", timeout: 4)
         case "Upcoming", "Today":
@@ -380,12 +384,11 @@ extension PipelineTourUITests {
         }
         open("Dashboard")
         pages("dashboard")
-        // Re-tapping the tab returns to the top, where the window chips are. The rate rolls to the cycle's figure.
+        // Re-tapping the tab returns to the top, where the period menu is.
         tab("insights")
-        if button("window-This cycle").waitForExistence(timeout: 4), choose("window-This cycle") {
-            shot("dashboard-this-cycle-rolling")
-            sleep(1)
-            shot("dashboard-this-cycle")
+        if button("insights-period").waitForExistence(timeout: 4), choose("insights-period") {
+            shot("dashboard-period-menu")
+            if choose("menu-This cycle") { shot("dashboard-this-cycle") }
         }
         for section in ["Weekly Digest", "Cost Center", "Upcoming", "Integrations", "Discover"] {
             open(section)
@@ -622,11 +625,7 @@ extension PipelineTourUITests {
             pages("weekly-digest-generated")
         }
         open("Integrations")
-        let linkedIn = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'LinkedIn'")).firstMatch
-        if scrollTo(linkedIn, limit: 4) {
-            linkedIn.tap()
-            pages("integrations-linkedin")
-        }
+        pages("integrations")
         open("Cost Center")
         pages("cost-center")
         if scrollTo(button("prices-per-million"), limit: 6), choose("prices-per-million") {
@@ -675,10 +674,7 @@ extension PipelineTourUITests {
         }
         if scrollTo(button("add-note"), limit: 6), choose("add-note") { pages("document-note"); _ = choose("Cancel") }
         applicationTab("Overview")
-        if scrollTo(button("Manual"), limit: 6), choose("Manual") {
-            shot("application-manual-tasks")
-            if choose("Add task") { pages("application-add-task"); _ = choose("Cancel") }
-        }
+        if scrollTo(button("Add task"), limit: 6), choose("Add task") { pages("application-add-task"); _ = choose("Cancel") }
         applicationTab("People")
         let research = button("Research")
         if scrollTo(research, limit: 8), choose("Research") {
@@ -812,13 +808,9 @@ extension PipelineTourUITests {
         let prep = button("Open prep plan")
         if scrollTo(prep, limit: 3) { shot("application-job-match-expanded") }
         applicationTab("Overview")
-        let manual = button("Manual")
-        if scrollTo(manual, limit: 8), choose("Manual") {
-            let task = button("Add task")
-            if scrollTo(task, limit: 3), choose("Add task") {
-                pages("application-add-task")
-                _ = choose("Cancel")
-            }
+        if scrollTo(button("Add task"), limit: 8), choose("Add task") {
+            pages("application-add-task")
+            _ = choose("Cancel")
         }
         applicationTab("People")
         let research = button("Research")
@@ -844,7 +836,7 @@ extension PipelineTourUITests {
             _ = choose("Cancel")
         }
         applicationTab("Overview")
-        if scrollTo(button("Manual"), limit: 8), choose("Manual"), scrollTo(button("Add task"), limit: 3), choose("Add task") {
+        if scrollTo(button("Add task"), limit: 8), choose("Add task") {
             shot("date-field-due-empty")
             if choose("date-field-Due date") {
                 shot("date-sheet-due")
@@ -973,6 +965,10 @@ extension PipelineTourUITests {
         tap(app.buttons["Add to today"].firstMatch, "Add to today")
         XCTAssertTrue(app.staticTexts["Do now"].firstMatch.waitForExistence(timeout: 3), "the job was not added to today")
         shot("today-after-adding")
+        // This sample has enough posted pay for the line of dots.
+        tab("insights")
+        if button("insights-period").waitForExistence(timeout: 4), choose("insights-period") { _ = choose("menu-This cycle") }
+        pages("insights-busy")
         app.terminate()
         try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-uiTestNoApplications"])
         XCTAssertTrue(app.buttons["Add a job"].firstMatch.waitForExistence(timeout: 12))
@@ -1069,9 +1065,7 @@ extension PipelineTourUITests {
           {"type": "task", "match": {"company": "Fabrikam"}, "title": "Send times for a call"}]}
         ```
         """
-        tab("today")
-        shot("today-paste-button")
-        if tap(button("paste-import"), "paste button") {
+        if choose("add-item"), scrollTo(button("paste-import"), limit: 6), tap(button("paste-import"), "paste button") {
             if button("import-apply").waitForExistence(timeout: 6) { shot("import-pasted") }
             _ = choose("Cancel")
         }
@@ -1086,6 +1080,34 @@ extension PipelineTourUITests {
 
         sleep(1)
         if choose("add-item"), scrollTo(button("paste-import"), limit: 6) { shot("add-application-paste-row") }
+    }
+
+    /// Drafts start when their sheet opens, and opening one again shows the same text without another call.
+    func testDraftsWriteThemselves() throws {
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-uiTestCannedAI", "-uiTestAIDelay", "7"])
+        tab("pipeline")
+        guard tap(row("Northwind"), "Northwind"), choose("AI tools"), choose("Follow up") else { return }
+        XCTAssertTrue(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 4), "it did not start on its own")
+        shot("draft-follow-up-writing")
+        XCTAssertTrue(choose("Stop") && app.buttons["Write it"].firstMatch.waitForExistence(timeout: 2), "Stop did not stop it")
+        shot("draft-follow-up-stopped")
+        XCTAssertTrue(choose("Write it"))
+        let body = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'The ledger work you described'")).firstMatch
+        XCTAssertTrue(body.waitForExistence(timeout: 14), "no follow-up was written")
+        shot("draft-follow-up")
+        XCTAssertTrue(choose("Close") && choose("AI tools") && choose("Follow up"))
+        XCTAssertTrue(body.waitForExistence(timeout: 1.5), "opening it again asked for a new draft")
+        XCTAssertTrue(choose("Close") && choose("AI tools") && choose("Cover letter"))
+        XCTAssertTrue(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 4), "the letter did not start on its own")
+        shot("draft-letter-writing")
+        func letter(_ tone: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'This is the \(tone) letter'")).firstMatch
+        }
+        XCTAssertTrue(letter("formal").waitForExistence(timeout: 14), "no letter was written")
+        shot("draft-letter")
+        XCTAssertTrue(choose("segment-Enthusiastic"))
+        XCTAssertTrue(letter("enthusiastic").waitForExistence(timeout: 14), "a new tone did not rewrite the letter")
+        shot("draft-letter-enthusiastic")
     }
 
     /// A pasted link keeps the posting's full text, and the saved job is scored without a tap. AI replies are canned.
@@ -1107,7 +1129,7 @@ extension PipelineTourUITests {
         XCTAssertTrue(scored.waitForExistence(timeout: 20), "the new job was not scored on its own")
         shot("scored-on-its-own")
         // The sample jobs without a description stay unscored and cost nothing.
-        XCTAssertTrue(app.buttons["Score the match for Backend Engineer"].firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '2 jobs have no score'")).firstMatch.exists)
         // Coming back to the app asks for another pass, which must find nothing to do.
         XCUIDevice.shared.press(.home)
         sleep(1)
@@ -1858,7 +1880,7 @@ extension PipelineTourUITests {
 
     /// Opens an old section name in the new sidebar: Insights tabs, Pipeline filters and the Toolkit group.
     private func macSection(_ name: String) -> Bool {
-        let insights = ["Dashboard": "Search", "Weekly Digest": "This week", "Cost Center": "AI spend"]
+        let insights = ["Dashboard": "Overview", "Weekly Digest": "Weekly review"]
         let filters = ["All Applications", "Saved", "Applied", "Interviewing", "Offered", "Rejected", "Archived"]
         if let segment = insights[name] {
             return macSidebarRow("Insights") && macClick("segment-\(segment)")
@@ -2011,7 +2033,7 @@ extension PipelineTourUITests {
         try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme])
         guard window.waitForExistence(timeout: 12) else { XCTFail("Missing sample app window"); return }
         for name in ["Today", "Dashboard", "Weekly Digest", "Discover", "All Applications", "Saved",
-                     "Applied", "Interviewing", "Offered", "Rejected", "Archived", "Contacts", "Resume", "Prep", "Cost Center"] {
+                     "Applied", "Interviewing", "Offered", "Rejected", "Archived", "Contacts", "Resume", "Prep"] {
             guard macSection(name) else { continue }
             macPages(name.lowercased().replacingOccurrences(of: " ", with: "-"))
             switch name {
@@ -2022,7 +2044,7 @@ extension PipelineTourUITests {
             case "Contacts": macContacts()
             case "Resume":
                 if macClick("Preview") { macPages("resume-preview") }
-                if macClick("History") { macPages("resume-history"); macDismiss() }
+                if macClick("resume-more"), macMenuItem("History") { macPages("resume-history"); macDismiss() }
             case "Prep": macPrep()
             default: break
             }
@@ -2286,7 +2308,7 @@ extension PipelineTourUITests {
             if linked.exists { linked.click(); macPages("integrations-linkedin") }
         }
         if macSection("Weekly Digest"), macClick("Generate now") { macPages("weekly-digest-generated") }
-        if macSection("Resume"), macClick("Add Skill") { macPages("resume-add-skill"); macDismiss() }
+        if macSection("Resume"), macClick("resume-more"), macMenuItem("Add a skill") { macPages("resume-add-skill"); macDismiss() }
         if macSection("All Applications"), macOpenRow("Northwind") {
             if macShowAllSections() { macPages("application-all-sections", x: 0.87) }
             for (labels, name, tab) in [(["Open prep plan"], "linked-prep", "Match"), (["Manage"], "manage-contacts", "People"),
@@ -2321,7 +2343,7 @@ extension PipelineTourUITests {
                 }
             }
             _ = macClick("segment-Overview")
-            if macClick("Manual"), macClick("Add task") { macPages("new-task"); macDismiss() }
+            if macClick("Add task") { macPages("new-task"); macDismiss() }
         }
         app.terminate()
     }
@@ -2347,7 +2369,7 @@ extension PipelineTourUITests {
             macDismiss()
         }
         _ = macClick("segment-Overview")
-        if macClick("Manual"), macClick("Add task") {
+        if macClick("Add task") {
             macShot("date-field-due-empty")
             if macClick("date-field-Due date"), popover.waitForExistence(timeout: 3) {
                 macShot("date-popover-due", target: popover)
@@ -2405,6 +2427,11 @@ extension PipelineTourUITests {
             row.click()
             usleep(400_000)
             macPages("settings-" + pane, target: settings)
+            if pane == "aiProvider", settings.buttons["ai-spend"].firstMatch.exists {
+                settings.buttons["ai-spend"].firstMatch.click()
+                usleep(400_000)
+                macPages("settings-ai-spend", target: settings)
+            }
             if pane == "privacy" {
                 let policy = settings.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Privacy policy'")).firstMatch
                 if policy.exists {
@@ -2478,7 +2505,7 @@ extension PipelineTourUITests {
         }
         macPoint(window, 0.88, 0.67).scroll(byDeltaX: 0, deltaY: -12000)
         for _ in 0..<8 {
-            if macClick("Manual"), macClick("Add task") {
+            if macClick("Add task") {
                 macPages("new-task")
                 macDismiss()
                 break

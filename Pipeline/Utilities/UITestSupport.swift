@@ -203,8 +203,8 @@ enum UITestSupport {
             let date = Calendar.current.date(byAdding: .day, value: days, to: Date()) ?? Date()
             return Calendar.current.date(bySettingHour: hour, minute: 30, second: 0, of: date) ?? date
         }
-        func saved(_ company: String, _ role: String, score: Int, savedDaysAgo: Int, deadline: Date? = nil) {
-            let application = JobApplication(companyName: company, role: role, location: "Remote", jobDescription: "\(role) at \(company).")
+        func saved(_ company: String, _ role: String, score: Int, savedDaysAgo: Int, pay: Int, deadline: Date? = nil) {
+            let application = JobApplication(companyName: company, role: role, location: "Remote", jobDescription: "\(role) at \(company).", salaryMin: pay, salaryMax: pay)
             application.createdAt = day(-savedDaysAgo)
             application.applicationDeadline = deadline
             application.matchAssessment = JobMatchAssessment(
@@ -216,14 +216,14 @@ enum UITestSupport {
             )
             context.insert(application)
         }
-        saved("Acme", "Product Designer", score: 88, savedDaysAgo: 9)
-        saved("Fabrikam", "Design Engineer", score: 71, savedDaysAgo: 4)
-        saved("Initech", "Design Lead", score: 74, savedDaysAgo: 3, deadline: day(9))
-        context.insert(JobApplication(companyName: "Globex", role: "Senior Designer", location: "Berlin", status: .applied, appliedDate: day(-16)))
-        let northwind = JobApplication(companyName: "Northwind", role: "Product Designer", location: "Remote", status: .applied, appliedDate: day(-9))
+        saved("Acme", "Product Designer", score: 88, savedDaysAgo: 9, pay: 128_000)
+        saved("Fabrikam", "Design Engineer", score: 71, savedDaysAgo: 4, pay: 145_000)
+        saved("Initech", "Design Lead", score: 74, savedDaysAgo: 3, pay: 171_000, deadline: day(9))
+        context.insert(JobApplication(companyName: "Globex", role: "Senior Designer", location: "Berlin", status: .applied, salaryMin: 112_000, salaryMax: 118_000, appliedDate: day(-16)))
+        let northwind = JobApplication(companyName: "Northwind", role: "Product Designer", location: "Remote", status: .applied, salaryMin: 150_000, salaryMax: 170_000, appliedDate: day(-9))
         context.insert(northwind)
         context.insert(ApplicationTask(title: "Send the portfolio link", dueDate: day(5), application: northwind))
-        let umbrella = JobApplication(companyName: "Umbrella", role: "Staff Designer", location: "London", status: .interviewing, appliedDate: day(-12))
+        let umbrella = JobApplication(companyName: "Umbrella", role: "Staff Designer", location: "London", status: .interviewing, salaryMin: 200_000, salaryMax: 210_000, appliedDate: day(-12))
         context.insert(umbrella)
         context.insert(ApplicationActivity(kind: .interview, occurredAt: day(11), application: umbrella, interviewStage: .technicalRound2, scheduledDurationMinutes: 45))
         try? context.save()
@@ -429,18 +429,19 @@ enum UITestSupport {
         )
         _ = try? PrepPlanService.applyPlan(draft, inputs: inputs, to: plan, in: context)
 
-        // AI calls for AI spend, including one model with no price.
-        let calls: [(AIUsageFeature, AIProvider, String, Int, Double?, Double)] = [
-            (.resumeTailoring, .anthropic, "claude-sonnet-4-5", 8_412, 0.09, 1),
-            (.interviewPrep, .anthropic, "claude-sonnet-4-5", 6_930, 0.07, 2),
-            (.jobMatchScoring, .anthropic, "claude-3-5-haiku-latest", 4_105, 0.01, 20),
-            (.jobParsing, .openAI, "gpt-5-mini", 5_220, 0.02, 44),
-            (.followUpDraft, .openAI, "tour-unpriced-model", 2_380, nil, 70)
+        // AI calls for AI spend, including one model with no price, a second key and calls from before keys were recorded.
+        let main = AIKeyLabel(name: "Anthropic", ending: "9fTa"), other = AIKeyLabel(name: "Side project", ending: "k2Qd")
+        let calls: [(AIUsageFeature, AIProvider, String, AIKeyLabel?, Int, Double?, Double)] = [
+            (.resumeTailoring, .anthropic, "claude-sonnet-4-5", main, 8_412, 0.09, 1),
+            (.interviewPrep, .anthropic, "claude-sonnet-4-5", other, 6_930, 0.07, 2),
+            (.jobMatchScoring, .anthropic, "claude-3-5-haiku-latest", main, 4_105, 0.01, 20),
+            (.jobParsing, .openAI, "gpt-5-mini", nil, 5_220, 0.02, 44),
+            (.followUpDraft, .openAI, "tour-unpriced-model", nil, 2_380, nil, 70)
         ]
-        for (feature, provider, model, tokens, cost, hoursAgo) in calls {
+        for (feature, provider, model, key, tokens, cost, hoursAgo) in calls {
             let finished = Date().addingTimeInterval(-hoursAgo * 3600)
             context.insert(AIUsageRecord(
-                feature: feature, providerID: provider.providerID, model: model, requestStatus: .succeeded,
+                feature: feature, providerID: provider.providerID, model: model, key: key, requestStatus: .succeeded,
                 promptTokens: tokens * 3 / 4, completionTokens: tokens / 4, totalTokens: tokens, totalCostUSD: cost,
                 applicationID: application.id, startedAt: finished.addingTimeInterval(-4), finishedAt: finished
             ))
