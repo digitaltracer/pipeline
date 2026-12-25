@@ -472,6 +472,7 @@ struct MatchRing: View {
 /// Thin ink progress bar.
 struct ProgressBar: View {
     let value: Double
+    var height: CGFloat = 6
 
     var body: some View {
         Capsule()
@@ -482,7 +483,7 @@ struct ProgressBar: View {
                     .scaleEffect(x: min(max(value, 0), 1), anchor: .leading)
             }
             .clipShape(Capsule())
-            .frame(height: 6)
+            .frame(height: height)
             .accessibilityElement()
             .accessibilityValue("\(Int((min(max(value, 0), 1) * 100).rounded())) percent")
     }

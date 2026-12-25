@@ -3,12 +3,10 @@ import PipelineKit
 
 private typealias DS = DesignSystem
 
-/// One application in Pipeline: initial, role, company and place, the rail with its state, and the match ring.
+/// One of a contact's applications: initial, role, company and place, the rail with its state, and the match ring.
 struct PipelineRow: View {
     let application: JobApplication
     let score: Int?
-    var isSelected = false
-    var onScore: (() -> Void)?
     @State private var isHovering = false
 
     private var summary: PipelineRowSummary { PipelineRowSummary(application) }
@@ -54,14 +52,13 @@ struct PipelineRow: View {
         .padding(.horizontal, DS.Spacing.ms)
         .frame(height: 62)
         .background {
-            if isSelected || isHovering {
+            if isHovering {
                 RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Colors.inset)
             }
         }
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 
     private var title: some View {
@@ -98,11 +95,6 @@ struct PipelineRow: View {
     private var scoreView: some View {
         if let score {
             MatchRing(score: score)
-        } else if let onScore, application.matchAssessment == nil {
-            Button("Score", action: onScore)
-                .buttonStyle(ChipButtonStyle(isOn: false))
-                .controlSize(.small)
-                .accessibilityLabel("Score the match for \(application.role)")
         } else {
             Circle()
                 .strokeBorder(DS.Colors.line2, lineWidth: 3)

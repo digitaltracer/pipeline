@@ -3,62 +3,102 @@ import PipelineKit
 
 private typealias DS = DesignSystem
 
-/// The flow bar over the stage chips. Bar segments are the five stages; Archived and custom statuses are extra neutral chips.
-struct PipelineFilters: View {
-    let selection: PipelineFilter
-    let counts: [PipelineFilter: Int]
-    let extraStatuses: [ApplicationStatus]
-    let onSelect: (PipelineFilter) -> Void
+/// The stage tabs over the list. Stages with nothing in them are quiet; on the Mac, tabs that don't fit move under More.
+struct PipelineTabs: View {
+    struct Model {
+        let selection: PipelineFilter
+        let counts: [PipelineFilter: Int]
+        let extraStatuses: [ApplicationStatus]
+        let onSelect: (PipelineFilter) -> Void
 
-    private static let stageStatuses: [ApplicationStatus] = [.saved, .applied, .interviewing, .offered, .rejected]
+        private static let stageStatuses: [ApplicationStatus] = [.saved, .applied, .interviewing, .offered, .rejected]
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.dense(12, mac: 10)) {
-            FlowBar(
-                segments: Self.stageStatuses.compactMap { status in
-                    DesignSystem.Stage(status).map { FlowBar.Segment(stage: $0, count: counts[.status(status)] ?? 0) }
-                },
-                selection: selection.status.flatMap(DesignSystem.Stage.init),
-                onSelect: { stage in
-                    let status = Self.stageStatuses.first { DesignSystem.Stage($0) == stage } ?? .saved
-                    onSelect(selection == .status(status) ? .all : .status(status))
-                }
-            )
-            .padding(.horizontal, DS.dense(DS.Spacing.margin, mac: 0))
-            chips
+        var all: [PipelineFilter] { [.all] + (Self.stageStatuses + extraStatuses).map { .status($0) } }
+
+        /// Leaves the last `count` tabs out, but never the selected one.
+        func split(hiding count: Int) -> (shown: [PipelineFilter], hidden: [PipelineFilter]) {
+            var shown = Array(all.dropLast(count))
+            if !shown.contains(selection), !shown.isEmpty { shown[shown.count - 1] = selection }
+            return (shown, all.filter { !shown.contains($0) })
         }
     }
 
-    @ViewBuilder
-    private var chips: some View {
+    let model: Model
+    @Binding var open: PipelineMenu?
+
+    var body: some View {
         #if os(macOS)
-        WrappingHStack(spacing: 6) { chipViews }
+        ViewThatFits(in: .horizontal) {
+            ForEach(0..<(model.all.count - 1), id: \.self) { row(hiding: $0) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         #else
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: DS.Spacing.sm) { chipViews }
+            HStack(spacing: 22) { ForEach(model.all, id: \.self) { tab($0) } }
                 .padding(.horizontal, DS.Spacing.margin)
         }
+        .overlay(alignment: .bottom) { Hairline() }
         #endif
     }
 
-    @ViewBuilder
-    private var chipViews: some View {
-        chip(.all)
-        ForEach(Self.stageStatuses, id: \.self) { chip(.status($0)) }
-        ForEach(extraStatuses, id: \.self) { chip(.status($0)) }
+    #if os(macOS)
+    private func row(hiding count: Int) -> some View {
+        let tabs = model.split(hiding: count)
+        return HStack(spacing: 22) {
+            ForEach(tabs.shown, id: \.self) { tab($0) }
+            if !tabs.hidden.isEmpty {
+                PopMenuButton(title: "More", label: "More stages", isOpen: open == .moreTabs(count)) { open = .moreTabs(count) }
+                    .popMenuAnchor(PipelineMenu.moreTabs(count))
+                    .padding(.leading, -10)
+            }
+        }
+    }
+    #endif
+
+    private func tab(_ filter: PipelineFilter) -> some View {
+        let count = model.counts[filter] ?? 0
+        let isOn = filter == model.selection
+        let isEmpty = count == 0 && filter != .all
+        return HStack(spacing: 2) {
+            Button { model.onSelect(filter) } label: {
+                HStack(spacing: 7) {
+                    if !isEmpty, let stage = filter.status.flatMap(DesignSystem.Stage.init) { StageDot(stage: stage) }
+                    Text(filter.title)
+                        .fontWeight(isOn ? .semibold : isEmpty ? .regular : .medium)
+                        .foregroundStyle(isOn ? DS.Colors.ink : isEmpty ? DS.Colors.ink3 : DS.Colors.ink2)
+                    if !isEmpty { Text("\(count)").monospacedDigit().foregroundStyle(DS.Colors.ink3) }
+                }
+                .typography(.body)
+                .frame(height: DS.dense(44, mac: 40))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+            .accessibilityIdentifier("filter-\(filter.status?.rawValue ?? "All Applications")")
+            #if os(macOS)
+            if filter == .all, isOn { stagesButton }
+            #endif
+        }
+        .fixedSize()
+        .overlay(alignment: .bottom) {
+            if isOn { Capsule().fill(DS.Colors.ink).frame(height: 2) }
+        }
     }
 
-    private func chip(_ filter: PipelineFilter) -> some View {
-        Chip(
-            title: filter.title,
-            count: counts[filter] ?? 0,
-            stage: filter.status.flatMap(DesignSystem.Stage.init),
-            isOn: filter == selection
-        ) {
-            onSelect(filter)
+    #if os(macOS)
+    private var stagesButton: some View {
+        Button { open = .stages } label: {
+            Icon(.expand, size: 11)
+                .foregroundStyle(open == .stages ? DS.Colors.ink : DS.Colors.ink2)
+                .frame(width: 18, height: 40)
+                .contentShape(Rectangle())
         }
-        .accessibilityIdentifier("filter-\(filter.status?.rawValue ?? "All Applications")")
+        .buttonStyle(.plain)
+        .accessibilityLabel("Stages in All")
+        .help("Choose which stages All shows")
+        .popMenuAnchor(PipelineMenu.stages)
     }
+    #endif
 }
 
 /// Lays chips out in rows that wrap.
@@ -98,11 +138,14 @@ struct WrappingHStack: Layout {
     }
 }
 
-/// The one-line state a row shows beside its rail: the next interview, a follow-up due, or when it moved.
+/// The one-line state a row shows for its stage: the next interview, a follow-up due, or when it moved.
 struct PipelineRowSummary {
     let stage: DesignSystem.Stage?
     let reached: Int
     let label: String
+    /// For the Mac table: no date saved, which has its own column, and short enough to keep an interview's day in view.
+    var shortLabel: String { short ?? label }
+    private var short: String?
 
     @MainActor
     init(_ application: JobApplication, now: Date = Date()) {
@@ -120,7 +163,9 @@ struct PipelineRowSummary {
             reached = 3
             if let next = interviews.filter({ $0.occurredAt >= now }).min(by: { $0.occurredAt < $1.occurredAt }) {
                 let name = next.interviewStage?.displayName ?? "Interview"
-                label = "\(name) on " + next.occurredAt.formatted(.dateTime.weekday(.abbreviated))
+                let day = next.occurredAt.formatted(.dateTime.weekday(.abbreviated))
+                label = "\(name) on \(day)"
+                if label.count > 20 { short = "Interview on \(day)" }
             } else {
                 label = application.interviewStage?.displayName ?? "Interviewing"
             }
@@ -144,8 +189,10 @@ struct PipelineRowSummary {
                 label = "Apply by " + deadline.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
             } else {
                 label = "Saved " + ago(application.createdAt)
+                short = "Saved"
             }
         case .rejected:
+            short = "Rejected"
             if !interviews.isEmpty {
                 reached = 3
                 label = "Rejected after interviews"

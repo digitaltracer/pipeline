@@ -12,7 +12,9 @@ struct ContentView: View {
     @State private var selectedDestination: MainDestination = .today
     @State private var pipelineFilter: PipelineFilter = .all
     @State private var pipelineList = ApplicationListViewModel()
-    @State private var showingSortFilter = false
+    @State private var openMenu: PipelineMenu?
+    @State private var showsPipelineSearch = false
+    @FocusState private var isPipelineSearchFocused: Bool
     @State private var insightsTab: InsightsTab = .search
     /// Bumped when a section is tapped again, which resets that section's navigation stack.
     @State private var sectionResets: [AppSection: Int] = [:]
@@ -399,19 +401,6 @@ struct ContentView: View {
                     .toolbar(.hidden, for: .navigationBar)
                     .navigationDestination(item: applicationBinding(for: .pipeline)) { applicationScreen($0) }
                     .phoneDockClearance()
-                    .sheet(isPresented: $showingSortFilter) {
-                        PipelineSortFilterSheet(
-                            listViewModel: pipelineList,
-                            settingsViewModel: settingsViewModel,
-                            resultCount: filteredApplications.count,
-                            staleCount: pipelineList.staleScoreCount(
-                                in: applications,
-                                currentResumeRevisionID: currentResumeRevision?.id,
-                                preferences: settingsViewModel.jobMatchPreferences
-                            ),
-                            onRefreshStale: refreshStaleScores
-                        )
-                    }
             }
         case .discover:
             NavigationStack {
@@ -461,9 +450,13 @@ struct ContentView: View {
     }
 
     private var pipelineContent: some View {
-        let shown = filteredApplications
-        return ApplicationListView(
-            applications: shown,
+        ApplicationListView(
+            sections: pipelineList.sections(
+                for: filteredApplications,
+                currentResumeRevisionID: currentResumeRevision?.id,
+                preferences: settingsViewModel.jobMatchPreferences
+            ),
+            listViewModel: pipelineList,
             selectedApplication: $selectedApplication,
             searchText: $searchText,
             currentResumeRevisionID: currentResumeRevision?.id,
@@ -473,41 +466,74 @@ struct ContentView: View {
             onHideOnboardingGuidance: {
                 onboardingStore.muteGuidance()
             },
-            header: AnyView(pipelineHeader(count: shown.count)),
+            header: AnyView(pipelineHeader),
             onScore: scoreApplication
         )
         .background(DesignSystem.Colors.ground.ignoresSafeArea())
+        .popMenu($openMenu, anchor: { _ in .options }, items: { pipelineMenus.items(for: $0) })
+        .onDisappear { openMenu = nil }
     }
 
-    private func pipelineHeader(count: Int) -> some View {
-        let counts = pipelineList.statusCounts(
-            from: applications,
-            includeInAllApplications: settingsViewModel.shouldIncludeInAllApplications
+    private var pipelineTabs: PipelineTabs.Model {
+        PipelineTabs.Model(
+            selection: pipelineFilter,
+            counts: pipelineList.statusCounts(
+                from: applications,
+                includeInAllApplications: settingsViewModel.shouldIncludeInAllApplications
+            ),
+            extraStatuses: pipelineList.extraStatuses(in: applications),
+            onSelect: { selectedDestination = .applications($0) }
         )
-        return VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(pipelineFilter.status.map { "\(count) \($0.displayName.lowercased())" } ?? "\(count) application\(count == 1 ? "" : "s")")
-                        .typography(.caption)
-                        .foregroundStyle(DesignSystem.Colors.ink3)
-                    Text("Pipeline")
-                        .typography(.largeTitle)
-                        .foregroundStyle(DesignSystem.Colors.ink)
-                        .accessibilityAddTraits(.isHeader)
-                }
+    }
+
+    private var pipelineMenus: PipelineMenus {
+        PipelineMenus(
+            listViewModel: pipelineList,
+            settingsViewModel: settingsViewModel,
+            tabs: pipelineTabs,
+            scoreCounts: {
+                pipelineList.scoreCounts(
+                    in: applications,
+                    currentResumeRevisionID: currentResumeRevision?.id,
+                    matchPreferences: settingsViewModel.jobMatchPreferences,
+                    includeInAllApplications: settingsViewModel.shouldIncludeInAllApplications
+                )
+            },
+            staleCount: pipelineList.staleScoreCount(
+                in: applications,
+                currentResumeRevisionID: currentResumeRevision?.id,
+                preferences: settingsViewModel.jobMatchPreferences
+            ),
+            onRefreshStale: refreshStaleScores,
+            open: $openMenu
+        )
+    }
+
+    private var pipelineHeader: some View {
+        // The search text is shared with the other tabs, so show the field whenever it narrows the list.
+        let isSearching = showsPipelineSearch || !searchText.isEmpty
+        return VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            HStack(spacing: 10) {
+                Text("Pipeline")
+                    .typography(.largeTitle)
+                    .foregroundStyle(DesignSystem.Colors.ink)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-                IconButton(icon: .sortFilter, label: "Sort and filter") { showingSortFilter = true }
+                IconButton(icon: isSearching ? .close : .search, label: isSearching ? "Close search" : "Search") {
+                    showsPipelineSearch = !isSearching
+                    if showsPipelineSearch { isPipelineSearchFocused = true } else { searchText = "" }
+                }
+                IconButton(icon: .sortFilter, label: "Group, sort and filter") { openMenu = .options }
                     .accessibilityIdentifier("sort-filter")
+                    .popMenuAnchor(PipelineMenu.options)
             }
             .padding(.horizontal, DesignSystem.Spacing.margin)
-            PipelineFilters(
-                selection: pipelineFilter,
-                counts: counts,
-                extraStatuses: pipelineList.extraStatuses(in: applications),
-                onSelect: { selectedDestination = .applications($0) }
-            )
-            InsetField(icon: .search, prompt: "Search company, role or place", text: $searchText)
-                .padding(.horizontal, DesignSystem.Spacing.margin)
+            if isSearching {
+                InsetField(icon: .search, prompt: "Search company, role or place", text: $searchText)
+                    .focused($isPipelineSearchFocused)
+                    .padding(.horizontal, DesignSystem.Spacing.margin)
+            }
+            PipelineTabs(model: pipelineTabs, open: $openMenu)
         }
         .padding(.top, DesignSystem.Spacing.sm)
     }

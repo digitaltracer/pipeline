@@ -37,6 +37,10 @@ enum DesignSystem {
         static let glass = Color.adaptive(light: 0xFFFFFF, lightAlpha: 0.78, dark: 0x1C1E24, darkAlpha: 0.74)
         /// The current tab's pill in the dock.
         static let pill = Color.adaptive(light: 0x0E1116, lightAlpha: 0.08, dark: 0xFFFFFF, darkAlpha: 0.14)
+        /// Under the pointer, and behind the button of an open menu.
+        static let hover = Color.adaptive(light: 0x0E1116, lightAlpha: 0.06, dark: 0xFFFFFF, darkAlpha: 0.08)
+        /// Menus, over a blur.
+        static let menu = Color.adaptive(light: 0xFCFCFE, lightAlpha: 0.86, dark: 0x28292F, darkAlpha: 0.82)
 
         static let warning = Stage.interview.text
         static let destructive = Stage.reject.text

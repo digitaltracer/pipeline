@@ -399,11 +399,7 @@ extension PipelineTourUITests {
             open(filter)
             pages("filter-" + slug(filter))
         }
-        if choose("sort-filter") {
-            pages("pipeline-sort-filter")
-            _ = choose("Show all")
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show '")).allElementsBoundByIndex.last?.tap()
-        }
+        _ = choose("Search")
         let search = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Search company'")).firstMatch
         if search.exists, search.isHittable {
             search.tap()
@@ -981,6 +977,48 @@ extension PipelineTourUITests {
         try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-uiTestNoApplications"])
         XCTAssertTrue(app.buttons["Add a job"].firstMatch.waitForExistence(timeout: 12))
         shot("today-no-applications")
+    }
+
+    /// The Pipeline list: best match first, grouping, the menu's other pages, a score filter and search.
+    func testPipelineMenus() throws {
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-uiTestQuietDay"])
+        tap(app.buttons["tab-pipeline"].firstMatch, "Pipeline tab")
+        XCTAssertTrue(row("Acme").waitForExistence(timeout: 8))
+        XCTAssertLessThan(row("Acme").frame.minY, row("Initech").frame.minY, "the best match is not first")
+        XCTAssertLessThan(row("Initech").frame.minY, row("Fabrikam").frame.minY)
+        shot("pipeline-list")
+        func open(_ item: String) {
+            tap(button("sort-filter"), "options")
+            tap(button("menu-\(item)"), item, timeout: 3)
+        }
+        tap(button("sort-filter"), "options")
+        shot("pipeline-options")
+        tap(button("menu-By match"), "By match")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Strong match'")).firstMatch.waitForExistence(timeout: 3))
+        shot("pipeline-by-match")
+        open("By stage")
+        shot("pipeline-by-stage")
+        open("Sort")
+        shot("pipeline-sort")
+        tap(button("menu-Company name"), "Company name")
+        open("Stages in All")
+        shot("pipeline-stages")
+        tap(button("menu-Stages in All"), "back")
+        tap(button("menu-Score"), "Score")
+        shot("pipeline-score")
+        tap(button("menu-80 and above"), "80 and above")
+        XCTAssertTrue(row("Acme").waitForExistence(timeout: 3))
+        XCTAssertFalse(row("Globex").exists, "the score filter kept an unscored job")
+        shot("pipeline-80-and-above")
+        open("Score")
+        tap(button("menu-Any score"), "Any score")
+        tap(button("Search"), "Search")
+        app.typeText("Umb")
+        sleep(1)
+        XCTAssertFalse(row("Acme").exists)
+        shot("pipeline-search")
+        tap(button("Close search"), "Close search")
+        XCTAssertTrue(row("Acme").waitForExistence(timeout: 3))
     }
 
     /// The import review screen: the waiting list, one import with every kind of row, a picked match, the result and
@@ -1911,7 +1949,7 @@ extension PipelineTourUITests {
             macShot("kanban-right")
             _ = macClick("segment-List")
         }
-        let field = window.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "Search company")).firstMatch
+        let field = window.textFields.matching(NSPredicate(format: "placeholderValue == 'Search'")).firstMatch
         if field.exists {
             field.click()
             field.typeText("Northwind")
@@ -2013,6 +2051,77 @@ extension PipelineTourUITests {
         check("1070-three")
         macResize(to: 1300)
         check("1300-three")
+        app.terminate()
+    }
+
+    /// The Pipeline table: column sorts, both menus, keys and clicks that close them, and narrower windows.
+    func testMacPipelineTable() throws {
+        let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Dark"
+        try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme, "-uiTestQuietDay"])
+        guard window.waitForExistence(timeout: 10), macSection("All Applications"), macRow("Acme").waitForExistence(timeout: 5) else {
+            XCTFail("no Pipeline list"); return
+        }
+        func isAbove(_ first: String, _ second: String) -> Bool { macRow(first).frame.minY < macRow(second).frame.minY }
+        func item(_ name: String) -> XCUIElement { window.buttons["menu-\(name)"].firstMatch }
+        macResize(to: 1190)
+        XCTAssertTrue(isAbove("Acme", "Initech") && isAbove("Initech", "Fabrikam") && isAbove("Fabrikam", "Globex"), "not best match first")
+        macShot("table")
+        XCTAssertTrue(macClick("column-Company"))
+        usleep(500_000)
+        XCTAssertTrue(isAbove("Fabrikam", "Initech"), "not sorted by company")
+        XCTAssertTrue(macClick("column-Company"))
+        usleep(500_000)
+        XCTAssertTrue(isAbove("Umbrella", "Acme"), "a second click did not turn the order around")
+        macShot("table-company-reversed")
+        XCTAssertTrue(macClick("column-Match"))
+
+        XCTAssertTrue(macClick("Group") && item("Match").waitForExistence(timeout: 2))
+        item("Stage").hover()
+        macShot("table-group-menu")
+        item("Match").click()
+        XCTAssertTrue(macRow("Strong match").waitForExistence(timeout: 2), "no match headings")
+        macShot("table-by-match")
+        XCTAssertTrue(macClick("Group") && item("Stage").waitForExistence(timeout: 2))
+        item("Stage").click()
+        XCTAssertTrue(macClick("Score") && item("80 and above").waitForExistence(timeout: 2))
+        item("80 and above").hover()
+        macShot("table-by-stage-score-menu")
+        item("80 and above").click()
+        usleep(500_000)
+        XCTAssertFalse(macRow("Globex").exists, "the score filter kept an unscored job")
+        macShot("table-80-and-above")
+        XCTAssertTrue(macClick("Clear score"))
+        XCTAssertTrue(macRow("Globex").waitForExistence(timeout: 2))
+        XCTAssertTrue(macClick("Stages in All") && item("Archived").waitForExistence(timeout: 2))
+        macShot("table-stages-menu")
+
+        // Escape closes the menu before the application; arrows and Return choose; a click elsewhere closes it.
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(item("Archived").waitForNonExistence(timeout: 2))
+        XCTAssertTrue(macOpenRow("Acme") && window.buttons["segment-Overview"].firstMatch.waitForExistence(timeout: 4))
+        XCTAssertLessThan(window.frame.width, 1260, "opening an application widened the window")
+        macShot("table-beside-application")
+        XCTAssertTrue(macClick("Score") && item("Any score").waitForExistence(timeout: 2))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(item("Any score").waitForNonExistence(timeout: 2))
+        XCTAssertTrue(window.buttons["segment-Overview"].firstMatch.exists, "Escape closed the application behind the menu")
+        XCTAssertTrue(macClick("Group") && item("None").waitForExistence(timeout: 2))
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(item("None").waitForNonExistence(timeout: 2), "Return did not choose")
+        XCTAssertEqual(window.buttons["Group"].firstMatch.value as? String, "", "Down and Return did not choose None")
+        XCTAssertTrue(macClick("Score") && item("Any score").waitForExistence(timeout: 2))
+        window.buttons["segment-Match"].firstMatch.click()
+        XCTAssertTrue(item("Any score").waitForNonExistence(timeout: 2), "a click in the application left the menu open")
+        macResize(to: 1000)
+        sleep(1)
+        macShot("table-narrow")
+        if macClick("More stages") { macShot("table-more-stages") }
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(macClick("segment-Board"))
+        XCTAssertTrue(macClick("Score") && item("Any score").waitForExistence(timeout: 2))
+        macShot("board-score-menu")
         app.terminate()
     }
 
@@ -2324,14 +2433,6 @@ extension PipelineTourUITests {
             macShot("kanban-right")
             _ = macClick("Grid View")
         }
-        for name in ["Sort", "Score Filter"] {
-            let control = window.popUpButtons[name].firstMatch
-            if control.exists {
-                control.click()
-                macShot("grid-" + name.lowercased().replacingOccurrences(of: " ", with: "-"), target: window)
-                app.typeKey(.escape, modifierFlags: [])
-            }
-        }
         guard macOpenRow("Northwind") else { return }
         macPoint(window, 0.88, 0.67).scroll(byDeltaX: 0, deltaY: -12000)
         _ = macClick("Show all sections")
@@ -2408,14 +2509,6 @@ extension PipelineTourUITests {
         let theme = ProcessInfo.processInfo.environment["PIPELINE_TOUR_THEME"] ?? "Light"
         try launch(extraArguments: ["-hasCompletedOnboarding", "YES", "-appearanceMode", theme])
         guard macSection("All Applications") else { return }
-        for name in ["Sort", "Score Filter"] {
-            let menu = window.popUpButtons.matching(NSPredicate(format: "label == %@", name)).firstMatch
-            if menu.exists {
-                menu.click()
-                macShot("grid-" + name.lowercased().replacingOccurrences(of: " ", with: "-"), target: window)
-                app.typeKey(.escape, modifierFlags: [])
-            }
-        }
         guard macCardStatus("Northwind", "Rejected"), window.sheets.firstMatch.waitForExistence(timeout: 4) else { return }
         macPages("rejection-log")
         app.terminate()

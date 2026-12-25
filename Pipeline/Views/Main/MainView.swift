@@ -44,6 +44,7 @@ struct MainView: View {
     }
 
     @State private var viewModel = ApplicationListViewModel()
+    @State private var openMenu: PipelineMenu?
     @State private var contactsViewModel = ContactsListViewModel()
     @State private var viewMode: ViewMode = .grid
     /// Whether the window is too narrow for the sidebar's names beside the other columns.
@@ -74,15 +75,6 @@ struct MainView: View {
             return settingsViewModel.shouldIncludeInAllApplications
         }
         return { _ in true }
-    }
-
-    private var filteredCount: Int {
-        viewModel.filterApplications(
-            applications,
-            currentResumeRevisionID: currentResumeRevision?.id,
-            matchPreferences: settingsViewModel.jobMatchPreferences,
-            includeInAllApplications: allApplicationsInclusionRule
-        ).count
     }
 
     private var filteredApplications: [JobApplication] {
@@ -242,12 +234,17 @@ struct MainView: View {
             pipelineHeader
                 .padding(.horizontal, 28)
                 .padding(.top, 26)
-                .padding(.bottom, DesignSystem.Spacing.md)
+                .padding(.bottom, viewMode == .kanban ? DesignSystem.Spacing.md : 0)
 
             switch viewMode {
             case .grid:
                 ApplicationListView(
-                    applications: filteredApplications,
+                    sections: viewModel.sections(
+                        for: filteredApplications,
+                        currentResumeRevisionID: currentResumeRevision?.id,
+                        preferences: settingsViewModel.jobMatchPreferences
+                    ),
+                    listViewModel: viewModel,
                     selectedApplication: $selectedApplication,
                     searchText: $searchText,
                     currentResumeRevisionID: currentResumeRevision?.id,
@@ -268,7 +265,6 @@ struct MainView: View {
                         }
                     }
                 )
-                .padding(.horizontal, 12)
             case .kanban:
                 KanbanBoardView(
                     applications: filteredApplications,
@@ -286,28 +282,63 @@ struct MainView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(DesignSystem.Colors.surface)
+        .popMenu($openMenu, items: { pipelineMenus.items(for: $0) })
+        .onChange(of: viewMode) { openMenu = nil }
+        .onDisappear { openMenu = nil }
     }
 
-    private var pipelineCountLine: String {
-        if viewMode == .kanban {
-            return "\(filteredCount) applications · drag a card to change its stage"
-        }
-        if let status = currentApplicationFilter.status {
-            return "\(filteredCount) \(status.displayName.lowercased())"
-        }
-        let archived = applications.filter { $0.status == .archived }.count
-        let hidden = archived > 0 && !settingsViewModel.isStatusVisibleInAllApplications(.archived)
-        return "\(filteredCount) application\(filteredCount == 1 ? "" : "s")" + (hidden ? " · \(archived) archived" : "")
+    private var pipelineTabs: PipelineTabs.Model {
+        PipelineTabs.Model(
+            selection: currentApplicationFilter,
+            counts: viewModel.statusCounts(from: applications, includeInAllApplications: allApplicationsInclusionRule),
+            extraStatuses: viewModel.extraStatuses(in: applications),
+            onSelect: { selectedDestination = .applications($0) }
+        )
+    }
+
+    private var pipelineMenus: PipelineMenus {
+        PipelineMenus(
+            listViewModel: viewModel,
+            settingsViewModel: settingsViewModel,
+            tabs: pipelineTabs,
+            scoreCounts: {
+                viewModel.scoreCounts(
+                    in: applications,
+                    currentResumeRevisionID: currentResumeRevision?.id,
+                    matchPreferences: settingsViewModel.jobMatchPreferences,
+                    includeInAllApplications: allApplicationsInclusionRule
+                )
+            },
+            staleCount: staleMatchCount,
+            onRefreshStale: {
+                Task {
+                    await JobMatchScoringCoordinator.shared.refreshAllStaleApplications(
+                        applications,
+                        modelContext: modelContext,
+                        settingsViewModel: settingsViewModel
+                    )
+                }
+            },
+            open: $openMenu
+        )
     }
 
     private var pipelineHeader: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            HStack(spacing: DesignSystem.Spacing.ms) {
+            HStack(spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("Pipeline").typography(.title).foregroundStyle(DesignSystem.Colors.ink)
-                    Text(pipelineCountLine).typography(.footnote).foregroundStyle(DesignSystem.Colors.ink2).lineLimit(1)
+                    if viewMode == .kanban {
+                        Text("Drag a card to change its stage").typography(.footnote).foregroundStyle(DesignSystem.Colors.ink2).lineLimit(1)
+                    }
                 }
-                Spacer(minLength: DesignSystem.Spacing.md)
+                Spacer(minLength: DesignSystem.Spacing.sm)
+                if viewMode == .kanban {
+                    PipelineMenuButtons(listViewModel: viewModel, open: $openMenu, showsGroup: false)
+                }
+                InsetField(icon: .search, prompt: "Search", text: $searchText)
+                    .frame(minWidth: 120, maxWidth: 230)
+                    .help("Search company, role or place")
                 SegmentedControl(
                     selection: Binding(
                         get: { viewMode },
@@ -320,32 +351,13 @@ struct MainView: View {
                 )
                 .frame(width: 132)
             }
-            HStack(spacing: DesignSystem.Spacing.sm) {
-                InsetField(icon: .search, prompt: "Search company, role or place", text: $searchText)
-                #if os(macOS)
-                PipelineMacFilterMenus(listViewModel: viewModel, settingsViewModel: settingsViewModel)
-                #endif
-                if staleMatchCount > 0 {
-                    Button("Refresh \(staleMatchCount) out-of-date score\(staleMatchCount == 1 ? "" : "s")") {
-                        Task {
-                            await JobMatchScoringCoordinator.shared.refreshAllStaleApplications(
-                                applications,
-                                modelContext: modelContext,
-                                settingsViewModel: settingsViewModel
-                            )
-                        }
-                    }
-                    .buttonStyle(.quiet)
-                    .controlSize(.small)
-                }
-            }
             if viewMode == .grid {
-                PipelineFilters(
-                    selection: currentApplicationFilter,
-                    counts: viewModel.statusCounts(from: applications, includeInAllApplications: allApplicationsInclusionRule),
-                    extraStatuses: viewModel.extraStatuses(in: applications),
-                    onSelect: { selectedDestination = .applications($0) }
-                )
+                HStack(spacing: DesignSystem.Spacing.md) {
+                    PipelineTabs(model: pipelineTabs, open: $openMenu)
+                    PipelineMenuButtons(listViewModel: viewModel, open: $openMenu)
+                        .padding(.trailing, -10)
+                }
+                .overlay(alignment: .bottom) { Hairline() }
             }
         }
     }
@@ -570,7 +582,8 @@ struct MainView: View {
     private func installEscapeKeyMonitor() {
         guard escapeKeyMonitor == nil else { return }
         escapeKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.keyCode == 53 else { return event }
+            // An open menu handles its own Escape.
+            guard event.keyCode == 53, openMenu == nil else { return event }
             if onboardingStore.isPresentingIntro {
                 onboardingStore.skipIntro()
                 return nil

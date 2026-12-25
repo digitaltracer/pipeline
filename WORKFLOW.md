@@ -73,12 +73,13 @@ flowchart TD
 ### Browse, filter, and inspect
 
 - `ApplicationListViewModel` applies:
-  - the status filter picked in Pipeline, on the flow bar or the chips under it (`PipelineFilters`)
+  - the status filter picked in Pipeline, in the tabs over the list (`PipelineTabs`)
   - text search on company/role/location
   - the match score filter (all scores, 80 and above, 60 to 79, under 60, not scored, out of date)
-  - sort order (updated, created, company, applied date, priority, match score)
-- Sort and the match score filter are set in the Sort and filter sheet on iPhone and in the menus beside the search field on Mac.
-- The counts on the flow bar and chips are derived on the fly from current in-memory query results.
+  - sort order: match score unless changed; column headings on Mac (company, role, place, stage, added, match), a menu on iPhone (match score, updated, created, company, applied date, priority)
+  - grouping by match, stage or company (`sections(for:)`)
+- The menus are listed in `PipelineMenus` and drawn by `popMenu` (`DesignSystem/PopMenu.swift`).
+- The counts on the tabs are derived on the fly from current in-memory query results.
 - Selecting a row in Pipeline or Today, or a card on the Mac Board, opens the application screen (`JobDetailView`). Its tabs are Overview, Activity, Match, People and Docs. Status and priority changes, edit, archive and delete are on this screen.
 
 ### Add or edit application

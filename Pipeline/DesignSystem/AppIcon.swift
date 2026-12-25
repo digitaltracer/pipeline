@@ -69,6 +69,8 @@ enum AppIcon: CaseIterable {
     case forward
     case back
     case expand
+    case ascending
+    case descending
 
     // Content
     case list
@@ -168,6 +170,8 @@ enum AppIcon: CaseIterable {
         case .forward: "chevron.right"
         case .back: "chevron.left"
         case .expand: "chevron.down"
+        case .ascending: "arrow.up"
+        case .descending: "arrow.down"
         case .list: "list.bullet"
         case .tasks: "checklist"
         case .table: "tablecells"

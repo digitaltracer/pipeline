@@ -763,10 +763,6 @@ final class SettingsViewModel {
         hiddenStatusesInAllApplications = Array(hidden)
     }
 
-    func resetAllApplicationsVisibilityToDefault() {
-        hiddenStatusesInAllApplications = []
-    }
-
     func shouldIncludeInAllApplications(_ application: JobApplication) -> Bool {
         !hiddenStatusLookup.contains(normalizedStatusKey(application.status.rawValue))
     }

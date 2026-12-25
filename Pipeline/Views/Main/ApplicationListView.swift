@@ -10,7 +10,8 @@ struct ApplicationListView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    let applications: [JobApplication]
+    let sections: [PipelineSection]
+    let listViewModel: ApplicationListViewModel
     @Binding var selectedApplication: JobApplication?
     @Binding var searchText: String
     let currentResumeRevisionID: UUID?
@@ -18,18 +19,19 @@ struct ApplicationListView: View {
     var onboardingProgress: OnboardingProgress? = nil
     var onOnboardingAction: ((OnboardingAction) -> Void)? = nil
     var onHideOnboardingGuidance: (() -> Void)? = nil
-    /// Scrolls with the list: the Pipeline header, flow bar and chips.
+    /// Scrolls with the list on iPhone: the Pipeline title and tabs.
     var header: AnyView? = nil
     /// Starts match scoring for an unscored application.
     var onScore: ((JobApplication) -> Void)? = nil
     @State private var actionErrorMessage: String?
-    private let scoring = ApplicationListViewModel()
     @State private var rejectionPromptActivity: ApplicationActivity?
     private let detailViewModel = ApplicationDetailViewModel()
 
-    private let columns = [
-        GridItem(.adaptive(minimum: 260, maximum: 340), spacing: 16)
-    ]
+    #if os(macOS)
+    @State private var columns = PipelineColumns(width: 900)
+    #endif
+
+    private var applications: [JobApplication] { sections.flatMap(\.applications) }
 
     private var statusMenuOptions: [ApplicationStatus] {
         let defaults = ApplicationStatus.allCases.sorted { $0.sortOrder < $1.sortOrder }
@@ -47,20 +49,15 @@ struct ApplicationListView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-                if let header { header }
-                if applications.isEmpty {
-                    emptyState
-                } else {
-                    rows
-                }
+        VStack(spacing: 0) {
+            #if os(macOS)
+            if !applications.isEmpty {
+                PipelineTableHeader(columns: columns, listViewModel: listViewModel)
+                    .padding(.horizontal, Self.margin)
             }
-            .padding(.top, header == nil ? DesignSystem.Spacing.md : 0)
-            .padding(.bottom, DesignSystem.Spacing.md)
+            #endif
+            list
         }
-        // Rows that leave a filter close up; a cross-fade under Reduce Motion.
-        .animation(DesignSystem.Motion.standard(0.4, reduceMotion: reduceMotion), value: applications.map(\.id))
         .alert("Action Failed", isPresented: Binding(
             get: { actionErrorMessage != nil },
             set: { if !$0 { actionErrorMessage = nil } }
@@ -86,49 +83,95 @@ struct ApplicationListView: View {
         }
     }
 
-    @ViewBuilder
-    private var rows: some View {
-        #if os(macOS)
-        LazyVStack(spacing: 2) {
-            ForEach(applications) { application in
-                row(application)
+    private var list: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if let header { header }
+                if applications.isEmpty {
+                    emptyState
+                } else {
+                    rows
+                }
             }
+            .padding(.bottom, DesignSystem.Spacing.md)
         }
-        .padding(.horizontal, 16)
-        #else
-        LazyVStack(spacing: 0) {
-            ForEach(Array(applications.enumerated()), id: \.element.id) { index, application in
-                if index > 0 { Hairline() }
-                row(application)
-            }
-        }
-        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
-        .padding(.horizontal, DesignSystem.Spacing.margin)
-        #endif
+        // Rows that leave a filter close up; a cross-fade under Reduce Motion.
+        .animation(DesignSystem.Motion.standard(0.4, reduceMotion: reduceMotion), value: applications.map(\.id))
     }
 
-    private func row(_ application: JobApplication) -> some View {
-        PipelineRow(
-            application: application,
-            score: scoring.freshMatchScore(
-                for: application,
-                currentResumeRevisionID: currentResumeRevisionID,
-                preferences: matchPreferences
-            ),
-            isSelected: selectedApplication?.id == application.id,
-            onScore: onScore.map { score in { score(application) } }
+    private static let margin: CGFloat = DesignSystem.dense(DesignSystem.Spacing.margin, mac: 28)
+
+    private var rows: some View {
+        VStack(spacing: 0) {
+            #if os(macOS)
+            Color.clear
+                .frame(height: 0)
+                .onGeometryChange(for: PipelineColumns.self) { PipelineColumns(width: $0.size.width) } action: { columns = $0 }
+            #endif
+            LazyVStack(spacing: 0) {
+                ForEach(lines) { line in
+                    switch line.content {
+                    case .heading(let section):
+                        PipelineSectionHeader(title: section.title ?? "", detail: section.detail, stage: section.stage)
+                    case .application(let application, let isLast):
+                        row(application, isLast: isLast)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, Self.margin)
+    }
+
+    /// Headings and applications in one list, so a row that changes group is updated rather than left as it was.
+    private struct Line: Identifiable {
+        enum Content {
+            case heading(PipelineSection)
+            case application(JobApplication, isLast: Bool)
+        }
+
+        let id: String
+        let content: Content
+    }
+
+    private var lines: [Line] {
+        sections.flatMap { section in
+            (section.title == nil ? [] : [Line(id: section.id, content: .heading(section))])
+                + section.applications.map { application in
+                    Line(id: application.id.uuidString, content: .application(application, isLast: application.id == section.applications.last?.id))
+                }
+        }
+    }
+
+    private func row(_ application: JobApplication, isLast: Bool) -> some View {
+        rowContent(application, isLast: isLast)
+            .applicationCardHandCursor()
+            .zoomSource(id: application.id)
+            .transition(.opacity)
+            .onTapGesture {
+                openDetails(for: application)
+            }
+            .contextMenu {
+                contextMenuItems(for: application)
+            }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { openDetails(for: application) }
+    }
+
+    private func rowContent(_ application: JobApplication, isLast: Bool) -> some View {
+        let score = listViewModel.freshMatchScore(
+            for: application,
+            currentResumeRevisionID: currentResumeRevisionID,
+            preferences: matchPreferences
         )
-        .applicationCardHandCursor()
-        .zoomSource(id: application.id)
-        .transition(.opacity)
-        .onTapGesture {
-            openDetails(for: application)
-        }
-        .contextMenu {
-            contextMenuItems(for: application)
-        }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { openDetails(for: application) }
+        let onScore = onScore.map { start in { start(application) } }
+        #if os(macOS)
+        return PipelineTableRow(
+            application: application, columns: columns, score: score,
+            isSelected: selectedApplication?.id == application.id, isLast: isLast, onScore: onScore
+        )
+        #else
+        return PipelineListRow(application: application, score: score, isLast: isLast, onScore: onScore)
+        #endif
     }
 
     @ViewBuilder
@@ -303,7 +346,8 @@ private extension View {
 
 #Preview {
     ApplicationListView(
-        applications: [],
+        sections: [],
+        listViewModel: ApplicationListViewModel(),
         selectedApplication: .constant(nil),
         searchText: .constant(""),
         currentResumeRevisionID: nil,

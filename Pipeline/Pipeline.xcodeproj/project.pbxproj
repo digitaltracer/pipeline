@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F71000000000000000005001 /* PipelineTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = F71000000000000000000001 /* PipelineTable.swift */; };
+		F70000000000000000005001 /* PopMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000001 /* PopMenu.swift */; };
 		D70000000000000000000002 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = D70000000000000000000001 /* AppIcon.icon */; };
 		D69000000000000000005001 /* FormKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = D69000000000000000000001 /* FormKit.swift */; };
 		D68000000000000000005001 /* FirstRunLight.swift in Sources */ = {isa = PBXBuildFile; fileRef = D68000000000000000000001 /* FirstRunLight.swift */; };
@@ -298,6 +300,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		F71000000000000000000001 /* PipelineTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineTable.swift; sourceTree = "<group>"; };
+		F70000000000000000000001 /* PopMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopMenu.swift; sourceTree = "<group>"; };
 		D69000000000000000000001 /* FormKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormKit.swift; sourceTree = "<group>"; };
 		D68000000000000000000001 /* FirstRunLight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunLight.swift; sourceTree = "<group>"; };
 		EB0000000000000000000009 /* WaitingJobs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitingJobs.swift; sourceTree = "<group>"; };
@@ -566,6 +570,7 @@
 		D60000000000000000000001 /* Shell */ = {
 			isa = PBXGroup;
 			children = (
+				F71000000000000000000001 /* PipelineTable.swift */,
 				D65000000000000000000003 /* DiscoverParts.swift */,
 				D65000000000000000000001 /* InsightsParts.swift */,
 				D65000000000000000000002 /* InsightsSearchView.swift */,
@@ -587,6 +592,7 @@
 		D50000000000000000000001 /* DesignSystem */ = {
 			isa = PBXGroup;
 			children = (
+				F70000000000000000000001 /* PopMenu.swift */,
 				D69000000000000000000001 /* FormKit.swift */,
 				D67000000000000000000001 /* DateField.swift */,
 				D67000000000000000000002 /* DatePanel.swift */,
@@ -1375,6 +1381,8 @@
 				000000000000000000000052 /* DateFormatters.swift in Sources */,
 				000000000000000000000053 /* URLHelpers.swift in Sources */,
 				000000000000000000000054 /* Constants.swift in Sources */,
+				F71000000000000000005001 /* PipelineTable.swift in Sources */,
+				F70000000000000000005001 /* PopMenu.swift in Sources */,
 				D69000000000000000005001 /* FormKit.swift in Sources */,
 				D68000000000000000005001 /* FirstRunLight.swift in Sources */,
 				D67000000000000000005001 /* DateField.swift in Sources */,
