@@ -116,20 +116,8 @@ struct DiscoverView: View {
         let shown = liveJobs
         return ScrollView {
             VStack(alignment: .leading, spacing: DS.Spacing.md) {
-                phoneHeader
-                HStack(spacing: DS.Spacing.ms) {
-                    Text(countLine(shown.count))
-                        .typography(.footnote)
-                        .foregroundStyle(DS.Colors.ink2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if shown.contains(where: { $0.boardKey == AdzunaSearchSource.pseudoBoardKey }) {
-                        AdzunaBadge()
-                    }
-                }
+                phoneHeader(shown.count)
                 warnings
-                if settingsViewModel.discoverySearchProfile.isEmpty, hasSources || !shown.isEmpty {
-                    profileHint
-                }
                 if !hasSources && shown.isEmpty {
                     noSourcesState
                 } else if shown.isEmpty {
@@ -144,6 +132,7 @@ struct DiscoverView: View {
                         )
                     }
                 }
+                if hasSources || !shown.isEmpty { phoneNotes(shown) }
             }
             .padding(.horizontal, DS.Spacing.margin)
             .padding(.top, DS.Spacing.sm)
@@ -152,10 +141,10 @@ struct DiscoverView: View {
         .background(DS.Colors.ground.ignoresSafeArea())
     }
 
-    private var phoneHeader: some View {
+    private func phoneHeader(_ count: Int) -> some View {
         HStack(alignment: .bottom, spacing: DS.Spacing.sm) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(checkedCaption)
+                Text(count > 0 ? countLine(count) : checkedCaption)
                     .typography(.caption)
                     .foregroundStyle(DS.Colors.ink3)
                     .lineLimit(1)
@@ -187,14 +176,24 @@ struct DiscoverView: View {
         }
     }
 
-    private var profileHint: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.xs) {
-            Text("Scores come from your search profile. Without target titles or skills, every posting shows and ranking is by recency only.")
+    /// After the last job: when boards were checked, where scores come from, and the credit Adzuna's terms ask for.
+    private func phoneNotes(_ shown: [DiscoveredJob]) -> some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            Text((shown.isEmpty ? "" : checkedCaption + ". ") + (settingsViewModel.discoverySearchProfile.isEmpty
+                 ? "Scores come from your search profile. Without target titles or skills, every posting shows and ranking is by recency only."
+                 : "Ranked against your search profile."))
                 .typography(.footnote)
                 .foregroundStyle(DS.Colors.ink2)
                 .fixedSize(horizontal: false, vertical: true)
-            profileLink
+            HStack {
+                profileLink
+                Spacer(minLength: DS.Spacing.sm)
+                if shown.contains(where: { $0.boardKey == AdzunaSearchSource.pseudoBoardKey }) { AdzunaBadge() }
+            }
         }
+        .padding(.top, DS.Spacing.md)
+        .overlay(alignment: .top) { Hairline() }
+        .padding(.top, DS.Spacing.sm)
     }
     #endif
 
@@ -332,11 +331,10 @@ struct DiscoverView: View {
     // MARK: - Shared
 
     private var profileLink: some View {
-        Button("Open search profile", action: onOpenSettings)
+        Button("Edit search profile", action: onOpenSettings)
             .buttonStyle(.plain)
             .typography(.footnote)
             .fontWeight(.semibold)
-            .underline()
             .foregroundStyle(DS.Colors.ink)
             .interactiveHandCursor()
     }
@@ -366,9 +364,8 @@ struct DiscoverView: View {
 
     private func countLine(_ count: Int) -> String {
         switch count {
-        case 0: "No new postings."
-        case 1: "1 new posting."
-        default: "\(count) new postings, best match first."
+        case 1: "1 new posting"
+        default: "\(count) new postings, best match first"
         }
     }
 

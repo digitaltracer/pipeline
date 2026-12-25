@@ -327,7 +327,7 @@ enum PrepFormat {
     }
 }
 
-/// The readiness figure, hours left against hours available, and what will not fit.
+/// The readiness figure and its bar, then the hours left, the hours there are, and what will not fit.
 private struct PrepReadiness: View {
     let plan: PrepPlan
 
@@ -336,33 +336,29 @@ private struct PrepReadiness: View {
         let overflow = plan.sortedRequirements.filter { schedule.overflowRequirementIDs.contains($0.id) }
         let missingHours = max(0, schedule.remainingHours - schedule.capacityHours)
         VStack(alignment: .leading, spacing: DS.Spacing.ms) {
-            HStack(alignment: .lastTextBaseline) {
-                if let readiness = PrepPlanService.readiness(for: plan) {
-                    HStack(alignment: .lastTextBaseline, spacing: 6) {
-                        Text("\(readiness)%")
-                            .font(.system(size: DS.dense(76, mac: 56), weight: .bold))
-                            .tracking(-2)
-                            .monospacedDigit()
-                            .foregroundStyle(DS.Colors.ink)
-                        Text("ready").typography(.headline).foregroundStyle(DS.Colors.ink)
-                    }
-                    .accessibilityElement(children: .combine)
+            if let readiness = PrepPlanService.readiness(for: plan) {
+                HStack(alignment: .lastTextBaseline, spacing: 6) {
+                    Text("\(readiness)%")
+                        .font(.system(size: DS.dense(56, mac: 48), weight: .bold))
+                        .tracking(-1.6)
+                        .monospacedDigit()
+                        .foregroundStyle(DS.Colors.ink)
+                    Text("ready").typography(.headline).foregroundStyle(DS.Colors.ink)
                 }
-                Spacer(minLength: DS.Spacing.sm)
-                VStack(alignment: .trailing, spacing: 2) {
-                    figure(PrepFormat.hours(schedule.remainingHours), "of study left")
-                    if let target = plan.targetDate {
-                        figure(PrepFormat.hours(schedule.capacityHours), "before \(target.formatted(.dateTime.day().month(.abbreviated)))")
-                    } else {
-                        figure(PrepFormat.hours(schedule.capacityHours), "available")
-                    }
+                .accessibilityElement(children: .combine)
+                ProgressBar(value: Double(readiness) / 100, height: 8).accessibilityHidden(true)
+            }
+            VStack(spacing: 0) {
+                row("Study left", PrepFormat.hours(schedule.remainingHours))
+                row(plan.targetDate.map { "Time before \($0.formatted(.dateTime.day().month(.abbreviated)))" } ?? "Time you have", PrepFormat.hours(schedule.capacityHours))
+                if !overflow.isEmpty {
+                    row("\(overflow.map(\.text).joined(separator: ", ")) won't fit", "\(PrepFormat.hours(missingHours)) over", isWarning: true)
                 }
             }
-            StudyBar(planned: schedule.remainingHours - missingHours, overflow: missingHours)
             if !overflow.isEmpty {
-                (Text("\(PrepFormat.hours(missingHours).replacingOccurrences(of: " h", with: " hours")) will not fit. ").fontWeight(.semibold).foregroundColor(DS.Colors.warning)
-                 + Text("\(overflow.map(\.text).joined(separator: ", ")) \(overflow.count == 1 ? "is" : "are") left out at \(plan.hoursPerWeek) hours a week. Raise the hours, move the date, or set a nice-to-have to Skip and regenerate.").foregroundColor(DS.Colors.ink2))
+                Text("Raise the hours, move the date, or set a nice-to-have to Skip and regenerate.")
                     .typography(.footnote)
+                    .foregroundStyle(DS.Colors.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let summary = plan.planSummary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
@@ -371,30 +367,16 @@ private struct PrepReadiness: View {
         }
     }
 
-    private func figure(_ value: String, _ label: String) -> some View {
-        (Text(value).fontWeight(.semibold).foregroundColor(DS.Colors.ink) + Text(" \(label)").foregroundColor(DS.Colors.ink2))
-            .typography(.footnote)
-            .monospacedDigit()
-    }
-}
-
-/// Planned hours in ink and what will not fit in amber.
-private struct StudyBar: View {
-    let planned: Double
-    let overflow: Double
-
-    var body: some View {
-        GeometryReader { proxy in
-            let total = max(planned + overflow, 0.0001)
-            let gap: CGFloat = overflow > 0 ? 6 : 0
-            let plannedWidth = (proxy.size.width - gap) * planned / total
-            HStack(spacing: gap) {
-                Capsule().fill(DS.Colors.ink).frame(width: max(0, plannedWidth))
-                if overflow > 0 { Capsule().fill(DS.Stage.interview.fill) }
-            }
+    private func row(_ label: String, _ value: String, isWarning: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.ms) {
+            Text(label).foregroundStyle(isWarning ? DS.Colors.warning : DS.Colors.ink2)
+            Spacer(minLength: 0)
+            Text(value).fontWeight(.semibold).monospacedDigit().foregroundStyle(isWarning ? DS.Colors.warning : DS.Colors.ink).fixedSize()
         }
-        .frame(height: 8)
-        .accessibilityHidden(true)
+        .typography(.body)
+        .padding(.vertical, DS.dense(11, mac: 8))
+        .overlay(alignment: .top) { Hairline() }
+        .accessibilityElement(children: .combine)
     }
 }
 

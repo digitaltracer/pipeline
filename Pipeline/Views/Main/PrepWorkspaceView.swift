@@ -93,19 +93,21 @@ struct PrepWorkspaceView: View {
                         }
                     }
                     .appCard(cornerRadius: DS.Radius.card, shadow: true)
+                    .frame(maxWidth: DS.dense(CGFloat.infinity, mac: 704))
                 }
             }
             .padding(.horizontal, DS.dense(DS.Spacing.margin, mac: 28))
-            .padding(.top, DS.dense(DS.Spacing.sm, mac: 24))
+            .padding(.top, DS.dense(DS.Spacing.sm, mac: 26))
             .padding(.bottom, DS.Spacing.lg)
-            .frame(maxWidth: DS.dense(CGFloat.infinity, mac: 760), alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(DS.dense(DS.Colors.ground, mac: DS.Colors.surface).ignoresSafeArea())
     }
 
+    private var countLine: String { plans.count == 1 ? "1 plan" : "\(plans.count) plans" }
+
     private var header: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: DS.dense(18, mac: 12)) {
             #if os(iOS)
             HStack {
                 IconButton(icon: .back, label: "Back") { dismiss() }
@@ -113,23 +115,22 @@ struct PrepWorkspaceView: View {
                 IconButton(icon: .add, label: "New prep plan") { showingNewPlan = true }
             }
             #endif
-            HStack(alignment: .lastTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(plans.count == 1 ? "1 plan" : "\(plans.count) plans").typography(.caption).foregroundStyle(DS.Colors.ink3)
-                    Text("Prep").typography(DS.dense(.largeTitle, mac: .title)).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
-                }
-                Spacer()
-                #if os(macOS)
+            #if os(macOS)
+            MacPageHeader(title: "Prep", detail: countLine) {
                 Button { showingNewPlan = true } label: {
                     HStack(spacing: 6) {
                         Icon(.add, size: 14)
                         Text("New prep plan")
                     }
                 }
-                .buttonStyle(.ink)
-                .controlSize(.small)
-                #endif
+                .buttonStyle(.quiet)
             }
+            #else
+            VStack(alignment: .leading, spacing: 2) {
+                Text(countLine).typography(.caption).foregroundStyle(DS.Colors.ink3)
+                Text("Prep").typography(.largeTitle).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
+            }
+            #endif
             Text("Compare your resume with a posting, then work through a study plan for the gaps.")
                 .typography(.body)
                 .foregroundStyle(DS.Colors.ink2)

@@ -38,7 +38,7 @@ struct ContactsListView: View {
             LazyVStack(alignment: .leading, spacing: 2) {
                 content
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
         #endif

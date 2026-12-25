@@ -140,6 +140,7 @@ struct ResumeWorkspaceView: View {
     @State private var jsonDocument = ResumeJSONFileDocument(text: "{}")
     @State private var pdfDocument = ResumePDFFileDocument(data: Data())
     @State private var showingSkillAddition = false
+    @State private var copiedSource: String?
     @State private var skillAdditionSettingsVM = SettingsViewModel()
     var onboardingProgress: OnboardingProgress? = nil
     var onOnboardingAction: ((OnboardingAction) -> Void)? = nil
@@ -171,17 +172,39 @@ struct ResumeWorkspaceView: View {
         .accessibilityIdentifier("Add Skill")
     }
 
+    /// Hands the whole source to an agent or another editor.
+    private var copySourceButton: some View {
+        Button {
+            #if os(macOS)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(editorJSON, forType: .string)
+            #else
+            UIPasteboard.general.string = editorJSON
+            #endif
+            copiedSource = editorJSON
+        } label: {
+            Text(copiedSource == editorJSON ? "Copied" : "Copy").typography(.footnote).fontWeight(.semibold).foregroundStyle(DS.Colors.ink2)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .interactiveHandCursor()
+        .accessibilityLabel("Copy the resume source")
+        .accessibilityIdentifier("copy-resume-source")
+    }
+
     private func openHistory() {
         showingHistory = true
     }
 
     private var saveButton: some View {
         Button { saveCurrentEditorAsRevision() } label: {
-            Text("Save as new revision").frame(maxWidth: DS.dense(CGFloat.infinity, mac: nil))
+            Text(DS.dense("Save as new revision", mac: "Save")).frame(maxWidth: DS.dense(CGFloat.infinity, mac: nil))
         }
         .buttonStyle(DS.dense(PipelineButtonStyle.quiet, mac: PipelineButtonStyle.ink))
-        .controlSize(DS.dense(ControlSize.large, mac: .small))
+        .controlSize(DS.dense(ControlSize.large, mac: .regular))
         .disabled(shouldShowResumeSetupCard)
+        .help("Saves a new revision. Earlier ones stay in History.")
     }
 
     /// What the source holds that the PDF leaves out, or why it can't be read.
@@ -273,13 +296,20 @@ struct ResumeWorkspaceView: View {
     private var workspaceContent: some View {
         #if os(macOS)
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Resume").typography(.title).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
-                Text(savedLine).typography(.caption).foregroundStyle(DS.Colors.ink2)
-                Spacer()
-                addSkillButton
-                Button("History", action: openHistory).buttonStyle(.quiet).controlSize(.small)
-                Button("Import") { showingImporter = true }.buttonStyle(.quiet).controlSize(.small)
+            MacPageHeader(title: "Resume", detail: savedLine) {
+                Menu {
+                    Button("Add a skill") { showingSkillAddition = true }.disabled(currentRevision == nil)
+                    Button("History", action: openHistory)
+                    Button("Import JSON") { showingImporter = true }
+                } label: {
+                    Icon(.more, size: 18).foregroundStyle(DS.Colors.ink2).frame(width: 32, height: 32).contentShape(Rectangle())
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("More resume actions")
+                .accessibilityIdentifier("resume-more")
                 Menu {
                     Button("Export JSON") { exportCurrentJSON() }
                     Button("Export PDF") { Task { await exportCurrentPDF() } }
@@ -291,7 +321,6 @@ struct ResumeWorkspaceView: View {
                 }
                 .menuStyle(.button)
                 .buttonStyle(.quiet)
-                .controlSize(.small)
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .disabled(currentRevision == nil)
@@ -302,14 +331,14 @@ struct ResumeWorkspaceView: View {
             } else {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .firstTextBaseline) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text("Source").typography(.section).foregroundStyle(DS.Colors.ink3)
-                            Spacer()
                             validationLine.fixedSize(horizontal: false, vertical: true)
+                            copySourceButton
                         }
                         JSONCodeEditor(text: $editorJSON)
-                            .padding(10)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                     VStack(alignment: .leading, spacing: 8) {
@@ -369,7 +398,10 @@ struct ResumeWorkspaceView: View {
                             .frame(height: 460)
                             .padding(10)
                             .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
-                        validationLine
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            validationLine.frame(maxWidth: .infinity, alignment: .leading)
+                            copySourceButton
+                        }
                     }
                     if masterJSONMode == .preview, validationErrorMessage != nil { validationLine }
                     saveButton
@@ -1895,17 +1927,9 @@ struct ResumeTailoringView: View {
                 Text("Your instruction")
                     .typography(.caption).fontWeight(.semibold)
                     .foregroundStyle(DesignSystem.Colors.ink2)
-                TextEditor(text: $customInstructionText)
-                    .frame(minHeight: 120)
-                    .padding(8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(DesignSystem.Colors.ink2.opacity(colorScheme == .dark ? 0.2 : 0.1))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(DesignSystem.Colors.ink2.opacity(0.24), lineWidth: 1)
-                    )
+                FormCard {
+                    FormTextArea(prompt: "What to change about this suggestion", text: $customInstructionText, lines: 5...14)
+                }
             }
 
             Text("Example: Keep this change but make the impact metric explicit and mention iOS ownership.")
@@ -4452,6 +4476,21 @@ private struct JSONCodeEditorRepresentable: JSONEditorPlatformRepresentable {
           overflow: hidden;
           background: transparent;
         }
+        body { --ink: #0E1116; --ink2: #5F6672; --ink3: #9AA1AD; --line: rgba(14, 17, 22, .05); --select: rgba(14, 17, 22, .14); }
+        body.dark { --ink: #F3F4F6; --ink2: #9299A8; --ink3: #666D7A; --line: rgba(255, 255, 255, .06); --select: rgba(255, 255, 255, .18); }
+        body .ace_editor, body .ace_editor .ace_gutter { background: transparent; color: var(--ink2); }
+        body .ace_editor .ace_gutter { color: var(--ink3); }
+        body .ace_editor .ace_gutter-active-line, body .ace_editor .ace_marker-layer .ace_active-line { background: var(--line); }
+        body .ace_editor .ace_gutter-cell.ace_gutter-active-line { color: var(--ink2); }
+        body .ace_editor .ace_variable { color: var(--ink2); }
+        body .ace_editor .ace_string, body .ace_editor .ace_constant { color: var(--ink); }
+        body .ace_editor .ace_paren, body .ace_editor .ace_punctuation, body .ace_editor .ace_text { color: var(--ink3); }
+        body .ace_editor .ace_cursor { color: var(--ink); }
+        body .ace_editor .ace_marker-layer .ace_selection { background: var(--select); }
+        body .ace_editor .ace_marker-layer .ace_bracket { margin: 0; border: 0; border-radius: 3px; background: var(--select); }
+        body .ace_editor .ace_indent-guide, body .ace_editor .ace_indent-guide-active { background: none; border: 0; }
+        body.dark .ace_fold-widget { filter: invert(1); }
+        textarea { color: var(--ink); background: transparent; }
       </style>
     </head>
     <body>
@@ -4500,8 +4539,7 @@ private struct JSONCodeEditorRepresentable: JSONEditorPlatformRepresentable {
                 if (!fallbackTextarea) {
                   return;
                 }
-                fallbackTextarea.style.color = isDarkMode ? "#d4d4d8" : "#1f2937";
-                fallbackTextarea.style.background = isDarkMode ? "#111827" : "#ffffff";
+                document.body.classList.toggle("dark", isDarkMode);
               }
             };
           }
@@ -4516,7 +4554,7 @@ private struct JSONCodeEditorRepresentable: JSONEditorPlatformRepresentable {
             editor.setOption("tabSize", 2);
             editor.setOption("useSoftTabs", true);
             editor.setOption("fontFamily", "SF Mono, Menlo, Monaco, ui-monospace, monospace");
-            editor.setOption("fontSize", "14px");
+            editor.setOption("fontSize", "13px");
             editor.setOption("showPrintMargin", false);
             editor.setOption("highlightActiveLine", true);
             editor.setOption("highlightGutterLine", true);
@@ -4531,6 +4569,16 @@ private struct JSONCodeEditorRepresentable: JSONEditorPlatformRepresentable {
                 return;
               }
               postValue(editor.getValue());
+            });
+
+            // The web view is made hidden and at no size, so letters are measured wrong until it is on screen.
+            function measureAgain() {
+              editor.renderer.updateFontSize();
+              editor.resize(true);
+            }
+            window.addEventListener("resize", function () {
+              requestAnimationFrame(measureAgain);
+              setTimeout(measureAgain, 250);
             });
 
             window.pipelineJSONEditor = {
@@ -4551,6 +4599,7 @@ private struct JSONCodeEditorRepresentable: JSONEditorPlatformRepresentable {
                 applyingExternalValue = false;
               },
               setTheme: function (isDarkMode) {
+                document.body.classList.toggle("dark", isDarkMode);
                 editor.setTheme(isDarkMode ? "ace/theme/github_dark" : "ace/theme/github_light_default");
               }
             };

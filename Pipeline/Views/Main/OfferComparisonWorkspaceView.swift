@@ -115,8 +115,9 @@ struct OfferComparisonWorkspaceView: View {
                     macHeader
                     mainContent
                 }
-                .padding(.horizontal, 28)
-                .padding(.vertical, 24)
+                .padding(.horizontal, MacPage.margin)
+                .padding(.top, MacPage.top)
+                .padding(.bottom, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let worksheet, offeredApplications.count >= 2, aiReady {
@@ -149,8 +150,8 @@ struct OfferComparisonWorkspaceView: View {
     private var mainContent: some View {
         if offeredApplications.count < 2 {
             OfferEmptyState(title: "Needs two offers", message: offeredApplications.count == 1
-                ? "You have one offer. Move a second application to Offered to compare them."
-                : "Move two or more applications to Offered to compare them side by side.")
+                ? "Compare offers puts them side by side on pay, time off, growth and anything else you add. You have one; move a second application to Offered to start."
+                : "Compare offers puts them side by side on pay, time off, growth and anything else you add. Move two applications to Offered to start.")
         } else if !aiReady {
             OfferEmptyState(title: "Set up an AI provider", message: "Compare offers needs a web research model that can search the web. Choose one in Settings › AI providers.")
         } else if isLoadingWorksheet && worksheet == nil {
@@ -201,15 +202,14 @@ struct OfferComparisonWorkspaceView: View {
 
     #if os(macOS)
     private var macHeader: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("Compare offers").typography(.title).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
-            Spacer()
-            addFactorButton
-            Button(isExportingPDF ? "Exporting…" : "Export PDF", action: exportPDF)
-                .buttonStyle(.quiet)
-                .controlSize(.small)
-                .disabled(worksheet == nil || selectedApplications.isEmpty || isExportingPDF)
-            refreshButton
+        MacPageHeader(title: "Compare offers") {
+            if offeredApplications.count >= 2 {
+                addFactorButton
+                Button(isExportingPDF ? "Exporting…" : "Export PDF", action: exportPDF)
+                    .buttonStyle(.quiet)
+                    .disabled(worksheet == nil || selectedApplications.isEmpty || isExportingPDF)
+                refreshButton
+            }
         }
     }
     #endif
@@ -222,7 +222,7 @@ struct OfferComparisonWorkspaceView: View {
             }
         }
         .buttonStyle(.quiet)
-        .controlSize(.small)
+        .controlSize(DS.dense(ControlSize.small, mac: .regular))
         .disabled(worksheet == nil)
     }
 
@@ -235,7 +235,7 @@ struct OfferComparisonWorkspaceView: View {
             .frame(maxWidth: DS.dense(CGFloat?.some(.infinity), mac: nil))
         }
         .buttonStyle(DS.dense(PipelineButtonStyle.quiet, mac: PipelineButtonStyle.ink))
-        .controlSize(DS.dense(ControlSize.large, mac: .small))
+        .controlSize(DS.dense(ControlSize.large, mac: .regular))
         .disabled(worksheet == nil || isGeneratingAI || !aiReady)
     }
 
@@ -314,18 +314,9 @@ struct OfferComparisonWorkspaceView: View {
 
     #if os(iOS)
     private func phoneWorksheet(_ worksheet: OfferComparisonWorksheet) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Worksheet").typography(.headline).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Text("Weight 1 to 10 · score 0 to 5").typography(.caption).foregroundStyle(DS.Colors.ink2)
-            }
-            .padding(.bottom, DS.Spacing.sm)
-            ForEach(worksheet.sortedFactors.filter(\.isEnabled)) { factor in
-                OfferFactorBlock(title: factorTitle(factor), cells: cells(factor))
-                Hairline()
-            }
-        }
+        OfferPhoneTable(applications: selectedApplications, rows: worksheet.sortedFactors.filter(\.isEnabled).map { factor in
+            OfferPhoneTable.Row(id: factor.id, title: factorTitle(factor), cells: cells(factor))
+        })
     }
     #endif
 
