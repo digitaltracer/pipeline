@@ -89,13 +89,32 @@ struct PrivacySettingsView: View {
 private struct CloudSyncSection: View {
     @Bindable var viewModel: SettingsViewModel
 
+    private var status: String {
+        guard viewModel.cloudSyncEnabledAtLaunch else { return "Stored on this device only" }
+        switch CloudSyncMonitor.shared.state {
+        case .waiting: return "Waiting for iCloud"
+        case .synced(let date): return "Synced \(date.formatted(.relative(presentation: .named)))"
+        case .failing: return "Not syncing"
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.sm) {
             SettingsSection("iCloud sync") {
                 SettingsToggleRow(title: "Sync with iCloud", isOn: $viewModel.cloudSyncEnabled)
                     .disabled(!viewModel.cloudSyncSupported)
                 Hairline()
-                SettingsValueRow(title: "Current mode", value: viewModel.cloudSyncEnabledAtLaunch ? "iCloud sync is active" : "Stored on this device only")
+                SettingsValueRow(title: "Status", value: status)
+            }
+            if viewModel.cloudSyncEnabledAtLaunch, case .failing(let message, let detail) = CloudSyncMonitor.shared.state {
+                VStack(alignment: .leading, spacing: 6) {
+                    ApplicationStateLine(text: message, tone: .warning)
+                    Text(detail)
+                        .typography(.caption)
+                        .foregroundStyle(DS.Colors.ink3)
+                        .textSelection(.enabled)
+                }
+                .padding(.horizontal, 4)
             }
             if !viewModel.cloudSyncSupported {
                 SettingsFootnote("iCloud sync is unavailable in this build.", tone: .warning)

@@ -26,6 +26,7 @@ struct PipelineApp: App {
         // local values on first launch after upgrade.
         SettingsSyncCoordinator.shared.start()
 
+        CloudSyncMonitor.shared.start()
         do {
             let storedSyncPreference = UserDefaults.standard.object(
                 forKey: Constants.UserDefaultsKeys.cloudSyncEnabled
