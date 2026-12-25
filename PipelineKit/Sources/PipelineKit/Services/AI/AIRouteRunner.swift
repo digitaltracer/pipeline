@@ -4,6 +4,8 @@ import Foundation
 public enum AIRouteRunner {
     /// Whether the model being asked was seen to search the web.
     @TaskLocal static var searchesWeb = false
+    /// The saved key being used.
+    @TaskLocal public static var key: AIKeyLabel?
 
     /// `routes` must not be empty.
     public static func run<T>(
@@ -28,7 +30,9 @@ public enum AIRouteRunner {
         operation: (AIRoute) async throws -> T
     ) async throws -> T {
         try await AICustomEndpoint.$address.withValue(route.address) {
-            try await $searchesWeb.withValue(route.searchesWeb) { try await operation(route) }
+            try await $searchesWeb.withValue(route.searchesWeb) {
+                try await $key.withValue(route.key) { try await operation(route) }
+            }
         }
     }
 

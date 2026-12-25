@@ -210,6 +210,7 @@ enum AIUsageLedgerService {
             feature: feature,
             providerID: provider.providerID,
             model: model,
+            key: usage?.key,
             requestStatus: status,
             promptTokens: promptTokens,
             completionTokens: completionTokens,

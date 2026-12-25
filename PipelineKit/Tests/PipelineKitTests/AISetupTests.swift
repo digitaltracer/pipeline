@@ -104,6 +104,24 @@ private func connection(_ provider: AIProvider, _ models: [String], address: Str
     #expect(asked == ["https://first.example.com/v1/models", "https://second.example.com/v1/models"])
 }
 
+@Test func anAnswerKnowsWhichSavedKeyPaidForIt() async throws {
+    let routes = [
+        AIRoute(provider: .custom, model: "a", apiKey: "sk-one-1111", keyName: "Work"),
+        AIRoute(provider: .custom, model: "b", apiKey: "sk-two-2222", keyName: "Home")
+    ]
+    let usage = try await AIRouteRunner.run(routes) { route -> AIUsageMetrics in
+        if route.model == "a" { throw AIServiceError.unauthorized }
+        return AIUsageMetrics(totalTokens: 1)
+    }
+    #expect(usage.key == AIKeyLabel(name: "Home", ending: "2222"))
+    #expect(AIUsageMetrics(totalTokens: 1).key == nil)
+}
+
+@Test func settingsCopiedToTheSharePanelBeforeKeyNamesStillLoad() throws {
+    let old = try JSONSerialization.data(withJSONObject: ["connectionID": UUID().uuidString, "providerID": "openai", "model": "m", "address": ""])
+    #expect(try JSONDecoder().decode(SharedAIRoute.self, from: old).keyName == nil)
+}
+
 @Test func onlyFailuresAnotherModelCouldFixMoveOn() {
     let first = AIRoute(provider: .openAI, model: "a", apiKey: "one")
     let sameService = AIRoute(provider: .openAI, model: "a", apiKey: "two")

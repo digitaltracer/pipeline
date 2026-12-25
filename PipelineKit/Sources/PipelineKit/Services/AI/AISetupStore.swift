@@ -66,7 +66,7 @@ public struct AISetupStore: Sendable {
         try setup.candidates(for: job).compactMap { choice in
             guard let connection = setup.connection(choice.connectionID),
                   let key = try keys.aiKey(for: connection.id), !key.isEmpty else { return nil }
-            return AIRoute(provider: connection.provider, model: choice.model, apiKey: key, address: connection.address, searchesWeb: setup.searchesWeb(choice) == true)
+            return AIRoute(provider: connection.provider, model: choice.model, apiKey: key, address: connection.address, searchesWeb: setup.searchesWeb(choice) == true, keyName: connection.name)
         }
     }
 

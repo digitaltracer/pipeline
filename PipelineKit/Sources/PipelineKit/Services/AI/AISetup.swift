@@ -139,12 +139,29 @@ public struct AIRoute: Equatable, Sendable {
     public var address: String
     /// Whether this model was seen to search the web with this key.
     public var searchesWeb: Bool
+    /// What the saved key is called, for the spend page.
+    public var keyName: String
 
-    public init(provider: AIProvider, model: String, apiKey: String, address: String = "", searchesWeb: Bool = false) {
+    /// Nil for a key without a name.
+    public var key: AIKeyLabel? { keyName.isEmpty ? nil : AIKeyLabel(name: keyName, ending: String(apiKey.suffix(4))) }
+
+    public init(provider: AIProvider, model: String, apiKey: String, address: String = "", searchesWeb: Bool = false, keyName: String = "") {
         self.provider = provider
         self.model = model
         self.apiKey = apiKey
         self.address = address
         self.searchesWeb = searchesWeb
+        self.keyName = keyName
+    }
+}
+
+/// A saved key as people know it: its name and last four characters.
+public struct AIKeyLabel: Codable, Hashable, Sendable {
+    public let name: String
+    public let ending: String
+
+    public init(name: String, ending: String) {
+        self.name = name
+        self.ending = ending
     }
 }

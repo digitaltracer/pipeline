@@ -4,11 +4,14 @@ public struct AIUsageMetrics: Codable, Sendable, Equatable {
     public let promptTokens: Int?
     public let completionTokens: Int?
     public let totalTokens: Int?
+    /// The saved key that paid for it.
+    public let key: AIKeyLabel?
 
-    public init(promptTokens: Int? = nil, completionTokens: Int? = nil, totalTokens: Int? = nil) {
+    public init(promptTokens: Int? = nil, completionTokens: Int? = nil, totalTokens: Int? = nil, key: AIKeyLabel? = AIRouteRunner.key) {
         self.promptTokens = promptTokens
         self.completionTokens = completionTokens
         self.totalTokens = totalTokens
+        self.key = key
     }
 }
 

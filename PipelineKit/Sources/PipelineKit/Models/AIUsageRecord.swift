@@ -82,6 +82,9 @@ public final class AIUsageRecord {
     public var featureRawValue: String = AIUsageFeature.resumeTailoring.rawValue
     public var providerID: String = ""
     public var model: String = ""
+    /// The saved key it used; nil for calls made before keys were recorded.
+    public var keyName: String?
+    public var keyEnding: String?
     public var requestStatusRawValue: String = AIUsageRequestStatus.succeeded.rawValue
 
     public var promptTokens: Int?
@@ -103,6 +106,7 @@ public final class AIUsageRecord {
         feature: AIUsageFeature,
         providerID: String,
         model: String,
+        key: AIKeyLabel? = nil,
         requestStatus: AIUsageRequestStatus,
         promptTokens: Int? = nil,
         completionTokens: Int? = nil,
@@ -120,6 +124,8 @@ public final class AIUsageRecord {
         self.featureRawValue = feature.rawValue
         self.providerID = providerID
         self.model = model
+        self.keyName = key?.name
+        self.keyEnding = key?.ending
         self.requestStatusRawValue = requestStatus.rawValue
         self.promptTokens = promptTokens
         self.completionTokens = completionTokens
@@ -132,6 +138,11 @@ public final class AIUsageRecord {
         self.startedAt = startedAt
         self.finishedAt = finishedAt
         self.errorMessage = errorMessage
+    }
+
+    public var key: AIKeyLabel? {
+        guard let keyName, let keyEnding else { return nil }
+        return AIKeyLabel(name: keyName, ending: keyEnding)
     }
 
     public var feature: AIUsageFeature {

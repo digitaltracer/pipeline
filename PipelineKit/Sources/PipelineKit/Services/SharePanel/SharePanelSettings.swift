@@ -6,19 +6,22 @@ public struct SharedAIRoute: Codable, Equatable, Sendable {
     public var providerID: String
     public var model: String
     public var address: String
+    /// Optional, so settings copied by an earlier version still load.
+    public var keyName: String?
 
-    public init(connectionID: UUID, provider: AIProvider, model: String, address: String = "") {
+    public init(connectionID: UUID, provider: AIProvider, model: String, address: String = "", keyName: String? = nil) {
         self.connectionID = connectionID
         self.providerID = provider.providerID
         self.model = model
         self.address = address
+        self.keyName = keyName
     }
 
     /// Nil when this device has no key for it.
     func route(key: (UUID) -> String?) -> AIRoute? {
         guard let provider = AIProvider.allCases.first(where: { $0.providerID == providerID }),
               let apiKey = key(connectionID), !apiKey.isEmpty else { return nil }
-        return AIRoute(provider: provider, model: model, apiKey: apiKey, address: address)
+        return AIRoute(provider: provider, model: model, apiKey: apiKey, address: address, keyName: keyName ?? "")
     }
 }
 

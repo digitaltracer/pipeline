@@ -324,7 +324,7 @@ final class SettingsViewModel {
         SharePanelSettings(
             routes: aiSetup.candidates(for: .reading).compactMap { choice in
                 aiSetup.connection(choice.connectionID).map {
-                    SharedAIRoute(connectionID: $0.id, provider: $0.provider, model: choice.model, address: $0.address)
+                    SharedAIRoute(connectionID: $0.id, provider: $0.provider, model: choice.model, address: $0.address, keyName: $0.name)
                 }
             },
             preferences: jobMatchPreferences,
@@ -853,7 +853,7 @@ final class SettingsViewModel {
             return
         }
         aiChecks[task] = .running
-        let route = AIRoute(provider: connection.provider, model: choice.model, apiKey: key, address: connection.address)
+        let route = AIRoute(provider: connection.provider, model: choice.model, apiKey: key, address: connection.address, keyName: connection.name)
         let startedAt = Date()
         do {
             let usage: AIUsageMetrics?
