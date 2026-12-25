@@ -15,6 +15,7 @@ struct ATSCompatibilitySection: View {
 
     @State private var isRefreshing = false
     @State private var showsHistory = false
+    @State private var showsPasses = false
 
     private var currentMasterRevision: ResumeMasterRevision? {
         resumeRevisions.first(where: \.isCurrent) ?? resumeRevisions.first
@@ -94,9 +95,9 @@ struct ATSCompatibilitySection: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 findingsList(assessment)
-                ApplicationChipGroup(title: "Missing from the resume", values: assessment.missingKeywords)
-                ApplicationChipGroup(title: "Present but not in skills", values: assessment.skillsPromotionKeywords)
-                ApplicationChipGroup(title: "Matched", values: visibleMatchedKeywords)
+                ApplicationChipGroup(title: "Missing from the resume", values: assessment.missingKeywords, kind: .missing)
+                ApplicationChipGroup(title: "In the resume but not in skills", values: assessment.skillsPromotionKeywords, kind: .missing)
+                ApplicationChipGroup(title: "In your skills", values: visibleMatchedKeywords, kind: .have)
                 actionRow(assessment)
                 historySection
             case .blocked:
@@ -179,33 +180,55 @@ struct ATSCompatibilitySection: View {
             guard !key.isEmpty, seen.insert(key.lowercased()).inserted else { return }
             list.append(Finding(level: level, title: key, detail: detail))
         }
-        let compliance: [(String, ATSFindingSeverity, String)] = [
-            ("contact", contactState(for: assessment), contactDetail(for: assessment)),
-            ("sections", sectionState(for: assessment), sectionDetail(for: assessment)),
-            ("format", formatState(for: assessment), formatDetail(for: assessment))
+        let compliance = [
+            (state: contactState(for: assessment), detail: contactDetail(for: assessment)),
+            (state: sectionState(for: assessment), detail: sectionDetail(for: assessment)),
+            (state: formatState(for: assessment), detail: formatDetail(for: assessment))
         ]
-        assessment.criticalFindings.forEach { add(.critical, $0, "Critical") }
-        compliance.filter { $0.1 == .critical }.forEach { add(.critical, $0.2, "Critical · \($0.0)") }
-        assessment.warningFindings.forEach { add(.warning, $0, "Warning") }
-        compliance.filter { $0.1 == .warning }.forEach { add(.warning, $0.2, "Warning · \($0.0)") }
-        assessment.keywordEvidenceSummary.forEach { add(.warning, $0, "Warning · keyword evidence") }
-        compliance.filter { $0.1 == .success }.forEach { add(.pass, $0.2, "Pass · \($0.0)") }
-        successFindings(for: assessment).forEach { add(.pass, $0, "Pass") }
+        assessment.criticalFindings.forEach { add(.critical, $0, "Fix this first") }
+        compliance.filter { $0.state == .critical }.forEach { add(.critical, $0.detail, "Fix this first") }
+        assessment.warningFindings.forEach { add(.warning, $0, "Worth fixing") }
+        compliance.filter { $0.state == .warning }.forEach { add(.warning, $0.detail, "Worth fixing") }
+        assessment.keywordEvidenceSummary.forEach { add(.warning, $0, "Worth backing up with an example") }
+        passes(for: assessment).forEach { add(.pass, $0, "Passed") }
         return list
     }
 
     @ViewBuilder
     private func findingsList(_ assessment: ATSCompatibilityAssessment) -> some View {
         let list = findings(for: assessment)
+        let problems = list.filter { $0.level != .pass }
+        let passes = list.filter { $0.level == .pass }
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                ApplicationSubheading("Findings")
-                ForEach(Array(list.enumerated()), id: \.element) { index, finding in
-                    ApplicationFindingRow(level: finding.level, title: finding.title, detail: finding.detail)
-                        .overlay(alignment: .bottom) { if index < list.count - 1 { Hairline() } }
+                if !problems.isEmpty { ApplicationSubheading("To fix") }
+                ForEach(problems, id: \.self) { findingRow($0) }
+                if !passes.isEmpty {
+                    Button { showsPasses.toggle() } label: {
+                        HStack(spacing: DS.Spacing.sm) {
+                            Icon(.check, size: 14)
+                            Text(passes.count == 1 ? "1 check passed" : "\(passes.count) checks passed").fontWeight(.semibold)
+                            Spacer()
+                            Icon(.expand, size: 12).rotationEffect(.degrees(showsPasses ? 180 : 0))
+                        }
+                        .typography(.body)
+                        .foregroundStyle(DS.Colors.ink2)
+                        .frame(minHeight: DS.dense(48, mac: 40))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(showsPasses ? "Shown" : "Hidden")
+                    .accessibilityIdentifier("checks-passed")
+                    .interactiveHandCursor()
+                    if showsPasses { ForEach(passes, id: \.self) { findingRow($0) } }
                 }
             }
         }
+    }
+
+    private func findingRow(_ finding: Finding) -> some View {
+        ApplicationFindingRow(level: finding.level, title: finding.title, detail: finding.detail)
+            .overlay(alignment: .bottom) { Hairline() }
     }
 
     private func actionRow(_ assessment: ATSCompatibilityAssessment) -> some View {
@@ -302,24 +325,16 @@ struct ATSCompatibilitySection: View {
         .padding(.vertical, 10)
     }
 
-    private func successFindings(for assessment: ATSCompatibilityAssessment) -> [String] {
-        var findings: [String] = []
-        if assessment.contactScore == 100 {
-            findings.append("Contact info parsed correctly.")
-        }
-        if assessment.sectionScore ?? 0 > 0, !application.sortedResumeSnapshots.isEmpty || currentMasterRevision != nil {
-            findings.append("ATS scan ran against a Pipeline-managed structured resume source.")
-        }
+    private func passes(for assessment: ATSCompatibilityAssessment) -> [String] {
+        var passes: [String] = []
+        if contactState(for: assessment) == .success { passes.append("Your contact details can be read") }
+        if sectionState(for: assessment) == .success { passes.append("Experience, education and skills are where they are expected") }
+        if formatState(for: assessment) == .success { passes.append("The layout can be read") }
         if !visibleMatchedKeywords.isEmpty {
-            findings.append("\(visibleMatchedKeywords.count) weighted JD keyword\(visibleMatchedKeywords.count == 1 ? "" : "s") already appear in the resume.")
+            let count = visibleMatchedKeywords.count
+            passes.append(count == 1 ? "1 keyword from the posting is in your resume" : "\(count) keywords from the posting are in your resume")
         }
-        if assessment.formatScore == 100 {
-            findings.append("Pipeline's JSON-first export checks passed for the current resume.")
-        }
-        if assessment.hasExperienceSection && assessment.hasEducationSection && assessment.hasSkillsSection {
-            findings.append("Experience, Education, and Skills sections were detected.")
-        }
-        return findings
+        return passes
     }
 
 
@@ -425,7 +440,7 @@ struct ATSCompatibilitySection: View {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// "Scanned 24 Nov. Using your master resume. Scorer 3."
+    /// "Scanned 24 Nov. Using your master resume."
     private func provenanceText(for assessment: ATSCompatibilityAssessment) -> String {
         var parts: [String] = []
         if let scoredAt = assessment.scoredAt {
@@ -436,7 +451,6 @@ struct ATSCompatibilitySection: View {
         } else if let source = preferredResumeSource {
             parts.append("Using your \(source.label.lowercased())")
         }
-        parts.append("Scorer \(assessment.scoringVersion)")
         return parts.joined(separator: ". ") + "."
     }
 

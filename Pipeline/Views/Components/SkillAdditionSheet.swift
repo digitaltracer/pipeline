@@ -149,20 +149,12 @@ struct SkillAdditionSheet: View {
                 .fixedSize()
                 .disabled(viewModel.isDraftingBullet || !viewModel.hasSkill)
             }
-            TextField(
-                "",
+            FormTextEntry(
+                label: "New bullet for this job",
+                prompt: "What did you do with \(viewModel.trimmedSkillName.isEmpty ? "it" : viewModel.trimmedSkillName) in this job?",
                 text: $viewModel.bulletText,
-                prompt: Text(verbatim: "What did you do with \(viewModel.trimmedSkillName.isEmpty ? "it" : viewModel.trimmedSkillName) in this job?")
-                    .foregroundColor(DS.Colors.ink3),
-                axis: .vertical
+                lines: 3...8
             )
-            .textFieldStyle(.plain)
-            .typography(.body)
-            .foregroundStyle(DS.Colors.ink)
-            .lineLimit(3...6)
-            .padding(DS.Spacing.ms)
-            .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous))
-            .accessibilityLabel("New bullet for this job")
             HStack {
                 if !entry.responsibilities.isEmpty {
                     Button { showExistingBullets.toggle() } label: {

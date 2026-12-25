@@ -16,13 +16,49 @@ struct ApplicationSubheading: View {
     }
 }
 
-/// A chip that only shows a value.
+/// A chip that only shows a value; a tick says it is something you have.
 struct ValueChip: View {
     let text: String
+    var isTicked = false
 
     var body: some View {
-        Text(text)
-            .modifier(ChipLook())
+        HStack(spacing: 6) {
+            if isTicked { Icon(.check, size: 12).foregroundStyle(DS.Colors.ink3) }
+            Text(text)
+        }
+        .modifier(ChipLook())
+    }
+}
+
+/// A chip for something missing, with a plus when pressing it adds it.
+struct MissingChip: View {
+    let text: String
+    var onAdd: (() -> Void)?
+    @ScaledMetric(relativeTo: .footnote) private var scale: CGFloat = 1
+
+    var body: some View {
+        if let onAdd {
+            Button(action: onAdd) { chip }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(text). Add evidence to your resume")
+                .interactiveHandCursor()
+        } else {
+            chip
+        }
+    }
+
+    private var chip: some View {
+        HStack(spacing: 6) {
+            if onAdd != nil { Icon(.add, size: 12) }
+            Text(text)
+        }
+        .font(.system(size: DS.dense(13, mac: 12.5) * scale, weight: .semibold))
+        .lineLimit(1)
+        .foregroundStyle(DS.Colors.ink)
+        .padding(.horizontal, DS.dense(13, mac: 10))
+        .frame(minHeight: DS.dense(34, mac: 28) * scale)
+        .overlay { Capsule().strokeBorder(DS.Colors.line2, lineWidth: 1.25) }
+        .contentShape(Capsule())
     }
 }
 
@@ -43,8 +79,11 @@ struct ChipLook: ViewModifier {
 
 /// A titled group of wrapping chips; nothing when empty.
 struct ApplicationChipGroup: View {
+    enum Kind { case have, missing }
+
     let title: String
     let values: [String]
+    let kind: Kind
     var onTap: ((String) -> Void)?
     var note: String?
 
@@ -54,18 +93,9 @@ struct ApplicationChipGroup: View {
                 ApplicationSubheading(title)
                 WrappingHStack(spacing: DS.Spacing.sm) {
                     ForEach(values, id: \.self) { value in
-                        if let onTap {
-                            Button { onTap(value) } label: {
-                                HStack(spacing: 6) {
-                                    Icon(.add, size: 12)
-                                    Text(value)
-                                }
-                            }
-                            .buttonStyle(ChipButtonStyle(isOn: false))
-                            .accessibilityLabel("\(value). Add evidence to your resume")
-                            .interactiveHandCursor()
-                        } else {
-                            ValueChip(text: value)
+                        switch kind {
+                        case .have: ValueChip(text: value, isTicked: true)
+                        case .missing: MissingChip(text: value, onAdd: onTap.map { tap in { tap(value) } })
                         }
                     }
                 }

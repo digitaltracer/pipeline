@@ -17,19 +17,13 @@ struct ActivityEditorView: View {
     @State private var selectedContactID: UUID?
     @State private var interviewStage: InterviewStage
     @State private var scheduledDurationMinutes: Int
-    @State private var rating: Int
+    @State private var rating: Int?
     @State private var emailSubject: String
     @State private var emailBodySnapshot: String
     @State private var notes: String
     @State private var saveErrorMessage: String?
-    @FocusState private var focusedEditor: EditorField?
 
     private let viewModel = ApplicationDetailViewModel()
-
-    private enum EditorField: Hashable {
-        case emailBody
-        case notes
-    }
 
     init(
         application: JobApplication,
@@ -44,7 +38,7 @@ struct ActivityEditorView: View {
         _selectedContactID = State(initialValue: activityToEdit?.contact?.id)
         _interviewStage = State(initialValue: activityToEdit?.interviewStage ?? .phoneScreen)
         _scheduledDurationMinutes = State(initialValue: activityToEdit?.scheduledDurationMinutes ?? 60)
-        _rating = State(initialValue: activityToEdit?.rating ?? 3)
+        _rating = State(initialValue: activityToEdit?.rating)
         _emailSubject = State(initialValue: activityToEdit?.emailSubject ?? "")
         _emailBodySnapshot = State(initialValue: activityToEdit?.emailBodySnapshot ?? "")
         _notes = State(initialValue: activityToEdit?.notes ?? "")
@@ -61,7 +55,10 @@ struct ActivityEditorView: View {
                 #endif
                 kindPicker
                 whenCard
-                if selectedKind == .interview { interviewCard }
+                if selectedKind == .interview {
+                    interviewCard
+                    if hasHappened { ratingCard }
+                }
                 if selectedKind == .email { emailCard }
                 notesCard
             }
@@ -181,65 +178,37 @@ struct ActivityEditorView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityValue("\(scheduledDurationMinutes) minutes")
             }
-            Hairline()
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Rating").typography(.body).foregroundStyle(DesignSystem.Colors.ink)
-                    Spacer()
-                    Text(ratingDescription.isEmpty ? "Not rated yet" : "\(rating) of 5")
-                        .typography(.footnote)
-                        .foregroundStyle(DesignSystem.Colors.ink3)
-                }
-                HStack(spacing: 4) {
-                    ForEach(1 ... 5, id: \.self) { value in
-                        Button { rating = value } label: {
-                            VStack(spacing: 8) {
-                                Capsule()
-                                    .fill(value <= rating ? DesignSystem.Colors.ink : DesignSystem.Colors.line2)
-                                    .frame(height: 8)
-                                Text("\(value)").typography(.footnote).foregroundStyle(DesignSystem.Colors.ink2)
-                            }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Rate \(value) of 5")
-                        .accessibilityAddTraits(value == rating ? [.isSelected] : [])
-                    }
-                }
-                if !ratingDescription.isEmpty {
-                    Text(ratingDescription).typography(.caption).foregroundStyle(DesignSystem.Colors.ink3)
-                }
-            }
-            .padding(.vertical, 14)
-            .padding(.horizontal, DesignSystem.Spacing.md)
         }
+        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
+    }
+
+    private var hasHappened: Bool { occurredAt <= Date() }
+
+    private var ratingCard: some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.ms) {
+            HStack {
+                Text("How did it go?").typography(.body).foregroundStyle(DesignSystem.Colors.ink)
+                Spacer()
+                Text("Optional").typography(.footnote).foregroundStyle(DesignSystem.Colors.ink3)
+            }
+            RatingButtons(rating: $rating)
+        }
+        .padding(DesignSystem.Spacing.md)
         .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
     }
 
     private var emailCard: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.ms) {
-            Text("Subject").typography(.caption).foregroundStyle(DesignSystem.Colors.ink3)
-            TextField("Subject line", text: $emailSubject)
-                .textFieldStyle(.plain)
-                .typography(.body)
-                .padding(.horizontal, 12)
-                .frame(minHeight: DesignSystem.dense(44, mac: 32))
-                .background(DesignSystem.Colors.inset, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.field, style: .continuous))
-            Text("Email body").typography(.caption).foregroundStyle(DesignSystem.Colors.ink3)
-            editor(text: $emailBodySnapshot, placeholder: "Paste the message, or the parts worth keeping.", field: .emailBody, minHeight: 150)
+        FormCard {
+            FormField(label: "Subject", prompt: "Subject line", text: $emailSubject)
+            Hairline()
+            FormTextArea(label: "Message", prompt: "Paste the message, or the parts worth keeping", text: $emailBodySnapshot, lines: 5...24)
         }
-        .padding(DesignSystem.Spacing.md)
-        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
     }
 
     private var notesCard: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.ms) {
-            Text(selectedKind == .email ? "Private notes" : "Notes").typography(.caption).foregroundStyle(DesignSystem.Colors.ink3)
-            editor(text: $notes, placeholder: notesPlaceholder, field: .notes, minHeight: 130)
+        FormCard {
+            FormTextArea(label: selectedKind == .email ? "Private notes" : "Notes", prompt: notesPlaceholder, text: $notes, lines: 4...24)
         }
-        .padding(DesignSystem.Spacing.md)
-        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
     }
 
     private func formRow<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
@@ -265,27 +234,6 @@ struct ActivityEditorView: View {
         let options = durationOptions
         let index = options.firstIndex(of: scheduledDurationMinutes) ?? options.firstIndex { $0 > scheduledDurationMinutes } ?? 0
         scheduledDurationMinutes = options[min(max(index + step, 0), options.count - 1)]
-    }
-
-    private func editor(text: Binding<String>, placeholder: String, field: EditorField, minHeight: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
-            if text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, focusedEditor != field {
-                Text(placeholder)
-                    .typography(.body)
-                    .foregroundStyle(DesignSystem.Colors.ink3)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .allowsHitTesting(false)
-            }
-            TextEditor(text: text)
-                .typography(.body)
-                .focused($focusedEditor, equals: field)
-                .scrollContentBackground(.hidden)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .frame(minHeight: minHeight)
-        }
-        .background(DesignSystem.Colors.inset, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.field, style: .continuous))
     }
 
     private var suggestedContacts: [Contact] {
@@ -333,17 +281,6 @@ struct ActivityEditorView: View {
         [15, 30, 45, 60, 90, 120, 180, 240]
     }
 
-    private var ratingDescription: String {
-        switch rating {
-        case 1: return "Went poorly. Strong concerns or clear mismatch."
-        case 2: return "Below expectations. Some notable issues came up."
-        case 3: return "Average. Mostly neutral outcome."
-        case 4: return "Strong conversation. Positive signals overall."
-        case 5: return "Excellent. High confidence and clear momentum."
-        default: return ""
-        }
-    }
-
     private func saveActivity() {
         do {
             try viewModel.saveActivity(
@@ -356,7 +293,7 @@ struct ActivityEditorView: View {
                 },
                 interviewStage: selectedKind == .interview ? interviewStage : nil,
                 scheduledDurationMinutes: selectedKind == .interview ? scheduledDurationMinutes : nil,
-                rating: selectedKind == .interview ? rating : nil,
+                rating: selectedKind == .interview && hasHappened ? rating : nil,
                 emailSubject: selectedKind == .email ? normalized(emailSubject) : nil,
                 emailBodySnapshot: selectedKind == .email ? normalized(emailBodySnapshot) : nil,
                 for: application,

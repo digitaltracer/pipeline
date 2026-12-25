@@ -119,12 +119,13 @@ struct JobMatchSection: View {
                         .foregroundStyle(DS.Colors.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                ApplicationChipGroup(title: "Matched", values: assessment.matchedSkills)
+                ApplicationChipGroup(title: "\(assessment.matchedSkills.count) you have", values: assessment.matchedSkills, kind: .have)
                 ApplicationChipGroup(
-                    title: "Gaps",
+                    title: "\(assessment.missingSkills.count) missing from your resume",
                     values: assessment.missingSkills,
+                    kind: .missing,
                     onTap: onAddMissingSkill,
-                    note: onAddMissingSkill == nil ? nil : "Tap a gap to add evidence for it to your resume."
+                    note: onAddMissingSkill == nil ? nil : DS.dense("Tap one to add where you've used it.", mac: "Click one to add where you've used it.")
                 )
                 if isStale {
                     ApplicationStateLine(text: "This score is out of date because the resume, preferences or job description changed.")

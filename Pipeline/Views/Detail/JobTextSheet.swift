@@ -72,13 +72,8 @@ struct JobTextSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.ms) {
-            TextEditor(text: $text)
-                .typography(.body)
-                .scrollContentBackground(.hidden)
-                .padding(DS.Spacing.ms)
-                .appCard(cornerRadius: DS.Radius.card, shadow: true)
+            FormTextPage(label: "Job text", prompt: "Paste the posting here", text: $text)
                 .disabled(isReading)
-                .accessibilityLabel("Job text")
                 .accessibilityIdentifier("job-text")
             if let problem {
                 ApplicationStateLine(text: problem, tone: .failure)

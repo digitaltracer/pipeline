@@ -60,18 +60,12 @@ struct JobDetailView: View {
     @State private var showingPrepPlan = false
     @State private var skillAdditionPrefilledSkill = ""
     @State private var showAllSections = false
-    @State private var taskSegment: TaskSegment = .smart
     @State private var selectedTab: ApplicationTab = .overview
     /// True once the tab control has scrolled under the top bar; it then pins and the header collapses.
     @State private var tabsPinned = false
     @State private var showsMoreDetails = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
-
-    private enum TaskSegment: String, CaseIterable {
-        case smart = "Smart"
-        case manual = "Manual"
-    }
 
     init(
         application: JobApplication,
@@ -131,7 +125,7 @@ struct JobDetailView: View {
         case .interviewProgress:
             return status == .interviewing || status == .offered || status == .rejected
         case .timeline:
-            return status != .saved
+            return status != .saved || !application.sortedActivities.isEmpty
         case .jobMatch:
             return status == .saved || status == .applied || status == .interviewing
         case .atsCompatibility:
@@ -190,7 +184,6 @@ struct JobDetailView: View {
                             if pinned != tabsPinned { tabsPinned = pinned }
                         }
                     tabContent
-                    hiddenSectionsHint
                 }
                 .padding(.horizontal, DesignSystem.dense(20, mac: 24))
                 .padding(.top, DesignSystem.Spacing.sm)
@@ -729,7 +722,6 @@ struct JobDetailView: View {
 
     private var moreMenu: some View {
         Menu {
-            Button { showingEditSheet = true } label: { Label("Edit application", systemImage: "pencil") }
             Menu("Priority") {
                 ForEach(Priority.allCases) { priority in
                     Button {
@@ -763,13 +755,6 @@ struct JobDetailView: View {
                 Label(showAllSections ? "Show fewer sections" : "Show all sections", systemImage: "rectangle.stack")
             }
             Divider()
-            if application.status != .archived {
-                Button {
-                    perform { try viewModel.archive(application, context: modelContext) }
-                } label: {
-                    Label("Archive", systemImage: "archivebox")
-                }
-            }
             Button(role: .destructive) { showingDeleteAlert = true } label: {
                 Label("Delete application", systemImage: "trash")
             }
@@ -859,44 +844,32 @@ struct JobDetailView: View {
         }
     }
 
-    private var logActivityButton: some View {
-        Button {
-            draftActivityKind = .interview
-            showingActivityEditor = true
-        } label: {
-            HStack(spacing: DesignSystem.Spacing.sm) {
-                Icon(.add, size: 18)
-                Text("Log activity").fontWeight(.semibold)
-            }
-            .foregroundStyle(DesignSystem.Colors.ink)
-            #if os(iOS)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            #endif
-        }
-        .buttonStyle(DesignSystem.dense(.ghost, mac: .quiet))
-        .accessibilityIdentifier("log-activity")
-    }
-
     #if os(iOS)
-    /// The floating bar: log activity, AI tools, edit and archive.
+    /// The floating bar: log activity, AI tools, edit and archive, each with its name.
     private var phoneActionBar: some View {
-        HStack(spacing: 4) {
-            logActivityButton
-            Menu { aiToolsMenuItems } label: {
-                Icon(.ai).foregroundStyle(DesignSystem.Colors.ink).frame(width: 44, height: 44).contentShape(Rectangle())
+        HStack(spacing: 0) {
+            Button {
+                draftActivityKind = .interview
+                showingActivityEditor = true
+            } label: {
+                barItem(.add, "Log activity", isMain: true)
             }
-            .accessibilityLabel("AI tools")
-            .accessibilityIdentifier("AI tools")
-            IconButton(icon: .edit, label: "Edit application", flat: true) { showingEditSheet = true }
+            .accessibilityIdentifier("log-activity")
+            Menu { aiToolsMenuItems } label: { barItem(.ai, "AI tools") }
+                .accessibilityIdentifier("AI tools")
+            Button { showingEditSheet = true } label: { barItem(.edit, "Edit") }
+                .accessibilityLabel("Edit application")
                 .accessibilityIdentifier("edit-application")
             if application.status != .archived {
-                IconButton(icon: .archive, label: "Archive", flat: true) {
+                Button {
                     perform { try viewModel.archive(application, context: modelContext) }
+                } label: {
+                    barItem(.archive, "Archive")
                 }
             }
         }
-        .padding(.leading, 6)
-        .padding(.trailing, 10)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 10)
         .frame(height: 62)
         .background {
             Capsule().fill(.ultraThinMaterial)
@@ -910,7 +883,34 @@ struct JobDetailView: View {
     }
     #endif
 
+    #if os(iOS)
+    private func barItem(_ icon: AppIcon, _ title: String, isMain: Bool = false) -> some View {
+        VStack(spacing: 4) {
+            Icon(icon, size: 21).frame(height: 22)
+            Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(isMain ? DesignSystem.Colors.ink : DesignSystem.Colors.ink2)
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .contentShape(Rectangle())
+    }
+    #endif
+
     #if os(macOS)
+    private var logActivityButton: some View {
+        Button {
+            draftActivityKind = .interview
+            showingActivityEditor = true
+        } label: {
+            HStack(spacing: DesignSystem.Spacing.sm) {
+                Icon(.add, size: 18)
+                Text("Log activity").fontWeight(.semibold)
+            }
+            .foregroundStyle(DesignSystem.Colors.ink)
+        }
+        .buttonStyle(.quiet)
+        .accessibilityIdentifier("log-activity")
+    }
+
     private var macActionBar: some View {
         HStack(spacing: DesignSystem.Spacing.sm) {
             logActivityButton
@@ -946,41 +946,10 @@ struct JobDetailView: View {
         }
     }
 
-    /// Sections a tab holds that the current status hides.
-    private func hiddenSections(for tab: ApplicationTab) -> [DetailSection] {
-        let sections: [DetailSection]
-        switch tab {
-        case .overview: sections = [.tasks]
-        case .activity: sections = [.smartFollowUp, .timeline, .interviewLearnings, .rejectionAnalysis]
-        case .match: sections = [.jobMatch, .atsCompatibility, .marketData]
-        case .people: sections = [.contacts, .referralTracker]
-        case .docs: sections = [.resumePanel]
-        }
-        return sections.filter { !shouldShow($0) }
-    }
-
-    @ViewBuilder
-    private var hiddenSectionsHint: some View {
-        let hidden = hiddenSections(for: selectedTab).count
-        if hidden > 0 {
-            Button {
-                showAllSections = true
-            } label: {
-                Text("\(hidden) section\(hidden == 1 ? " is" : "s are") hidden for \(application.status.displayName.lowercased()) applications. Show all sections")
-                    .typography(.footnote)
-                    .foregroundStyle(DesignSystem.Colors.ink2)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, DesignSystem.Spacing.sm)
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
     @ViewBuilder
     private var overviewTab: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ApplicationFactsGrid(application: application)
+            ApplicationFactsGrid(application: application) { showingEditSheet = true }
             Button {
                 showsMoreDetails.toggle()
             } label: {
@@ -1012,47 +981,37 @@ struct JobDetailView: View {
         if shouldShow(.tasks) {
             VStack(alignment: .leading, spacing: 12) {
                 ApplicationSectionHeader(title: "Tasks") {
-                    Picker("", selection: $taskSegment) {
-                        ForEach(TaskSegment.allCases, id: \.self) { segment in
-                            Text(segment.rawValue).tag(segment)
+                    Button { showingTaskEditor = true } label: {
+                        HStack(spacing: 5) {
+                            Icon(.add, size: 13)
+                            Text("Add").fontWeight(.semibold)
                         }
+                        .typography(.body)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
+                        .frame(minHeight: DesignSystem.dense(44, mac: 28))
+                        .contentShape(Rectangle())
                     }
-                    .pickerStyle(.segmented)
-                    .frame(width: 160)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add task")
+                    .accessibilityIdentifier("Add Task")
+                    .interactiveHandCursor()
                 }
-                switch taskSegment {
-                case .smart:
-                    ApplicationChecklistSection(
-                        application: application,
-                        viewModel: viewModel,
-                        onEditTask: { task in
-                            editingTask = task
-                        },
-                        onOpenTaskAction: { task in
-                            openChecklistAction(for: task)
-                        },
-                        onError: { message in
-                            actionErrorMessage = message
-                        }
-                    )
-                    ApplicationChecklistSuggestionsSection(
-                        viewModel: checklistSuggestionsViewModel
-                    )
-                case .manual:
-                    ApplicationTasksSection(
-                        application: application,
-                        viewModel: viewModel,
-                        onAddTask: {
-                            showingTaskEditor = true
-                        },
-                        onEditTask: { task in
-                            editingTask = task
-                        },
-                        onError: { message in
-                            actionErrorMessage = message
-                        }
-                    )
-                }
+                ApplicationTasksSection(
+                    application: application,
+                    viewModel: viewModel,
+                    onEditTask: { task in
+                        editingTask = task
+                    },
+                    onOpenTaskAction: { task in
+                        openChecklistAction(for: task)
+                    },
+                    onError: { message in
+                        actionErrorMessage = message
+                    }
+                )
+                ApplicationChecklistSuggestionsSection(
+                    viewModel: checklistSuggestionsViewModel
+                )
             }
         }
 
@@ -1067,8 +1026,21 @@ struct JobDetailView: View {
         }
     }
 
+    private func emptyTab(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).typography(.body).fontWeight(.semibold).foregroundStyle(DesignSystem.Colors.ink)
+            Text(detail).typography(.body).foregroundStyle(DesignSystem.Colors.ink2).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder
     private var activityTab: some View {
+        if ![DetailSection.smartFollowUp, .timeline, .interviewLearnings, .rejectionAnalysis].contains(where: shouldShow) {
+            emptyTab("Nothing logged yet", "Interviews, emails and calls show up here.")
+        }
+
         if shouldShow(.smartFollowUp) {
             SmartFollowUpSection(
                 application: application,
@@ -1925,8 +1897,7 @@ private struct CompanyWorkspaceView: View {
             }
 
             companyCard(title: "Notes", subtitle: "These stay pinned for the company across applications.") {
-                TextEditor(text: $draft.notesMarkdown)
-                    .frame(minHeight: 180)
+                FormTextEntry(label: "Company notes", prompt: "Culture, people, anything worth keeping", text: $draft.notesMarkdown, lines: 6...30)
             }
 
             HStack {
@@ -2666,12 +2637,9 @@ private struct ApplicationOverviewNotesSection: View {
             }
 
             if isEditing {
-                TextEditor(text: $draftMarkdown)
-                    .scrollContentBackground(.hidden)
-                    .typography(.body)
-                    .frame(minHeight: 180)
-                    .padding(8)
-                    .background(DesignSystem.Colors.inset, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.field, style: .continuous))
+                FormCard {
+                    FormTextArea(prompt: "What you want to remember about this job", text: $draftMarkdown, lines: 6...40)
+                }
                 Text("Markdown supported. Use headings, lists, emphasis, and links for a living application summary.")
                     .typography(.caption)
                     .foregroundStyle(DesignSystem.Colors.ink3)
@@ -2835,7 +2803,8 @@ struct ApplicationTaskEditorView: View {
     }
 }
 
-private struct ApplicationChecklistSection: View {
+/// The app's own tasks for this stage and the ones you add, in one list with the next due first.
+private struct ApplicationTasksSection: View {
     @Environment(\.modelContext) private var modelContext
     @Bindable var application: JobApplication
     let viewModel: ApplicationDetailViewModel
@@ -2845,50 +2814,19 @@ private struct ApplicationChecklistSection: View {
 
     @State private var showingCompletedTasks = false
 
-    private var openTasks: [ApplicationTask] {
-        application.sortedChecklistTasks.filter { !$0.isCompleted }
-    }
-
-    private var completedTasks: [ApplicationTask] {
-        application.sortedChecklistTasks.filter(\.isCompleted)
-    }
-
-    private var emptyMessage: String {
-        switch application.status {
-        case .saved:
-            return "Checklist items will appear automatically as you prep this role."
-        case .applied:
-            return "Pipeline will keep stage-based application follow-through here."
-        case .interviewing:
-            return "Interview prep steps will appear here when they apply to this role."
-        case .offered:
-            return "Offer-stage checklist items will appear here when they apply."
-        case .rejected, .archived, .custom(_):
-            return "No smart checklist items are active for this application."
-        }
-    }
-
     var body: some View {
+        let openTasks = application.sortedTasks.filter { !$0.isCompleted }
+        let completedTasks = application.sortedTasks.filter(\.isCompleted)
         VStack(alignment: .leading, spacing: 0) {
             if openTasks.isEmpty {
-                Text(emptyMessage)
+                Text("No open tasks. Add prep work, follow-ups and deadlines for this job.")
                     .typography(.footnote)
                     .foregroundStyle(DesignSystem.Colors.ink2)
                     .padding(.vertical, 8)
             }
             ForEach(Array((openTasks + (showingCompletedTasks ? completedTasks : [])).enumerated()), id: \.element.id) { index, task in
                 if index > 0 { Hairline() }
-                ApplicationTaskRow(
-                    task: task,
-                    actionLabel: task.actionKind == .none ? nil : "Open",
-                    deleteLabel: "Dismiss",
-                    deleteConfirmationTitle: "Dismiss checklist item",
-                    deleteConfirmationMessage: "This checklist item will stay hidden for this application.",
-                    onToggleCompletion: { setCompletion(!task.isCompleted, for: task) },
-                    onAction: { onOpenTaskAction(task) },
-                    onEdit: { onEditTask(task) },
-                    onDelete: { deleteTask(task) }
-                )
+                row(task)
             }
             if !completedTasks.isEmpty {
                 CompletedTasksToggle(count: completedTasks.count, isExpanded: $showingCompletedTasks)
@@ -2896,71 +2834,27 @@ private struct ApplicationChecklistSection: View {
         }
     }
 
-    private func setCompletion(_ isCompleted: Bool, for task: ApplicationTask) {
-        do {
-            try viewModel.setTaskCompletion(isCompleted, for: task, in: application, context: modelContext)
-        } catch {
-            onError(error.localizedDescription)
-        }
-    }
-
-    private func deleteTask(_ task: ApplicationTask) {
-        do {
-            try viewModel.deleteTask(task, from: application, context: modelContext)
-        } catch {
-            onError(error.localizedDescription)
-        }
-    }
-}
-
-private struct ApplicationTasksSection: View {
-    @Environment(\.modelContext) private var modelContext
-    @Bindable var application: JobApplication
-    let viewModel: ApplicationDetailViewModel
-    let onAddTask: () -> Void
-    let onEditTask: (ApplicationTask) -> Void
-    let onError: (String) -> Void
-
-    @State private var showingCompletedTasks = false
-
-    private var openTasks: [ApplicationTask] {
-        application.sortedManualTasks.filter { !$0.isCompleted }
-    }
-
-    private var completedTasks: [ApplicationTask] {
-        application.sortedManualTasks.filter(\.isCompleted)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if openTasks.isEmpty {
-                Text("No open tasks. Track prep work, follow-through, and deadlines specific to this application.")
-                    .typography(.footnote)
-                    .foregroundStyle(DesignSystem.Colors.ink2)
-                    .padding(.vertical, 8)
-            }
-            ForEach(Array((openTasks + (showingCompletedTasks ? completedTasks : [])).enumerated()), id: \.element.id) { index, task in
-                if index > 0 { Hairline() }
-                ApplicationTaskRow(
-                    task: task,
-                    onToggleCompletion: { setCompletion(!task.isCompleted, for: task) },
-                    onEdit: { onEditTask(task) },
-                    onDelete: { deleteTask(task) }
-                )
-            }
-            if !completedTasks.isEmpty {
-                CompletedTasksToggle(count: completedTasks.count, isExpanded: $showingCompletedTasks)
-            }
-            Button {
-                onAddTask()
-            } label: {
-                HStack(spacing: 6) { Icon(.add, size: 14); Text("Add task") }
-            }
-            .accessibilityIdentifier("Add Task")
-            .buttonStyle(.quiet)
-            .controlSize(.small)
-            .padding(.top, 8)
-            .interactiveHandCursor()
+    @ViewBuilder
+    private func row(_ task: ApplicationTask) -> some View {
+        if task.isSmartChecklistItem {
+            ApplicationTaskRow(
+                task: task,
+                actionLabel: task.actionKind == .none ? nil : "Open",
+                deleteLabel: "Dismiss",
+                deleteConfirmationTitle: "Dismiss checklist item",
+                deleteConfirmationMessage: "This checklist item will stay hidden for this application.",
+                onToggleCompletion: { setCompletion(!task.isCompleted, for: task) },
+                onAction: { onOpenTaskAction(task) },
+                onEdit: { onEditTask(task) },
+                onDelete: { deleteTask(task) }
+            )
+        } else {
+            ApplicationTaskRow(
+                task: task,
+                onToggleCompletion: { setCompletion(!task.isCompleted, for: task) },
+                onEdit: { onEditTask(task) },
+                onDelete: { deleteTask(task) }
+            )
         }
     }
 
@@ -3747,11 +3641,27 @@ private struct InterviewLearningsView: View {
                 }
 
                 if let effectiveSnapshot {
-                    patternCard("Strengths", items: effectiveSnapshot.strengths, icon: "bolt.fill", tint: DesignSystem.Colors.ink)
-                    patternCard("Growth areas", items: effectiveSnapshot.growthAreas, icon: "scope", tint: DesignSystem.Colors.ink)
-                    patternCard("Recurring themes", items: effectiveSnapshot.recurringThemes, icon: "repeat", tint: DesignSystem.Colors.ink)
-                    patternCard("Company patterns", items: effectiveSnapshot.companyPatterns, icon: "building.2.fill", tint: DesignSystem.Colors.ink)
-                    patternCard("Recommended focus", items: effectiveSnapshot.recommendedFocusAreas, icon: "target", tint: DesignSystem.Colors.ink)
+                    let patterns: [(title: String, items: [String])] = [
+                        ("Strengths", effectiveSnapshot.strengths),
+                        ("Growth areas", effectiveSnapshot.growthAreas),
+                        ("Recurring themes", effectiveSnapshot.recurringThemes),
+                        ("Company patterns", effectiveSnapshot.companyPatterns),
+                        ("Recommended focus", effectiveSnapshot.recommendedFocusAreas)
+                    ]
+                    ForEach(patterns.filter { !$0.items.isEmpty }, id: \.title) { patternCard($0.title, items: $0.items) }
+                    let waiting = patterns.filter(\.items.isEmpty).map { $0.title.lowercased() }
+                    if !waiting.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Still to come").typography(.headline).foregroundStyle(DesignSystem.Colors.ink)
+                            Text("Your \(waiting.formatted(.list(type: .and))) show here after a few more debriefs.")
+                                .typography(.body)
+                                .foregroundStyle(DesignSystem.Colors.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
+                    }
                 } else {
                     ContentUnavailableView(
                         "No learnings yet",
@@ -3835,31 +3745,14 @@ private struct InterviewLearningsView: View {
         }
     }
 
-    private func patternCard(_ title: String, items: [String], icon: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .foregroundColor(tint)
-                Text(title)
-                    .typography(.headline)
-            }
-
-            if items.isEmpty {
-                Text("Not enough history yet.")
-                    .typography(.caption)
-                    .foregroundColor(DesignSystem.Colors.ink2)
-            } else {
-                ForEach(items, id: \.self) { item in
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "circle.fill")
-                            .font(.system(size: 6))
-                            .foregroundColor(tint)
-                            .padding(.top, 6)
-                        Text(item)
-                            .typography(.caption)
-                            .foregroundColor(DesignSystem.Colors.ink2)
-                    }
-                }
+    private func patternCard(_ title: String, items: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).typography(.headline).foregroundStyle(DesignSystem.Colors.ink)
+            ForEach(items, id: \.self) { item in
+                Text(item)
+                    .typography(.body)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)

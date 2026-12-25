@@ -297,29 +297,62 @@ struct ApplicationNextPanel: View {
 
 // MARK: - Overview pieces
 
-/// Label over value, two columns on iPhone and three on Mac, with hairlines under each.
+/// The facts that are known, two columns on iPhone and three on Mac, and one line that adds the rest.
 struct ApplicationFactsGrid: View {
     let application: JobApplication
+    let onAdd: () -> Void
 
     private var facts: [(String, String)] {
-        func date(_ value: Date?) -> String { value?.formatted(.dateTime.day().month(.abbreviated)) ?? "—" }
-        func text(_ value: String?) -> String {
-            let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return trimmed.isEmpty ? "—" : trimmed
-        }
-        return [
-            ("Location", text(application.location)),
-            ("Source", application.source.displayName),
-            ("Platform", application.platform.displayName),
-            ("Priority", application.priority.displayName),
+        func date(_ value: Date?) -> String? { value?.formatted(.dateTime.day().month(.abbreviated)) }
+        let all: [(String, String?)] = [
+            ("Location", application.location),
+            ("Posted pay", application.salaryRange),
+            ("Your target", application.expectedSalaryRange),
             ("Applied", date(application.appliedDate)),
             ("Next follow-up", date(application.nextFollowUpDate)),
-            ("Posted pay", text(application.salaryRange)),
-            ("Your target", text(application.expectedSalaryRange))
+            ("Priority", application.priority.displayName),
+            ("Source", application.source.displayName),
+            ("Platform", application.platform == .other ? nil : application.platform.displayName)
         ]
+        return all.compactMap { label, value in
+            let value = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return value.isEmpty ? nil : (label, value)
+        }
+    }
+
+    /// "Add pay or the date you applied"
+    private var addTitle: String? {
+        let known = Set(facts.map(\.0))
+        var missing: [String] = []
+        if !known.contains("Location") { missing.append("a location") }
+        if !known.contains("Posted pay") { missing.append("pay") }
+        if !known.contains("Applied") { missing.append("the date you applied") }
+        return missing.isEmpty ? nil : "Add " + missing.formatted(.list(type: .or))
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            grid
+            if let addTitle {
+                Button(action: onAdd) {
+                    HStack(spacing: DS.Spacing.sm) {
+                        Icon(.add, size: 14)
+                        Text(addTitle).lineLimit(1)
+                    }
+                    .typography(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(DS.Colors.ink2)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("add-facts")
+                .interactiveHandCursor()
+            }
+        }
+    }
+
+    private var grid: some View {
         LazyVGrid(
             columns: Array(repeating: GridItem(.flexible(), spacing: DS.Spacing.md, alignment: .top), count: DS.dense(2, mac: 3)),
             alignment: .leading,
@@ -394,10 +427,8 @@ struct ApplicationMatchSummary: View {
             .accessibilityHint("Opens the Match tab")
             if !assessment.missingSkills.isEmpty {
                 WrappingHStack(spacing: DS.Spacing.sm) {
-                    Text("Gaps").typography(.caption).foregroundStyle(DS.Colors.ink3).frame(minHeight: 34)
-                    ForEach(assessment.missingSkills, id: \.self) { skill in
-                        ValueChip(text: skill)
-                    }
+                    Text("Missing").typography(.caption).foregroundStyle(DS.Colors.ink3).frame(minHeight: 34)
+                    ForEach(assessment.missingSkills, id: \.self) { MissingChip(text: $0) }
                 }
             }
         }
