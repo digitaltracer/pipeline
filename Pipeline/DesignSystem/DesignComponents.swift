@@ -22,6 +22,32 @@ struct Hairline: View {
     }
 }
 
+/// A Mac page's first line: its title, a quiet detail beside it, and its buttons, always at the same height.
+struct MacPageHeader<Trailing: View>: View {
+    let title: String
+    var detail: String?
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: DS.Spacing.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(title).typography(.title).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
+                if let detail { Text(detail).typography(.footnote).foregroundStyle(DS.Colors.ink2).lineLimit(1) }
+            }
+            .layoutPriority(1)
+            Spacer(minLength: DS.Spacing.sm)
+            trailing
+        }
+        .frame(minHeight: 32)
+    }
+}
+
+/// Where a Mac page's content starts.
+enum MacPage {
+    static let top: CGFloat = 26
+    static let margin: CGFloat = 28
+}
+
 // MARK: - Buttons
 
 /// Ink is filled, for the one thing to do next on a screen; quiet is an outline; ghost is plain text.
@@ -200,7 +226,7 @@ private struct ChipBody: View {
 
 // MARK: - Segmented control
 
-/// Tabs on an inset track; the selected one sits on surface.
+/// Tabs on an inset track; the selected one is raised.
 struct SegmentedControl<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(value: Value, title: String)]
@@ -241,7 +267,7 @@ struct SegmentedControl<Value: Hashable>: View {
     @ViewBuilder
     private var selectedPill: some View {
         let pill = RoundedRectangle(cornerRadius: DS.dense(9, mac: 8), style: .continuous)
-            .fill(DS.Colors.surface)
+            .fill(DS.Colors.raised)
             .overlay(RoundedRectangle(cornerRadius: DS.dense(9, mac: 8), style: .continuous).stroke(DS.Colors.line, lineWidth: 1))
             .shadow(color: .black.opacity(0.1), radius: 1, y: 1)
         if reduceMotion {
@@ -428,7 +454,7 @@ struct Avatar: View {
 
 /// Match score as an ink ring that draws in.
 struct MatchRing: View {
-    enum Size { case small, regular, large }
+    enum Size { case regular, large }
 
     let score: Int
     var size: Size = .regular
@@ -437,15 +463,14 @@ struct MatchRing: View {
 
     private var metrics: (side: CGFloat, font: CGFloat) {
         switch size {
-        case .small: DS.dense((30, 10.5), mac: (28, 10))
-        case .regular: DS.dense((38, 12), mac: (34, 11))
+        case .regular: DS.dense((44, 15), mac: (42, 14.5))
         case .large: DS.dense((84, 26), mac: (76, 23))
         }
     }
 
     var body: some View {
         let m = metrics
-        let stroke = m.side * 3 / 36
+        let stroke = m.side * (size == .large ? 3 : 2.3) / 36
         let fraction = Double(min(max(score, 0), 100)) / 100
         ZStack {
             Circle().inset(by: stroke / 2 + m.side * 1.5 / 36).stroke(DS.Colors.line2, lineWidth: stroke)
@@ -466,6 +491,38 @@ struct MatchRing: View {
         }
         .accessibilityElement()
         .accessibilityLabel("Match \(score) percent")
+    }
+}
+
+/// Match score as a number with a short bar, for rows where scores are compared down a column.
+struct MatchBar: View {
+    let score: Int
+
+    var body: some View {
+        content
+        .accessibilityElement()
+        .accessibilityLabel("Match \(score) percent")
+    }
+
+    #if os(macOS)
+    private var content: some View {
+        HStack(spacing: 9) { bar(width: 44); number }
+    }
+    #else
+    private var content: some View {
+        VStack(alignment: .trailing, spacing: 5) { number; bar(width: 30) }
+    }
+    #endif
+
+    private func bar(width: CGFloat) -> some View {
+        ProgressBar(value: Double(score) / 100, height: 4).frame(width: width)
+    }
+
+    private var number: some View {
+        Text("\(score)")
+            .font(.system(size: DS.dense(16, mac: 13), weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(DS.Colors.ink)
     }
 }
 
@@ -544,16 +601,39 @@ private struct DrawnStrike: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content
-            .overlay {
-                Rectangle()
-                    .fill(DS.Colors.ink3)
-                    .frame(height: 1.5)
-                    .scaleEffect(x: isOn || reduceMotion ? 1 : 0, anchor: .leading)
-                    .opacity(isOn ? 1 : 0)
-                    .animation(reduceMotion ? .easeInOut(duration: 0.2) : DS.Motion.ease(0.35).delay(0.1), value: isOn)
-                    .accessibilityHidden(true)
-            }
+        if #available(iOS 18.0, macOS 15.0, *) {
+            content
+                .textRenderer(StrikeRenderer(progress: isOn ? 1 : 0, fades: reduceMotion))
+                .animation(reduceMotion ? .easeInOut(duration: 0.2) : DS.Motion.ease(0.35).delay(0.1), value: isOn)
+        } else {
+            content.strikethrough(isOn, color: DS.Colors.ink3)
+        }
+    }
+}
+
+/// Strikes every line of a text, one after the other.
+@available(iOS 18.0, macOS 15.0, *)
+private struct StrikeRenderer: TextRenderer {
+    var progress: Double
+    let fades: Bool
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        let widths = layout.map(\.typographicBounds.rect.width)
+        var left = widths.reduce(0, +) * (fades ? 1 : progress)
+        for line in layout {
+            context.draw(line)
+            let bounds = line.typographicBounds.rect
+            let width = min(bounds.width, left)
+            guard progress > 0, width > 0 else { continue }
+            left -= width
+            let strike = CGRect(x: bounds.minX, y: bounds.midY, width: width, height: 1.5)
+            context.fill(Path(strike), with: .color(DS.Colors.ink3.opacity(fades ? progress : 1)))
+        }
     }
 }
 

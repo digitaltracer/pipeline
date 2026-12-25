@@ -53,14 +53,14 @@ struct PopMenuButton: View {
             Button(action: action) {
                 HStack(spacing: 5) {
                     Text(title)
-                        .font(.system(size: 13, weight: isSet ? .semibold : .medium))
+                        .font(.system(size: DS.dense(15, mac: 13), weight: isSet ? .semibold : .medium))
                         .foregroundStyle(isSet || isOpen || isHovering ? DS.Colors.ink : DS.Colors.ink2)
                         .lineLimit(1)
                     if onClear == nil { Icon(.expand, size: 11).foregroundStyle(DS.Colors.ink3) }
                 }
                 .padding(.leading, 10)
                 .padding(.trailing, onClear == nil ? 9 : 4)
-                .frame(height: 28)
+                .frame(height: DS.dense(44, mac: 28))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

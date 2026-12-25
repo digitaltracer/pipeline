@@ -37,6 +37,8 @@ enum DesignSystem {
         static let glass = Color.adaptive(light: 0xFFFFFF, lightAlpha: 0.78, dark: 0x1C1E24, darkAlpha: 0.74)
         /// The current tab's pill in the dock.
         static let pill = Color.adaptive(light: 0x0E1116, lightAlpha: 0.08, dark: 0xFFFFFF, darkAlpha: 0.14)
+        /// The selected tab, lifted off its inset track.
+        static let raised = Color.adaptive(light: { Color(hex: 0xFFFFFF) }, dark: { Color(hex: 0xFFFFFF, alpha: 0.15) })
         /// Under the pointer, and behind the button of an open menu.
         static let hover = Color.adaptive(light: 0x0E1116, lightAlpha: 0.06, dark: 0xFFFFFF, darkAlpha: 0.08)
         /// Menus, over a blur.

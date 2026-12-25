@@ -63,7 +63,7 @@ enum DiscoverSource {
     }
 }
 
-/// "via Greenhouse ↗", underlined, opening the posting at its source.
+/// "via Greenhouse ↗", opening the posting at its source.
 struct DiscoverViaLink: View {
     let job: DiscoveredJob
 
@@ -71,7 +71,7 @@ struct DiscoverViaLink: View {
         if let via = DiscoverSource.via(job) {
             Link(destination: via.url) {
                 HStack(spacing: 4) {
-                    Text(via.label).underline()
+                    Text(via.label)
                     Icon(.openExternal, size: 12)
                 }
                 .foregroundStyle(DS.Colors.ink2)

@@ -34,7 +34,7 @@ struct KanbanCardView: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let score {
-                    MatchRing(score: score, size: .small)
+                    MatchRing(score: score)
                 }
             }
         }

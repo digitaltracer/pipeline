@@ -213,6 +213,8 @@ private struct TodaySuggestionHeading: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let score = suggestion.matchScore { MatchRing(score: score) }
             }
+            // As tall as a score circle, so cards without one line up.
+            .frame(minHeight: DS.dense(44, mac: 42))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

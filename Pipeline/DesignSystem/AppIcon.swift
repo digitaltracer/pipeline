@@ -36,6 +36,7 @@ enum AppIcon: CaseIterable {
 
     // Actions
     case add
+    case newApplication
     case remove
     case search
     case sortFilter
@@ -205,7 +206,7 @@ enum AppIcon: CaseIterable {
         case .info: "info.circle"
         case .help: "questionmark.circle"
         case .warning: "exclamationmark.triangle"
-        case .today, .pipeline, .discover, .insights, .toolkit, .settings, .save, .ai, .resume, .prep, .contacts, .compareOffers, .scheduled, .followUp, .referral, .notifications, .location, .salary,
+        case .today, .pipeline, .discover, .insights, .toolkit, .settings, .newApplication, .save, .ai, .resume, .prep, .contacts, .compareOffers, .scheduled, .followUp, .referral, .notifications, .location, .salary,
              .readJob, .writeJob, .webResearch, .standIn: nil
         }
     }

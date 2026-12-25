@@ -1,4 +1,5 @@
 import SwiftUI
+import PipelineKit
 
 private typealias DS = DesignSystem
 
@@ -13,25 +14,30 @@ struct StageDot: View {
     }
 }
 
-/// The small track for rows: one segment per stage reached, in the current stage's colour.
-struct StageRail: View {
-    let stage: DesignSystem.Stage
-    /// Stages reached; needed for a rejection, otherwise taken from the stage.
-    var reached: Int?
-
-    private var count: Int { reached ?? min(stage.rawValue + 1, 4) }
+/// A status with its dot, for system menus: they tint symbols, so the dot is an image that keeps its colour.
+struct StageMenuLabel: View {
+    let status: ApplicationStatus
 
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(0..<4, id: \.self) { index in
-                Capsule()
-                    .fill(index < count ? stage.fill : DS.Colors.line2)
-                    .frame(height: 4)
-            }
+        Label { Text(status.displayName) } icon: { Self.dot(DS.Stage(status)?.fill ?? Color(hex: 0x8A8F9A)) }
+    }
+
+    private static func dot(_ color: Color) -> Image {
+        let size = CGSize(width: 10, height: 10)
+        #if os(macOS)
+        let image = NSImage(size: size, flipped: false) { rect in
+            NSColor(color).setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1)).fill()
+            return true
         }
-        .frame(width: 56)
-        .animation(DS.Motion.ease(0.5), value: count)
-        .accessibilityHidden(true)
+        return Image(nsImage: image)
+        #else
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            UIColor(color).setFill()
+            context.cgContext.fillEllipse(in: CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1))
+        }
+        return Image(uiImage: image.withRenderingMode(.alwaysOriginal))
+        #endif
     }
 }
 
@@ -121,5 +127,27 @@ struct StageTrack: View {
         if index < stage.rawValue { return 1 }
         if index == stage.rawValue { return min(max(progress, 0), 1) }
         return 0
+    }
+}
+
+/// The small track for rows: one segment per stage reached, in the current stage's colour.
+struct StageRail: View {
+    let stage: DesignSystem.Stage
+    /// Stages reached; needed for a rejection, otherwise taken from the stage.
+    var reached: Int?
+
+    private var count: Int { reached ?? min(stage.rawValue + 1, 4) }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<4, id: \.self) { index in
+                Capsule()
+                    .fill(index < count ? stage.fill : DS.Colors.line2)
+                    .frame(height: 4)
+            }
+        }
+        .frame(width: 56)
+        .animation(DS.Motion.ease(0.5), value: count)
+        .accessibilityHidden(true)
     }
 }

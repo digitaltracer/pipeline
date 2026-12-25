@@ -87,15 +87,16 @@ private struct AppCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(
+                // On the shape, not the card, or the shadow falls on the text inside too.
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(elevated ? DesignSystem.Colors.inset : DesignSystem.Colors.surface)
+                    .shadow(color: hasShadow ? DesignSystem.Colors.shadowNear : .clear, radius: hasShadow ? 1 : 0, y: hasShadow ? 1 : 0)
+                    .shadow(color: hasShadow ? DesignSystem.Colors.shadow.opacity(0.6) : .clear, radius: hasShadow ? 14 : 0, y: hasShadow ? 10 : 0)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(showStroke ? DesignSystem.Colors.line : .clear, lineWidth: showStroke ? 1 : 0)
             )
-            .shadow(color: hasShadow ? DesignSystem.Colors.shadowNear : .clear, radius: hasShadow ? 1 : 0, y: hasShadow ? 1 : 0)
-            .shadow(color: hasShadow ? DesignSystem.Colors.shadow.opacity(0.6) : .clear, radius: hasShadow ? 14 : 0, y: hasShadow ? 10 : 0)
     }
 
     private var hasShadow: Bool {

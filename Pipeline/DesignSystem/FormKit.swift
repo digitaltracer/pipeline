@@ -202,6 +202,12 @@ struct FormCard<Content: View>: View {
             VStack(alignment: .leading, spacing: 0) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .appCard(cornerRadius: DS.Radius.card, shadow: true)
+                .overlayPreferenceValue(WritingKey.self) { isWriting in
+                    RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
+                        .strokeBorder(DS.Colors.ink, lineWidth: 1.5)
+                        .opacity(isWriting ? 1 : 0)
+                        .allowsHitTesting(false)
+                }
             if let note {
                 Text(note).typography(.caption).foregroundStyle(DS.Colors.ink3)
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
@@ -320,25 +326,126 @@ struct FormRangeField: View {
     }
 }
 
-/// A label over a growing text area.
+/// A label over a growing text area, with an optional small action beside the label.
 struct FormTextArea: View {
     var label: String?
     let prompt: String
     @Binding var text: String
     var lines: ClosedRange<Int> = 3...8
+    var tool: SheetTool?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let label { Text(label).typography(.footnote).foregroundStyle(DS.Colors.ink2) }
-            TextField("", text: $text, prompt: Text(verbatim: prompt).foregroundColor(DS.Colors.ink3), axis: .vertical)
-                .textFieldStyle(.plain)
-                .typography(.body)
-                .foregroundStyle(DS.Colors.ink)
-                .lineLimit(lines)
-                .accessibilityLabel(label ?? prompt)
+            if label != nil || tool != nil {
+                HStack {
+                    if let label { Text(label).typography(.footnote).foregroundStyle(DS.Colors.ink2) }
+                    Spacer(minLength: 0)
+                    if let tool {
+                        Button(action: tool.run) {
+                            Icon(tool.icon, size: 14).foregroundStyle(DS.Colors.ink2).frame(width: 28, height: 20).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!tool.isEnabled)
+                        .opacity(tool.isEnabled ? 1 : 0.4)
+                        .help(tool.title)
+                        .accessibilityLabel(tool.title)
+                    }
+                }
+            }
+            FormTextEntry(label: label ?? prompt, prompt: prompt, text: $text, lines: lines)
         }
         .padding(.vertical, DS.dense(8, mac: 6))
         .formRowFrame()
+    }
+}
+
+/// True while a text area inside a card has the cursor; the card then draws an outline.
+private struct WritingKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// The app's one multi-line input: no box of its own, a hint until something is typed, and it grows with the text.
+struct FormTextEntry: View {
+    let label: String
+    let prompt: String
+    @Binding var text: String
+    var lines: ClosedRange<Int> = 3...8
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        entry
+            .typography(.body)
+            .foregroundStyle(DS.Colors.ink)
+            .focused($isFocused)
+            .accessibilityLabel(label)
+            .preference(key: WritingKey.self, value: isFocused)
+    }
+
+    #if os(macOS)
+    // A vertical TextField ends editing on Return here, so this is an editor sized by its own text.
+    private var entry: some View {
+        Text(verbatim: text + " ")
+            .lineLimit(lines)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .fixedSize(horizontal: false, vertical: true)
+            .opacity(0)
+            .accessibilityHidden(true)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(verbatim: prompt).foregroundStyle(DS.Colors.ink3).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .overlay {
+                TextEditor(text: $text)
+                    .scrollContentBackground(.hidden)
+                    .scrollIndicators(.never)
+                    .padding(.horizontal, -5)
+            }
+    }
+    #else
+    private var entry: some View {
+        TextField("", text: $text, prompt: Text(verbatim: prompt).foregroundColor(DS.Colors.ink3), axis: .vertical)
+            .textFieldStyle(.plain)
+            .lineLimit(lines)
+    }
+    #endif
+}
+
+/// The same input filling a sheet, for text that is long from the start.
+struct FormTextPage: View {
+    let label: String
+    let prompt: String
+    @Binding var text: String
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextEditor(text: $text)
+            .typography(.body)
+            .foregroundStyle(DS.Colors.ink)
+            .scrollContentBackground(.hidden)
+            .scrollIndicators(.never)
+            .focused($isFocused)
+            .accessibilityLabel(label)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(verbatim: prompt)
+                        .typography(.body)
+                        .foregroundStyle(DS.Colors.ink3)
+                        .padding(.leading, 5)
+                        .padding(.top, DS.dense(8, mac: 0))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(DS.Spacing.ms)
+            .appCard(cornerRadius: DS.Radius.card, shadow: true)
+            .overlay {
+                RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
+                    .strokeBorder(DS.Colors.ink, lineWidth: 1.5)
+                    .opacity(isFocused ? 1 : 0)
+                    .allowsHitTesting(false)
+            }
     }
 }
 

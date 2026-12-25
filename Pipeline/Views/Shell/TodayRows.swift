@@ -36,15 +36,18 @@ struct TodayRow: View {
                     .lineLimit(1)
             }
             if let score = entry.matchScore {
-                MatchRing(score: score, size: .small)
+                MatchBar(score: score)
             }
             #endif
 
-            Button { onAction(entry.primaryAction) } label: {
-                Text(entry.primaryAction.buttonTitle).frame(minWidth: DS.dense(0, mac: 52))
+            // Tapping the row already opens the application.
+            if entry.primaryAction != .open {
+                Button { onAction(entry.primaryAction) } label: {
+                    Text(entry.primaryAction.buttonTitle).frame(minWidth: DS.dense(0, mac: 52))
+                }
+                .buttonStyle(.quiet)
+                .controlSize(.small)
             }
-            .buttonStyle(.quiet)
-            .controlSize(.small)
 
             TodayRowMenu(entry: entry, onAction: onAction)
         }
@@ -260,6 +263,16 @@ private struct TodayNextInterview: View {
     let onOpenPrep: (JobApplication) -> Void
     let onOpenApplication: (JobApplication) -> Void
 
+    private var daysAhead: String {
+        let calendar = Calendar.current
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: Date()), to: calendar.startOfDay(for: interview.activity.occurredAt)).day ?? 0
+        return switch days {
+        case ...0: "today"
+        case 1: "tomorrow"
+        default: "in \(days) days"
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
@@ -269,9 +282,10 @@ private struct TodayNextInterview: View {
                     Text(interview.detail).typography(.footnote).foregroundStyle(DS.Colors.ink2).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if let stage = DS.Stage(interview.application.status) {
-                    StageRail(stage: stage)
-                }
+                Text(daysAhead)
+                    .typography(.footnote)
+                    .foregroundStyle(DS.Colors.ink2)
+                    .fixedSize()
             }
             .accessibilityElement(children: .combine)
             HStack(spacing: DS.Spacing.sm) {

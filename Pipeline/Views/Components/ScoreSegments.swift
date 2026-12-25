@@ -62,6 +62,43 @@ struct ScoreSegmentsDisplay: View {
     }
 }
 
+/// One to five as buttons with none chosen; pressing the chosen one clears it.
+struct RatingButtons: View {
+    @Binding var rating: Int?
+    var low = "Badly"
+    var high = "Very well"
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous)
+        VStack(spacing: DS.Spacing.sm) {
+            HStack(spacing: DS.Spacing.sm) {
+                ForEach(1...5, id: \.self) { value in
+                    let isOn = value == rating
+                    Button { rating = isOn ? nil : value } label: {
+                        Text("\(value)")
+                            .typography(.body)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(isOn ? DS.Colors.onInk : DS.Colors.ink2)
+                            .frame(maxWidth: .infinity, minHeight: DS.dense(44, mac: 34))
+                            .background(isOn ? DS.Colors.ink : DS.Colors.inset, in: shape)
+                            .contentShape(shape)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Rate \(value) of 5")
+                    .accessibilityAddTraits(isOn ? [.isSelected] : [])
+                }
+            }
+            HStack {
+                Text(low)
+                Spacer()
+                Text(high)
+            }
+            .typography(.caption)
+            .foregroundStyle(DS.Colors.ink3)
+        }
+    }
+}
+
 private struct ScoreSegment: View {
     let isOn: Bool
     let width: CGFloat
