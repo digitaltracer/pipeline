@@ -33,7 +33,7 @@ SmartRecruiters needs one extra request per posting for its description, so Pipe
 
 **What spends AI**, always with your own provider key:
 - **Draft from resume** (optional, only when you tap it): one call that fills the profile's titles and skills from your master resume. You review it before it's applied, and it never changes work authorization or sponsorship.
-- **Company suggestions** (opt-in per device, off by default): up to six web searches a week, or when you tap Suggest companies now. Your provider bills the searches, and they're recorded in Insights > AI spend.
+- **Company suggestions** (opt-in per device, off by default): up to six web searches a week, or when you tap Suggest companies now. Your provider bills the searches, and they're recorded in Settings > AI providers > AI spend.
 - **Save**: a saved posting becomes a normal Saved application, so the usual job match scoring runs on it.
 
 **Your data stays on the device.** Discovered postings are kept in a separate on-device store and never sync to iCloud. Your watchlist, your search profile, the feed toggles and the applications you save sync across devices; the Adzuna key and the background-check setting stay on each device.

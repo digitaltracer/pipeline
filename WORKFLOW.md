@@ -560,7 +560,7 @@ What the diagram leaves out or simplifies:
 - **Network.** A LinkedIn import batch has imported connections. A connection can link to a contact and has referral attempts.
 - **Offers.** A comparison worksheet has factors, and each factor has values that point at an application by ID.
 - **Google Calendar.** The connected account, its calendar subscriptions, import records and the links between interviews and calendar events. All of it syncs, but the sign-in stays in each device's Keychain: a device is connected when its own saved sign-in matches the synced account (`GoogleCalendarConnection`). `GoogleCalendarDuplicateMerger` folds rows that two devices made before iCloud caught up into the oldest one, and never changes anything at Google.
-- **AI spend.** `AIUsageRecord` is one row per AI call, with feature, provider, model, tokens and cost. `AIModelRate` holds the price per model.
+- **AI spend.** `AIUsageRecord` is one row per AI call, with feature, provider, model, the saved key's name and last four characters, tokens and cost. `AIModelRate` holds the price per model.
 - **Imports.** `PipelineImportReceipt` is one row per applied import item, keyed by source and item, with the application ID as a stored ID (see "Assistant import workflow").
 - **Discovery.** `DiscoveredJob` and `DiscoveryBoardScanState` are in the separate `Discovery.store` (see "Discover workflow"), not in the shared store. A saved posting and its application point at each other by ID and source key.
 
