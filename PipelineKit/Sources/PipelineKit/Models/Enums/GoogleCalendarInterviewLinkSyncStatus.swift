@@ -9,13 +9,13 @@ public enum GoogleCalendarInterviewLinkSyncStatus: String, Codable, CaseIterable
     public var displayName: String {
         switch self {
         case .active:
-            return "Active"
+            return "In sync"
         case .deletedUpstream:
-            return "Deleted Upstream"
+            return "Deleted in Google"
         case .permissionError:
-            return "Permission Error"
+            return "No permission"
         case .orphaned:
-            return "Orphaned"
+            return "No longer linked"
         }
     }
 

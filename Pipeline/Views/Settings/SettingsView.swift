@@ -91,22 +91,19 @@ struct SettingsWindowView: View {
         HStack(spacing: 0) {
             rail
             Rectangle().fill(DS.Colors.line).frame(width: 1)
-            VStack(spacing: 0) {
-                SettingsPaneView(pane: router.pane, viewModel: viewModel, onReplayOnboarding: onReplayOnboarding, onboardingGuidanceMuted: onboardingGuidanceMuted)
-                    .id(router.pane)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                HStack {
-                    Spacer()
-                    Button("Done") { NSApp.keyWindow?.performClose(nil) }
-                        .buttonStyle(.ink)
-                        .keyboardShortcut(.cancelAction)
-                }
-                .padding(.horizontal, 28)
-                .padding(.vertical, 16)
-            }
-            .background(DS.Colors.surface)
+            SettingsPaneView(pane: router.pane, viewModel: viewModel, onReplayOnboarding: onReplayOnboarding, onboardingGuidanceMuted: onboardingGuidanceMuted)
+                .id(router.pane)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(DS.Colors.surface)
         }
         .frame(minWidth: 860, idealWidth: 960, minHeight: 600, idealHeight: 700)
+        .background {
+            // Escape closes the window.
+            Button("Close") { NSApp.keyWindow?.performClose(nil) }
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
     }
 
     private var rail: some View {

@@ -87,18 +87,6 @@ private struct IntegrationsHubView: View {
         interviewLinks.filter { $0.syncStatus == .active }
     }
 
-    private var pendingReviewCount: Int {
-        importRecords.filter { $0.state == .pendingReview }.count
-    }
-
-    private var updatePendingCount: Int {
-        importRecords.filter { $0.state == .updatePending }.count
-    }
-
-    private var upstreamDeletedCount: Int {
-        importRecords.filter { $0.state == .upstreamDeleted }.count
-    }
-
     private var latestNetworkImportBatch: NetworkImportBatch? {
         networkImportBatches.first
     }
@@ -154,26 +142,6 @@ private struct IntegrationsHubView: View {
         [applications.count, importedConnections.count, companyAliases.count, dismissedAliasSuggestions.count]
     }
 
-    private var connectionStateText: String {
-        if !GoogleCalendarConfiguration.isConfigured {
-            return "Configuration required"
-        }
-        if connectedAccount != nil {
-            return "Connected"
-        }
-        return "Ready to connect"
-    }
-
-    private var connectionStateTint: Color {
-        if !GoogleCalendarConfiguration.isConfigured {
-            return DesignSystem.Colors.warning
-        }
-        if connectedAccount != nil {
-            return DesignSystem.Colors.ink
-        }
-        return DesignSystem.Colors.ink
-    }
-
     private var overviewSummary: String {
         if !GoogleCalendarConfiguration.isConfigured {
             return "Complete the Google OAuth client configuration so Pipeline can securely receive the calendar sign-in callback."
@@ -203,16 +171,6 @@ private struct IntegrationsHubView: View {
             return lastSyncedAt.formatted(date: .abbreviated, time: .shortened)
         }
         return connectedAccount != nil ? "Run an event refresh after connecting." : "Available after Google Calendar is connected."
-    }
-
-    private var calendarRefreshDetail: String {
-        if let refreshedAt = connectedAccount?.lastCalendarListRefreshAt {
-            return "Catalog refreshed \(refreshedAt.integrationRelativeDescription)"
-        }
-        if connectedAccount != nil {
-            return "Refresh calendars to load available sources."
-        }
-        return "Connect first to load calendars."
     }
 
     private var googleCalendarProviderSummary: IntegrationProviderSummary {
@@ -313,16 +271,21 @@ private struct IntegrationsHubView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.dense(20, mac: 18)) {
             busyBanner
-            providerHeading(.scheduled, "Google Calendar")
-            googleAccountSection
-            googleCalendarCoverageSection
-            googleReviewQueueSection
-            googleLinkedInterviewsSection
-            Hairline().padding(.vertical, 4)
-            providerHeading(.contacts, "LinkedIn CSV")
-            linkedInImportSection
-            linkedInAliasSection
-            linkedInConnectionsSection
+            if connectedAccount == nil || importedConnections.isEmpty { connectCard }
+            if connectedAccount != nil {
+                providerHeading(.scheduled, "Google Calendar")
+                googleAccountSection
+                googleCalendarCoverageSection
+            }
+            if !reviewItems.isEmpty { googleReviewQueueSection }
+            if !interviewLinks.isEmpty { googleLinkedInterviewsSection }
+            if !importedConnections.isEmpty {
+                if connectedAccount != nil { Hairline().padding(.vertical, 4) }
+                providerHeading(.contacts, "LinkedIn connections")
+                linkedInImportSection
+                linkedInAliasSection
+                linkedInConnectionsSection
+            }
         }
         .task {
             await GoogleCalendarImportCoordinator.shared.restoreSessionIfPossible(in: modelContext)
@@ -429,495 +392,266 @@ private struct IntegrationsHubView: View {
         }
     }
 
+    /// What isn't connected yet: a row for each, with what it does and the button that starts it.
+    private var connectCard: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            VStack(spacing: 0) {
+                if connectedAccount == nil {
+                    connectRow(.scheduled, "Google Calendar", calendarOffer, isWarning: !GoogleCalendarConfiguration.isConfigured) { connectButton }
+                }
+                if connectedAccount == nil && importedConnections.isEmpty { Hairline() }
+                if importedConnections.isEmpty {
+                    connectRow(.contacts, "LinkedIn connections", "Shows who you already know at a company. Export your connections from LinkedIn, then import the file.") { importLinkedInButton }
+                }
+            }
+            .appCard(cornerRadius: DS.Radius.card, shadow: true)
+            if connectedAccount == nil && importedConnections.isEmpty {
+                SettingsFootnote("Your calendars, events to check and company names to match show here once something is connected.")
+            }
+        }
+    }
+
+    private var calendarOffer: String {
+        if !GoogleCalendarConfiguration.isConfigured { return "This build has no Google client ID, so it can't sign in. Add GOOGLE_CLIENT_ID and GOOGLE_REVERSED_CLIENT_ID to the app target." }
+        if let account { return "Connected with \(account.email) on another device. Connect here with the same account to sync from this device too." }
+        return "Adds interviews from the calendars you pick, after you check them."
+    }
+
+    private func connectRow<Control: View>(_ icon: AppIcon, _ title: String, _ detail: String, isWarning: Bool = false, @ViewBuilder control: () -> Control) -> some View {
+        HStack(spacing: DS.Spacing.ms) {
+            Icon(icon, size: DS.dense(24, mac: 20)).foregroundStyle(DS.Colors.ink2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                Text(detail).typography(.footnote).foregroundStyle(isWarning ? DS.Colors.warning : DS.Colors.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            control()
+        }
+        .padding(.vertical, 14)
+        .padding(.horizontal, DS.dense(DS.Spacing.md, mac: 14))
+    }
+
+    @ViewBuilder
     private var googleAccountSection: some View {
-        IntegrationSurfaceCard {
-            VStack(alignment: .leading, spacing: 18) {
-                sectionHeader(
-                    title: "Account",
-                    subtitle: "Authenticate once, keep credentials in Keychain, and separate provider connection health from downstream import work.",
-                    systemImage: "person.crop.circle.badge.checkmark",
-                    badge: connectionStateText,
-                    badgeTint: connectionStateTint
-                )
-
-                if !GoogleCalendarConfiguration.isConfigured {
-                    IntegrationEmptyState(
-                        title: "Google Calendar is not configured for this build",
-                        message: "Add `GOOGLE_CLIENT_ID` and `GOOGLE_REVERSED_CLIENT_ID` to the Pipeline app target so the callback URL scheme is registered before sign-in starts.",
-                        systemImage: "wrench.and.screwdriver.fill",
-                        tint: DesignSystem.Colors.warning
-                    )
-                } else if let connectedAccount {
-                    VStack(alignment: .leading, spacing: 16) {
-                        HStack(alignment: .center, spacing: 14) {
-                            IntegrationAvatarView(
-                                name: connectedAccount.displayName ?? connectedAccount.email,
-                                imageURLString: connectedAccount.avatarURLString
-                            )
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(connectedAccount.displayName ?? connectedAccount.email)
-                                    .typography(.headline)
-                                Text(connectedAccount.email)
-                                    .foregroundStyle(DS.Colors.ink2)
-
-                                if let refreshedAt = connectedAccount.lastCalendarListRefreshAt {
-                                    Text("Calendar catalog refreshed \(refreshedAt.integrationRelativeDescription)")
-                                        .typography(.caption)
-                                        .foregroundStyle(DS.Colors.ink2)
-                                }
-
-                                #if os(iOS)
-                                if let lastSyncedAt = connectedAccount.lastSyncedAt {
-                                    Text("Events synced \(lastSyncedAt.integrationRelativeDescription)")
-                                        .typography(.caption)
-                                        .foregroundStyle(DS.Colors.ink2)
-                                }
-                                #endif
-                            }
-
-                            Spacer(minLength: 0)
-
-                            #if os(macOS)
-                            VStack(alignment: .trailing, spacing: 6) {
-                                IntegrationPill(text: "Read-only access", systemImage: "lock.shield", tint: DesignSystem.Colors.ink)
-                                if let lastSyncedAt = connectedAccount.lastSyncedAt {
-                                    Text("Events synced \(lastSyncedAt.integrationRelativeDescription)")
-                                        .typography(.caption)
-                                        .foregroundStyle(DS.Colors.ink2)
-                                }
-                            }
-                            #endif
-                        }
-
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 10) {
-                                refreshCalendarsButton
-                                refreshEventsButton
-                                disconnectButton
-                            }
-
-                            VStack(alignment: .leading, spacing: 10) {
-                                refreshCalendarsButton
-                                refreshEventsButton
-                                disconnectButton
-                            }
-                        }
-
-                        Text("Disconnect signs out this device only. To remove Pipeline's access on every device, open your Google Account's settings and look under third-party apps and services.")
-                            .typography(.footnote)
-                            .foregroundStyle(DS.Colors.ink2)
-
-                        Text("Pipeline reads selected calendars, writes Pipeline-managed interview events to one chosen calendar, and still holds unmatched external events in a review queue.")
-                            .typography(.body)
-                            .foregroundStyle(DS.Colors.ink2)
-                    }
-                } else {
-                    VStack(alignment: .leading, spacing: 12) {
-                        IntegrationEmptyState(
-                            title: account == nil ? "No Google account connected" : "Not connected on this device",
-                            message: account.map { "Pipeline follows \($0.email). Connect with that account to sync from this device too. Another account takes its place on every device." } ?? "Connect Google Calendar to start importing interview events. Pipeline reads only the calendars you select and holds each event in a review queue first.",
-                            systemImage: "person.crop.circle.badge.plus",
-                            tint: DesignSystem.Colors.ink
+        if let connectedAccount {
+            IntegrationSurfaceCard {
+                VStack(alignment: .leading, spacing: DS.Spacing.md) {
+                    HStack(spacing: DS.Spacing.ms) {
+                        IntegrationAvatarView(
+                            name: connectedAccount.displayName ?? connectedAccount.email,
+                            imageURLString: connectedAccount.avatarURLString
                         )
-
-                        connectButton
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(connectedAccount.displayName ?? connectedAccount.email).typography(.headline).foregroundStyle(DS.Colors.ink)
+                            Text(connectedAccount.email).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                            if let lastSyncedAt = connectedAccount.lastSyncedAt {
+                                Text("Checked \(lastSyncedAt.integrationRelativeDescription)").typography(.caption).foregroundStyle(DS.Colors.ink3)
+                            }
+                        }
+                        Spacer(minLength: 0)
                     }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: DS.Spacing.sm) { refreshEventsButton; refreshCalendarsButton; disconnectButton }
+                        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+                            refreshEventsButton
+                            HStack(spacing: DS.Spacing.sm) { refreshCalendarsButton; disconnectButton }
+                        }
+                    }
+                    Text("Disconnect signs out this device only. To end access everywhere, remove Pipeline in your Google Account under third-party apps and services.")
+                        .typography(.footnote)
+                        .foregroundStyle(DS.Colors.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
     }
 
     private var googleCalendarCoverageSection: some View {
-        IntegrationSurfaceCard {
-            VStack(alignment: .leading, spacing: 18) {
-                sectionHeader(
-                    title: "Calendars watched",
-                    subtitle: "Choose which Google calendars Pipeline can scan for interview activity. Only selected calendars participate in sync.",
-                    systemImage: "calendar",
-                    badge: subscriptions.isEmpty ? "Not loaded" : "\(selectedSubscriptions.count) Read • \(writeTargetSubscription == nil ? "No write target" : "Write ready")",
-                    badgeTint: subscriptions.isEmpty ? DesignSystem.Colors.ink2 : DesignSystem.Colors.ink
-                )
-
-                if subscriptions.isEmpty {
-                    IntegrationEmptyState(
-                        title: connectedAccount != nil ? "No calendars loaded yet" : "Connect Google Calendar to load calendars",
-                        message: connectedAccount != nil ? "Refresh calendars to discover the sources available under this Google account." : "Once connected, Pipeline will list each Google calendar here so you can explicitly control import coverage.",
-                        systemImage: "calendar.badge.exclamationmark",
-                        tint: connectedAccount != nil ? DesignSystem.Colors.ink : DesignSystem.Colors.ink2
+        SettingsSection("Calendars", footer: subscriptions.isEmpty ? nil : "Pipeline looks for interviews in the calendars that are on, and puts the interviews you add in the one you choose.") {
+            if subscriptions.isEmpty {
+                SettingsRow { Text("No calendars loaded yet. Refresh calendars to list them.").typography(.body).foregroundStyle(DS.Colors.ink2) }
+            } else {
+                ForEach(Array(subscriptions.enumerated()), id: \.element.id) { index, subscription in
+                    if index > 0 { Hairline() }
+                    GoogleCalendarSubscriptionRow(
+                        subscription: subscription,
+                        isConnected: connectedAccount != nil,
+                        isBusy: isBusy,
+                        onSelectionChange: { isSelected in
+                            do {
+                                try GoogleCalendarImportCoordinator.shared.setCalendarSelection(
+                                    subscription,
+                                    isSelected: isSelected,
+                                    in: modelContext
+                                )
+                            } catch {
+                                errorMessage = error.localizedDescription
+                            }
+                        },
+                        onSetWriteTarget: {
+                            do {
+                                try GoogleCalendarImportCoordinator.shared.setWriteTarget(
+                                    subscription,
+                                    in: modelContext
+                                )
+                            } catch {
+                                errorMessage = error.localizedDescription
+                            }
+                        }
                     )
-                } else {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text("\(selectedSubscriptions.count) read calendar\(selectedSubscriptions.count == 1 ? "" : "s") selected")
-                                .typography(.body)
-                            Spacer()
-                            Text(calendarRefreshDetail)
-                                .typography(.caption)
-                                .foregroundStyle(DS.Colors.ink2)
-                        }
-
-                        ForEach(subscriptions) { subscription in
-                            GoogleCalendarSubscriptionRow(
-                                subscription: subscription,
-                                isConnected: connectedAccount != nil,
-                                isBusy: isBusy,
-                                onSelectionChange: { isSelected in
-                                    do {
-                                        try GoogleCalendarImportCoordinator.shared.setCalendarSelection(
-                                            subscription,
-                                            isSelected: isSelected,
-                                            in: modelContext
-                                        )
-                                    } catch {
-                                        errorMessage = error.localizedDescription
-                                    }
-                                },
-                                onSetWriteTarget: {
-                                    do {
-                                        try GoogleCalendarImportCoordinator.shared.setWriteTarget(
-                                            subscription,
-                                            in: modelContext
-                                        )
-                                    } catch {
-                                        errorMessage = error.localizedDescription
-                                    }
-                                }
-                            )
-                        }
-                    }
                 }
             }
         }
     }
 
     private var googleLinkedInterviewsSection: some View {
-        IntegrationSurfaceCard {
-            VStack(alignment: .leading, spacing: 18) {
-                sectionHeader(
-                    title: "Linked interviews",
-                    subtitle: "Track Pipeline-managed interview links separately from the external review queue so drift, deletions, and permission issues are visible.",
-                    systemImage: "link",
-                    badge: interviewLinks.isEmpty ? "None" : "\(interviewLinks.count) Linked",
-                    badgeTint: interviewLinks.isEmpty ? DesignSystem.Colors.ink2 : DesignSystem.Colors.ink
-                )
-
-                if interviewLinks.isEmpty {
-                    IntegrationEmptyState(
-                        title: "No managed interview links yet",
-                        message: "Once Pipeline creates or accepts synced interview events, their link health will appear here.",
-                        systemImage: "link.badge.plus",
-                        tint: DesignSystem.Colors.ink2
-                    )
-                } else {
-                    ForEach(interviewLinks.prefix(8)) { link in
-                        HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: link.syncStatus.icon)
-                                .foregroundStyle(link.syncStatus == .active ? DesignSystem.Colors.ink : DesignSystem.Colors.warning)
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(link.remoteCalendarName)
-                                    .typography(.headline)
-                                Text(link.ownership.displayName)
-                                    .typography(.caption)
-                                    .foregroundStyle(DS.Colors.ink2)
-                            }
-
-                            Spacer()
-
-                            IntegrationPill(
-                                text: link.syncStatus.displayName,
-                                systemImage: link.syncStatus.icon,
-                                tint: link.syncStatus == .active ? DesignSystem.Colors.ink : DesignSystem.Colors.warning
-                            )
-                        }
-                        .padding(12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(DesignSystem.Colors.ink2.opacity(0.07))
-                        )
+        SettingsSection("Interviews in your calendar") {
+            ForEach(Array(interviewLinks.prefix(8).enumerated()), id: \.element.id) { index, link in
+                if index > 0 { Hairline() }
+                SettingsRow {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(link.remoteCalendarName).typography(.body).foregroundStyle(DS.Colors.ink)
+                        Text(link.ownership.displayName).typography(.footnote).foregroundStyle(DS.Colors.ink2)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(link.syncStatus.displayName)
+                        .typography(.footnote)
+                        .foregroundStyle(link.syncStatus == .active ? DS.Colors.ink2 : DS.Colors.warning)
                 }
             }
         }
     }
 
     private var googleReviewQueueSection: some View {
-        IntegrationSurfaceCard {
-            VStack(alignment: .leading, spacing: 18) {
-                sectionHeader(
-                    title: "Review queue",
-                    subtitle: "Every Google Calendar event is held here until you decide whether Pipeline should create, update, or ignore the corresponding application activity.",
-                    systemImage: "tray.full",
-                    badge: reviewItems.isEmpty ? "Clear" : "\(reviewItems.count) Waiting",
-                    badgeTint: reviewItems.isEmpty ? DesignSystem.Colors.ink : DesignSystem.Colors.warning
-                )
-
-                if reviewItems.isEmpty {
-                    IntegrationEmptyState(
-                        title: "No calendar events need review right now",
-                        message: connectedAccount != nil ? "New imports, updates, or cancelled calendar events will appear here for approval." : "Once Google Calendar is connected and calendars are selected, pending interview events will appear here for review.",
-                        systemImage: "checkmark.seal.fill",
-                        tint: DesignSystem.Colors.ink
-                    )
-                } else {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 8) {
-                            if pendingReviewCount > 0 {
-                                IntegrationPill(text: "\(pendingReviewCount) new", systemImage: "tray.and.arrow.down", tint: DesignSystem.Colors.warning)
-                            }
-                            if updatePendingCount > 0 {
-                                IntegrationPill(text: "\(updatePendingCount) updates", systemImage: "arrow.triangle.2.circlepath", tint: DesignSystem.Colors.ink)
-                            }
-                            if upstreamDeletedCount > 0 {
-                                IntegrationPill(text: "\(upstreamDeletedCount) removed upstream", systemImage: "trash.slash", tint: DesignSystem.Colors.destructive)
-                            }
-                        }
-
-                        ForEach(reviewItems) { record in
-                            GoogleCalendarImportRecordRow(
-                                record: record,
-                                applications: applications,
-                                onAccept: { application in
-                                    runTask("Importing interview event…") {
-                                        try await GoogleCalendarImportCoordinator.shared.acceptImport(
-                                            record,
-                                            into: application,
-                                            in: modelContext
-                                        )
-                                    }
-                                },
-                                onIgnore: {
-                                    do {
-                                        try GoogleCalendarImportCoordinator.shared.ignoreImport(record, in: modelContext)
-                                    } catch {
-                                        errorMessage = error.localizedDescription
-                                    }
-                                }
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            Text(reviewItems.count == 1 ? "1 event to check" : "\(reviewItems.count) events to check")
+                .typography(.section)
+                .foregroundStyle(DS.Colors.ink3)
+                .padding(.horizontal, 4)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(reviewItems) { record in
+                GoogleCalendarImportRecordRow(
+                    record: record,
+                    applications: applications,
+                    onAccept: { application in
+                        runTask("Adding the interview…") {
+                            try await GoogleCalendarImportCoordinator.shared.acceptImport(
+                                record,
+                                into: application,
+                                in: modelContext
                             )
                         }
+                    },
+                    onIgnore: {
+                        do {
+                            try GoogleCalendarImportCoordinator.shared.ignoreImport(record, in: modelContext)
+                        } catch {
+                            errorMessage = error.localizedDescription
+                        }
                     }
-                }
+                )
             }
         }
     }
 
     private var linkedInImportSection: some View {
         IntegrationSurfaceCard {
-            VStack(alignment: .leading, spacing: 18) {
-                sectionHeader(
-                    title: "Import connections",
-                    subtitle: "Bring in the official LinkedIn connections CSV, preserve it as a separate network layer, and keep your contact book curated.",
-                    systemImage: "square.and.arrow.down",
-                    badge: importedConnections.isEmpty ? "Ready" : "\(importedConnections.count) Imported",
-                    badgeTint: importedConnections.isEmpty ? DesignSystem.Colors.ink : DesignSystem.Colors.ink
-                )
-
-                if let latestNetworkImportBatch {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(latestNetworkImportBatch.sourceFileName)
-                                    .typography(.headline)
-                                Text("Imported \(latestNetworkImportBatch.importedAt.integrationRelativeDescription)")
-                                    .typography(.caption)
-                                    .foregroundStyle(DS.Colors.ink2)
-                            }
-
-                            Spacer()
-
-                            IntegrationPill(text: latestNetworkImportBatch.provider.displayName, tint: DesignSystem.Colors.ink)
-                        }
-
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
-                            IntegrationMetricCard(
-                                title: "New rows",
-                                value: "\(latestNetworkImportBatch.importedCount)",
-                                detail: "Fresh LinkedIn connections added during the last import.",
-                                systemImage: "plus.circle",
-                                tint: DesignSystem.Colors.ink
-                            )
-                            IntegrationMetricCard(
-                                title: "Updated rows",
-                                value: "\(latestNetworkImportBatch.updatedCount)",
-                                detail: "Existing network rows refreshed from the latest file.",
-                                systemImage: "arrow.triangle.2.circlepath",
-                                tint: DesignSystem.Colors.ink
-                            )
-                            IntegrationMetricCard(
-                                title: "Skipped rows",
-                                value: "\(latestNetworkImportBatch.skippedCount)",
-                                detail: "Rows skipped because required identity data was missing.",
-                                systemImage: "forward",
-                                tint: DesignSystem.Colors.ink2
-                            )
-                        }
-
-                        if let notes = latestNetworkImportBatch.notes, !notes.isEmpty {
-                            Text(notes)
-                                .typography(.caption)
-                                .foregroundStyle(DS.Colors.ink2)
-                                .padding(12)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(Color.primary.opacity(0.04))
-                                )
+            VStack(alignment: .leading, spacing: DS.Spacing.ms) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(importedConnections.count == 1 ? "1 connection" : "\(importedConnections.count) connections").typography(.headline).foregroundStyle(DS.Colors.ink)
+                    if let batch = latestNetworkImportBatch {
+                        Text("From \(batch.sourceFileName), imported \(batch.importedAt.integrationRelativeDescription). \(importCounts(batch))")
+                            .typography(.footnote)
+                            .foregroundStyle(DS.Colors.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let notes = batch.notes, !notes.isEmpty {
+                            Text(notes).typography(.caption).foregroundStyle(DS.Colors.ink3)
                         }
                     }
-                } else {
-                    IntegrationEmptyState(
-                        title: "No LinkedIn CSV imported yet",
-                        message: "Export your first-degree connections from LinkedIn, then import the CSV here to let Pipeline suggest referral opportunities when company matches appear.",
-                        systemImage: "tray.and.arrow.down",
-                        tint: DesignSystem.Colors.ink
-                    )
                 }
-
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
-                        importLinkedInButton
-                        clearLinkedInImportButton
-                    }
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        importLinkedInButton
-                        clearLinkedInImportButton
-                    }
+                HStack(spacing: DS.Spacing.sm) {
+                    importLinkedInButton
+                    clearLinkedInImportButton
                 }
             }
         }
     }
 
+    private func importCounts(_ batch: NetworkImportBatch) -> String {
+        var parts = ["\(batch.importedCount) new", "\(batch.updatedCount) updated"]
+        if batch.skippedCount > 0 { parts.append("\(batch.skippedCount) skipped because a name or company was missing") }
+        return parts.joined(separator: ", ") + "."
+    }
+
     private var linkedInAliasSection: some View {
-        IntegrationSurfaceCard {
-            VStack(alignment: .leading, spacing: 18) {
-                sectionHeader(
-                    title: "Company aliases",
-                    subtitle: "Use exact normalized matching by default, then confirm aliases when imported company names vary from the names used in your applications.",
-                    systemImage: "arrow.left.arrow.right.square",
-                    badge: potentialAliasSuggestions.isEmpty ? "No suggestions" : "\(potentialAliasSuggestions.count) Suggested",
-                    badgeTint: potentialAliasSuggestions.isEmpty ? DesignSystem.Colors.ink2 : DesignSystem.Colors.warning
-                )
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Add alias manually")
-                        .typography(.headline)
-
-                    TextField("Application company name", text: $aliasCanonicalName)
-                        .textFieldStyle(.roundedBorder)
-                    TextField("Imported company alias", text: $aliasName)
-                        .textFieldStyle(.roundedBorder)
-
-                    Button("Add alias") {
-                        runTask("Saving company alias…") {
+        VStack(alignment: .leading, spacing: DS.dense(20, mac: 18)) {
+            if !potentialAliasSuggestions.isEmpty {
+                SettingsSection("Same company?", footer: "Say yes when two names mean one company, so Pipeline can tell who you know there.") {
+                    ForEach(Array(potentialAliasSuggestions.enumerated()), id: \.element.id) { index, suggestion in
+                        if index > 0 { Hairline() }
+                        SettingsRow {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(suggestion.canonicalName) and \(suggestion.aliasName)").typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                                Text(suggestion.reason).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Button("No") {
+                                runTask("Dismissing suggestion…") {
+                                    try NetworkReferralMatchingService.dismissAliasSuggestion(
+                                        canonicalName: suggestion.canonicalName,
+                                        aliasName: suggestion.aliasName,
+                                        in: modelContext
+                                    )
+                                }
+                            }
+                            .buttonStyle(.ghost)
+                            .controlSize(.small)
+                            .help("These names will not be suggested again.")
+                            Button("Yes") {
+                                runTask("Saving company name…") {
+                                    try NetworkReferralMatchingService.addAlias(
+                                        canonicalName: suggestion.canonicalName,
+                                        aliasName: suggestion.aliasName,
+                                        in: modelContext
+                                    )
+                                }
+                            }
+                            .buttonStyle(.quiet)
+                            .controlSize(.small)
+                        }
+                    }
+                }
+            }
+            FormCard("Other names for a company", note: "For when LinkedIn and your applications call the same company different things.") {
+                ForEach(companyAliases) { alias in
+                    FormRow(alias.canonicalName) { Text(alias.aliasName).typography(.body).foregroundStyle(DS.Colors.ink) }
+                    Hairline()
+                }
+                FormField(label: "In Pipeline", prompt: "The name on your application", text: $aliasCanonicalName, kind: .name)
+                Hairline()
+                FormField(label: "On LinkedIn", prompt: "The name your contacts have", text: $aliasName, kind: .name)
+                Hairline()
+                HStack {
+                    Spacer()
+                    Button("Add") {
+                        runTask("Saving company name…") {
                             try await addCompanyAlias()
                         }
                     }
-                    .buttonStyle(.ink)
+                    .buttonStyle(.quiet)
+                    .controlSize(.small)
                     .disabled(aliasCanonicalName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || aliasName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-
-                if !potentialAliasSuggestions.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Suggested aliases")
-                            .typography(.headline)
-
-                        ForEach(potentialAliasSuggestions) { suggestion in
-                            HStack(alignment: .top, spacing: 12) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("\(suggestion.canonicalName) ↔ \(suggestion.aliasName)")
-                                        .typography(.headline)
-                                    Text(suggestion.reason)
-                                        .typography(.caption)
-                                        .foregroundStyle(DS.Colors.ink2)
-                                }
-
-                                Spacer()
-
-                                HStack(spacing: 8) {
-                                    Button("Dismiss") {
-                                        runTask("Dismissing suggestion…") {
-                                            try NetworkReferralMatchingService.dismissAliasSuggestion(
-                                                canonicalName: suggestion.canonicalName,
-                                                aliasName: suggestion.aliasName,
-                                                in: modelContext
-                                            )
-                                        }
-                                    }
-                                    .buttonStyle(.quiet)
-                                    .help("Hide this suggestion. These names will not be suggested again.")
-
-                                    Button("Confirm") {
-                                        runTask("Saving company alias…") {
-                                            try NetworkReferralMatchingService.addAlias(
-                                                canonicalName: suggestion.canonicalName,
-                                                aliasName: suggestion.aliasName,
-                                                in: modelContext
-                                            )
-                                        }
-                                    }
-                                    .buttonStyle(.ink)
-                                }
-                            }
-                            .padding(12)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(DesignSystem.Colors.ink2.opacity(0.07))
-                            )
-                        }
-                    }
-                }
-
-                if !companyAliases.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Confirmed aliases")
-                            .typography(.headline)
-
-                        ForEach(companyAliases) { alias in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(alias.canonicalName)
-                                        .typography(.headline)
-                                    Text(alias.aliasName)
-                                        .typography(.caption)
-                                        .foregroundStyle(DS.Colors.ink2)
-                                }
-
-                                Spacer()
-                            }
-                            .padding(12)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(DesignSystem.Colors.ink2.opacity(0.07))
-                            )
-                        }
-                    }
-                }
+                .formRowFrame()
             }
         }
     }
 
     private var linkedInConnectionsSection: some View {
         IntegrationSurfaceCard {
-            VStack(alignment: .leading, spacing: 18) {
-                sectionHeader(
-                    title: "Imported connections",
-                    subtitle: "Search the imported LinkedIn network, promote the right people into your contact book, and ignore rows that should stop influencing referral suggestions.",
-                    systemImage: "person.3",
-                    badge: filteredImportedConnections.isEmpty ? "Empty" : "\(filteredImportedConnections.count) Visible",
-                    badgeTint: filteredImportedConnections.isEmpty ? DesignSystem.Colors.ink2 : DesignSystem.Colors.ink
-                )
-
-                if importedConnections.isEmpty {
-                    IntegrationEmptyState(
-                        title: "Import a LinkedIn CSV to populate the network directory",
-                        message: "Once imported, you can review individual rows here, promote useful people into saved contacts, and hide irrelevant matches.",
-                        systemImage: "person.crop.circle.badge.plus",
-                        tint: DesignSystem.Colors.ink2
-                    )
-                } else {
-                    TextField("Search by name, company, or email", text: $linkedInSearchText)
-                        .textFieldStyle(.roundedBorder)
+            VStack(alignment: .leading, spacing: DS.Spacing.md) {
+                    Text("People").typography(.headline).foregroundStyle(DS.Colors.ink).accessibilityAddTraits(.isHeader)
+                    InsetField(icon: .search, prompt: "Search name, company or email", text: $linkedInSearchText)
 
                     LazyVStack(alignment: .leading, spacing: 12) {
                         ForEach(filteredLinkedInRowData) { rowData in
@@ -925,7 +659,7 @@ private struct IntegrationsHubView: View {
                                 data: rowData,
                                 onPromote: {
                                     let connection = rowData.connection
-                                    runTask("Promoting contact…") {
+                                    runTask("Adding to contacts…") {
                                         _ = try NetworkReferralMatchingService.promote(
                                             connection: connection,
                                             in: modelContext
@@ -935,7 +669,7 @@ private struct IntegrationsHubView: View {
                                 onToggleIgnored: {
                                     let connection = rowData.connection
                                     let isIgnored = rowData.status == .ignored
-                                    runTask(isIgnored ? "Restoring network row…" : "Ignoring network row…") {
+                                    runTask(isIgnored ? "Restoring…" : "Ignoring…") {
                                         try NetworkReferralMatchingService.setIgnored(
                                             !isIgnored,
                                             for: connection,
@@ -946,20 +680,21 @@ private struct IntegrationsHubView: View {
                             )
                         }
                     }
-                }
             }
         }
     }
 
     private var connectButton: some View {
-        Button("Connect Google Calendar") {
+        Button("Connect") {
             runTask("Connecting Google Calendar…") {
                 try await GoogleCalendarImportCoordinator.shared.connect(in: modelContext)
             }
         }
-        .buttonStyle(.ink)
-        .controlSize(.regular)
+        .buttonStyle(.quiet)
+        .controlSize(.small)
+        .fixedSize()
         .disabled(!GoogleCalendarConfiguration.isConfigured || isBusy)
+        .accessibilityLabel("Connect Google Calendar")
     }
 
     private var refreshCalendarsButton: some View {
@@ -969,16 +704,18 @@ private struct IntegrationsHubView: View {
             }
         }
         .buttonStyle(.quiet)
+        .controlSize(.small)
         .disabled(isBusy)
     }
 
     private var refreshEventsButton: some View {
-        Button("Refresh events") {
-            runTask("Refreshing calendar events…") {
+        Button("Check for interviews") {
+            runTask("Checking your calendars…") {
                 try await GoogleCalendarImportCoordinator.shared.syncNow(in: modelContext)
             }
         }
-        .buttonStyle(.ink)
+        .buttonStyle(.quiet)
+        .controlSize(.small)
         .disabled(isBusy)
     }
 
@@ -989,43 +726,30 @@ private struct IntegrationsHubView: View {
             }
         }
         .buttonStyle(.quiet)
+        .controlSize(.small)
         .disabled(isBusy)
     }
 
     private var importLinkedInButton: some View {
-        Button("Import CSV") {
+        Button(importedConnections.isEmpty ? "Import" : "Import again") {
             showingLinkedInImporter = true
         }
-        .buttonStyle(.ink)
-        .controlSize(.regular)
+        .buttonStyle(.quiet)
+        .controlSize(.small)
+        .fixedSize()
+        .accessibilityLabel("Import LinkedIn connections")
         .disabled(isBusy)
     }
 
     private var clearLinkedInImportButton: some View {
-        Button("Clear imported network", role: .destructive) {
+        Button("Remove all", role: .destructive) {
             runTask("Removing imported LinkedIn data…") {
                 try LinkedInCSVImportService.shared.clearImportedConnections(in: modelContext)
             }
         }
         .buttonStyle(.quiet)
+        .controlSize(.small)
         .disabled(isBusy || importedConnections.isEmpty)
-    }
-
-    private func sectionHeader(
-        title: String,
-        subtitle: String,
-        systemImage: String,
-        badge: String,
-        badgeTint: Color
-    ) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).typography(.headline).foregroundStyle(DS.Colors.ink)
-                Text(subtitle).typography(.footnote).foregroundStyle(DS.Colors.ink2).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            IntegrationPill(text: badge, tint: badgeTint)
-        }
     }
 
     private func runTask(_ message: String, _ operation: @escaping () async throws -> Void) {
@@ -1237,12 +961,12 @@ private struct GoogleCalendarImportRecordRow: View {
 
             if record.state == .upstreamDeleted {
                 callout(
-                    text: "This event was removed or cancelled in Google Calendar. Keep the existing Pipeline activity only if it should remain in the application timeline.",
+                    text: "This event was removed or cancelled in Google Calendar. Keep it only if the interview still belongs on the timeline.",
                     tint: DesignSystem.Colors.destructive
                 )
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Link to application")
+                    Text("Application")
                         .typography(.caption).fontWeight(.semibold)
                         .foregroundStyle(DS.Colors.ink2)
 
@@ -1257,7 +981,7 @@ private struct GoogleCalendarImportRecordRow: View {
                     .pickerStyle(.menu)
 
                     if suggestedApplication != nil {
-                        Text("Pipeline preselected the most likely matching application. You can change it before importing.")
+                        Text("This is the closest match. Change it if it is wrong.")
                             .typography(.caption)
                             .foregroundStyle(DS.Colors.ink2)
                     }
@@ -1303,18 +1027,20 @@ private struct GoogleCalendarImportRecordRow: View {
     @ViewBuilder
     private var primaryActionButton: some View {
         if record.state != .upstreamDeleted, let targetApplication {
-            Button(record.state == .updatePending ? "Apply update" : "Import activity") {
+            Button(record.state == .updatePending ? "Update it" : "Add interview") {
                 onAccept(targetApplication)
             }
-            .buttonStyle(.ink)
+            .buttonStyle(.quiet)
+            .controlSize(.small)
         }
     }
 
     private var secondaryActionButton: some View {
-        Button(record.state == .upstreamDeleted ? "Keep local activity" : "Ignore") {
+        Button(record.state == .upstreamDeleted ? "Keep it in Pipeline" : "Ignore") {
             onIgnore()
         }
-        .buttonStyle(.quiet)
+        .buttonStyle(.ghost)
+        .controlSize(.small)
     }
 
     private func callout(text: String, tint: Color) -> some View {
@@ -1345,116 +1071,40 @@ private struct GoogleCalendarSubscriptionRow: View {
         if let colorHex = subscription.colorHex, let parsed = Color(googleCalendarHex: colorHex) {
             return parsed
         }
-        return subscription.isSelected ? DesignSystem.Colors.ink : DesignSystem.Colors.ink2
+        return subscription.isSelected ? DS.Colors.ink : DS.Colors.ink3
     }
 
     var body: some View {
-        content
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(DesignSystem.Colors.ink2.opacity(0.07))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(subscription.isSelected ? tint.opacity(0.35) : Color.primary.opacity(0.05))
-                )
-        )
-    }
-
-    #if os(macOS)
-    private var content: some View {
-        HStack(spacing: 14) {
-            swatch
-
-            VStack(alignment: .leading, spacing: 5) {
-                titleRow
-
-                HStack(spacing: 12) {
-                    ForEach(statusParts, id: \.self) { Text($0) }
+        SettingsRow {
+            Circle().fill(tint).frame(width: 10, height: 10)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(subscription.title).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink).lineLimit(2)
+                if subscription.isWriteTarget {
+                    HStack(spacing: 5) {
+                        Icon(.check, size: 11)
+                        Text("Interviews go here")
+                    }
+                    .typography(.footnote)
+                    .foregroundStyle(DS.Colors.ink2)
+                } else {
+                    Button("Put interviews here", action: onSetWriteTarget)
+                        .buttonStyle(.plain)
+                        .typography(.footnote)
+                        .fontWeight(.medium)
+                        .foregroundStyle(DS.Colors.ink2)
+                        .disabled(!isConnected || isBusy)
+                        .interactiveHandCursor()
                 }
-                .typography(.caption)
-                .foregroundStyle(DS.Colors.ink2)
             }
-
-            Spacer()
-
-            HStack(spacing: 10) {
-                writeTargetButton
-                readToggle
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Toggle("", isOn: Binding(get: { subscription.isSelected }, set: onSelectionChange))
+                .labelsHidden()
+                .toggleStyle(.inkSwitch)
+                .fixedSize()
+                .accessibilityLabel("Look for interviews in \(subscription.title)")
+                .disabled(!isConnected || isBusy)
         }
-    }
-    #else
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                swatch
-                titleRow
-                Spacer(minLength: 0)
-                readToggle
-            }
-            Text(statusParts.joined(separator: " · "))
-                .typography(.caption)
-                .foregroundStyle(DS.Colors.ink2)
-            writeTargetButton
-        }
-    }
-    #endif
-
-    private var swatch: some View {
-        Circle()
-            .fill(tint)
-            .frame(width: 10, height: 10)
-    }
-
-    private var titleRow: some View {
-        HStack(spacing: 8) {
-            Text(subscription.title)
-                .typography(.headline)
-                .layoutPriority(1)
-
-            if subscription.isPrimary {
-                IntegrationPill(text: "Primary", tint: DesignSystem.Colors.ink2)
-                    .fixedSize()
-            }
-        }
-    }
-
-    private var statusParts: [String] {
-        var parts = [subscription.isSelected ? "Read enabled" : "Read disabled"]
-        if subscription.isWriteTarget { parts.append("Write target") }
-        if let lastSyncedAt = subscription.lastSyncedAt {
-            parts.append("Last synced \(lastSyncedAt.integrationRelativeDescription)")
-        }
-        return parts
-    }
-
-    @ViewBuilder
-    private var writeTargetButton: some View {
-        if subscription.isWriteTarget {
-            Button("Write target") {
-                onSetWriteTarget()
-            }
-            .buttonStyle(.ink)
-            .disabled(!isConnected || isBusy)
-        } else {
-            Button("Use for writes") {
-                onSetWriteTarget()
-            }
-            .buttonStyle(.quiet)
-            .disabled(!isConnected || isBusy)
-        }
-    }
-
-    private var readToggle: some View {
-        Toggle("", isOn: Binding(
-            get: { subscription.isSelected },
-            set: onSelectionChange
-        ))
-        .labelsHidden()
-        .accessibilityLabel("Read \(subscription.title)")
-        .disabled(!isConnected || isBusy)
+        .padding(.vertical, 4)
     }
 }
 
@@ -1519,7 +1169,7 @@ private struct LinkedInImportedConnectionRow: View {
             }
 
             HStack(spacing: 10) {
-                Button(data.hasLinkedContact ? "Refresh contact" : "Promote to contact") {
+                Button(data.hasLinkedContact ? "Update contact" : "Add to contacts") {
                     onPromote()
                 }
                 .buttonStyle(.quiet)
@@ -1644,27 +1294,6 @@ private struct IntegrationSurfaceCard<Content: View>: View {
     }
 }
 
-
-private struct IntegrationMetricCard: View {
-    let title: String
-    let value: String
-    let detail: String
-    let systemImage: String
-    let tint: Color
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(value).typography(.title).monospacedDigit().foregroundStyle(DS.Colors.ink)
-            Text(title).typography(.footnote).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
-            Text(detail).typography(.caption).foregroundStyle(DS.Colors.ink3).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(DS.Spacing.ms)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DS.Colors.inset, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
-    }
-}
-
-
 /// A status word on an inset capsule; amber or red only for a warning or a failure.
 private struct IntegrationPill: View {
     let text: String
@@ -1681,23 +1310,6 @@ private struct IntegrationPill: View {
             .background(DS.Colors.inset, in: Capsule())
     }
 }
-
-
-private struct IntegrationEmptyState: View {
-    let title: String
-    let message: String
-    let systemImage: String
-    let tint: Color
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).typography(.body).fontWeight(.semibold).foregroundStyle(tint == DesignSystem.Colors.warning ? DS.Colors.warning : DS.Colors.ink)
-            Text(message).typography(.footnote).foregroundStyle(DS.Colors.ink2).fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 
 private struct IntegrationAvatarView: View {
     let name: String

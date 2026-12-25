@@ -10,15 +10,15 @@ public enum GoogleCalendarImportState: String, CaseIterable, Codable {
     public var displayName: String {
         switch self {
         case .pendingReview:
-            return "Pending Review"
+            return "New"
         case .imported:
             return "Imported"
         case .ignored:
             return "Ignored"
         case .upstreamDeleted:
-            return "Upstream Deleted"
+            return "Deleted in Google"
         case .updatePending:
-            return "Update Pending"
+            return "Changed in Google"
         }
     }
 
