@@ -56,3 +56,61 @@ The assistant can look up your applications and contacts and send changes. New j
 The assistant then writes a Pipeline import. Copy it and use **Paste import** in Pipeline, or open a `.pipelineimport` file it saved. Pipeline always shows what it is about to change before anything is saved.
 
 **What it doesn't do:** it never deletes anything (archiving is a status change), it doesn't store email bodies (only a subject and the assistant's summary), and running the same import twice changes nothing the second time. The last 50 changes from imports are listed in Settings › Claude, each opening its application.
+
+## Releasing
+
+Follow these in order. The version is set once, in `scripts/release-macos.sh`, and both apps use it.
+
+### 1. Update the iCloud database (only if synced data changed)
+
+Do this when a type was added to `modelTypes` in `SharedContainer.swift`, or a stored property was added to one of those types. If you aren't sure, do it: running it again is harmless.
+
+Released apps use Apple's **production** database, and it only knows what you deploy to it. If you skip this, the new data doesn't sync and may hold up other changes. Settings › Privacy and sync then says "Not syncing".
+
+1. Build the debug Mac app and check the models. This sends nothing:
+
+   ```bash
+   xcodebuild -project Pipeline/Pipeline.xcodeproj -scheme Pipeline -destination 'platform=macOS' -derivedDataPath build/debug build
+   build/debug/Build/Products/Debug/Pipeline.app/Contents/MacOS/Pipeline -prepareCloudSchema check
+   ```
+
+2. Add every type and field to the **development** database. Don't rely on using the app to fill it in: that only adds what you happened to save. If many types are new, the first run can fail with "the requests timed out" while Apple is still creating them; wait a minute and run it again.
+
+   ```bash
+   build/debug/Build/Products/Debug/Pipeline.app/Contents/MacOS/Pipeline -prepareCloudSchema upload
+   ```
+
+3. In the [CloudKit Console](https://icloud.developer.apple.com/dashboard), open `iCloud.com.pipeline.app`, choose **Development**, then **Deploy Schema Changes…**. Read the list, then deploy. **This can't be undone.** From then on, synced types and fields can be added, but not renamed, removed or given a different type.
+
+### 2. Set the version
+
+Change `RELEASE_MARKETING_VERSION` in `scripts/release-macos.sh` and commit it. Build numbers come from the date and time, so they never need changing.
+
+### 3. Mac
+
+```bash
+scripts/release-macos.sh --format pkg
+```
+
+This signs the app, has Apple notarize it and puts the installer in `dist/`. The certificate and notary names come from a local settings file that stays out of git; `scripts/release-macos.sh --help` lists them. Open the `.pkg` to install it.
+
+### 4. iPhone
+
+```bash
+VERSION=$(sed -n 's/^RELEASE_MARKETING_VERSION="\(.*\)"/\1/p' scripts/release-macos.sh)
+xcodebuild archive -project Pipeline/Pipeline.xcodeproj -scheme Pipeline -configuration Release \
+  -destination 'generic/platform=iOS' -archivePath build/Pipeline-iOS.xcarchive -allowProvisioningUpdates \
+  MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$(date +%y%m%d%H%M)"
+xcodebuild -exportArchive -archivePath build/Pipeline-iOS.xcarchive -exportPath build/Pipeline-iOS \
+  -exportOptionsPlist packaging/ios/ExportOptions.plist -allowProvisioningUpdates
+```
+
+The second `xcodebuild` uploads to App Store Connect with the Apple account signed in to Xcode. Apple takes a few minutes to process the build. Then open **TestFlight** in [App Store Connect](https://appstoreconnect.apple.com/apps) and add it to the **Just me** group, which doesn't pick up new builds by itself.
+
+### 5. Check it
+
+Install both, change something on one device and see it arrive on the other. Settings › Privacy and sync should say "Synced" on each, not "Not syncing".
+
+### Apple's encryption question
+
+App Store Connect asks what encryption an app uses, unless the app answers for itself. `ITSAppUsesNonExemptEncryption` is set to `NO` in `Pipeline/Info.plist` for that. It is a legal statement, and it holds while Pipeline only uses Apple's own encryption: HTTPS, the Keychain and SHA-256 fingerprints. Look at it again before adding any other encryption, or a library that brings its own. See [Apple's rules](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations).

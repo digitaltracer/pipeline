@@ -58,7 +58,7 @@ This is a **cross-platform (macOS + iOS) job-application tracker** with **browse
 
 ### 2. SwiftData store is shared across processes
 
-`PipelineKit/Sources/PipelineKit/SharedContainer.swift` is the **single source of truth** for the schema. It writes the store into the App Group `group.io.github.digitaltracer.pipeline` so the main app and the Safari extension see the same data. To register a new `@Model`, add it to the `Schema([...])` list in `SharedContainer.makeModelContainer`.
+`PipelineKit/Sources/PipelineKit/SharedContainer.swift` is the **single source of truth** for the schema. It writes the store into the App Group `group.io.github.digitaltracer.pipeline` so the main app and the Safari extension see the same data. To register a new `@Model`, add it to `SharedContainer.modelTypes`. A new synced type or field also has to reach Apple's production database before the next release; see "Releasing" in README.md, which has the steps for every release.
 
 CloudKit sync is opt-in: `PipelineApp.init()` reads `Constants.UserDefaultsKeys.cloudSyncEnabled` and either creates the container with `.private(Constants.iCloud.containerID)` or falls back to `.none`. If CloudKit setup fails (signing profile mismatch, etc.) the app **must** continue to launch with a local-only store — the existing fallback path writes the failure into `cloudSyncStartupError` and keeps the user productive. Don't remove that fallback.
 
