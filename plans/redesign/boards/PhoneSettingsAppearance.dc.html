@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone settings: appearance</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.pl [role="switch"]{appearance:none;border:0;padding:0;margin:0;width:51px;height:31px;border-radius:16px;background:var(--line2);position:relative;flex:none;cursor:pointer;transition:background .25s var(--ease)}
+.pl [role="switch"]::before{content:"";position:absolute;left:0;right:0;top:-7px;bottom:-7px}
+.pl [role="switch"]::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:var(--on-ink);box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .25s var(--ease)}
+.pl [role="switch"][aria-checked="true"]{background:var(--ink)}
+.pl [role="switch"][aria-checked="true"]::after{transform:translateX(20px)}
+.pl.dark [role="switch"][aria-checked="false"]::after{background:var(--ink2)}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 844px; position: relative; overflow: hidden">
+  <div style="padding: 62px 20px 0; display: flex; flex-direction: column; gap: 22px">
+
+    <div style="display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <a class="icon-btn" href="PhoneToolkit.dc.html" aria-label="Back to Toolkit"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z"></path></svg></a>
+      </div>
+      <header style="display: flex; flex-direction: column; gap: 4px">
+        <span class="t-c">Settings</span>
+        <h1 class="t-l">Appearance</h1>
+      </header>
+    </div>
+
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <h2 class="sec" style="padding: 0 4px">Theme</h2>
+      <div class="rise d1" role="radiogroup" aria-label="Theme" style="display: flex; gap: 6px; margin: 0 -4px">
+        <button role="radio" aria-checked="true" style="appearance: none; border: 0; background: transparent; padding: 0; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer">
+          <span style="display: block; width: 100%; padding: 4px; border-radius: 20px; box-shadow: inset 0 0 0 2px var(--ink)">
+            <span style="display: flex; height: 148px; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px var(--line2)"><span style="display: flex; flex: 1 1 0; min-width: 0; overflow: hidden"><span class="pl" style="display: flex; flex-direction: column; gap: 8px; padding: 16px 10px 9px; flex: none; width: 200%"><span style="display: block; width: 36px; height: 7px; border-radius: 4px; background: var(--ink)"></span><span style="display: flex; flex-direction: column; gap: 7px; padding: 9px 8px; border-radius: 9px; background: var(--surface); box-shadow: 0 0 0 1px var(--line)"><span class="s-interview" style="display: flex; align-items: center; gap: 5px"><span class="dot" style="width: 5px; height: 5px"></span><span style="display: block; width: 44px; height: 4px; border-radius: 2px; background: var(--line2)"></span></span><span class="s-applied" style="display: flex; align-items: center; gap: 5px"><span class="dot" style="width: 5px; height: 5px"></span><span style="display: block; width: 32px; height: 4px; border-radius: 2px; background: var(--line2)"></span></span><span class="s-saved" style="display: flex; align-items: center; gap: 5px"><span class="dot" style="width: 5px; height: 5px"></span><span style="display: block; width: 38px; height: 4px; border-radius: 2px; background: var(--line2)"></span></span></span><span style="flex: 1"></span><span style="display: flex; align-items: center; justify-content: flex-end; height: 16px; border-radius: 8px; padding: 0 3px; background: var(--surface); box-shadow: 0 0 0 1px var(--line)"><span style="display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--ink)"></span></span></span></span><span style="display: flex; flex: 1 1 0; min-width: 0; overflow: hidden"><span class="pl dark" style="display: flex; flex-direction: column; gap: 8px; padding: 16px 10px 9px; flex: none; width: 200%; margin-left: -100%"><span style="display: block; width: 36px; height: 7px; border-radius: 4px; background: var(--ink)"></span><span style="display: flex; flex-direction: column; gap: 7px; padding: 9px 8px; border-radius: 9px; background: var(--surface); box-shadow: 0 0 0 1px var(--line)"><span class="s-interview" style="display: flex; align-items: center; gap: 5px"><span class="dot" style="width: 5px; height: 5px"></span><span style="display: block; width: 44px; height: 4px; border-radius: 2px; background: var(--line2)"></span></span><span class="s-applied" style="display: flex; align-items: center; gap: 5px"><span class="dot" style="width: 5px; height: 5px"></span><span style="display: block; width: 32px; height: 4px; border-radius: 2px; background: var(--line2)"></span></span><span class="s-saved" style="display: flex; align-items: center; gap: 5px"><span class="dot" style="width: 5px; height: 5px"></span><span style="display: block; width: 38px; height: 4px; border-radius: 2px; background: var(--line2)"></span></span></span><span style="flex: 1"></span><span style="display: flex; align-items: center; justify-content: flex-end; height: 16px; border-radius: 8px; padding: 0 3px; background: var(--surface); box-shadow: 0 0 0 1px var(--line)"><span style="display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--ink)"></span></span></span></span></span>
+          </span>
+          <span class="t-b b6">System</span>
+        </button>
+        <button role="radio" aria-checked="false" style="appearance: none; border: 0; background: transparent; padding: 0; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer">
+          <span style="display: block; width: 100%; padding: 4px; border-radius: 20px">
+            <span style="display: flex; height: 148px; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px var(--line2)"><span class="pl" style="display: flex; flex-direction: column; gap: 8px; padding: 16px 10px 9px; flex: 1; min-width: 0"><span style="display: block; width: 36px; height: 7px; border-radius: 4px; background: var(--ink)"></span><span style="display: flex; flex-direction: column; gap: 7px; padding: 9px 8px; border-radius: 9px; background: var(--surface); box-shadow: 0 0 0 1px var(--line)"><span class="s-interview" style="display: flex; align-items: center; gap: 5px"><span class="dot" style="width: 5px; height: 5px"></span><span style="display: block; width: 44px; height: 4px; border-radius: 2px; background: var(--line2)"></span></span><span class="s-applied" style="display: flex; align-items: center; gap: 5px"><span class="dot" style="width: 5px; height: 5px"></span><span style="display: block; width: 32px; height: 4px; border-radius: 2px; background: var(--line2)"></span></span><span class="s-saved" style="display: flex; align-items: center; gap: 5px"><span class="dot" style="width: 5px; height: 5px"></span><span style="display: block; width: 38px; height: 4px; border-radius: 2px; background: var(--line2)"></span></span></span><span style="flex: 1"></span><span style="display: flex; align-items: center; justify-content: flex-end; height: 16px; border-radius: 8px; padding: 0 3px; background: var(--surface); box-shadow: 0 0 0 1px var(--line)"><span style="display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--ink)"></span></span></span></span>
+          </span>
+          <span class="t-b ink2">Light</span>
+        </button>
+        <button role="radio" aria-checked="false" style="appearance: none; border: 0; background: transparent; padding: 0; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer">
+          <span style="display: block; width: 100%; padding: 4px; border-radius: 20px">
+            <span style="display: flex; height: 148px; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px var(--line2)"><span class="pl dark" style="display: flex; flex-direction: column; gap: 8px; padding: 16px 10px 9px; flex: 1; min-width: 0"><span style="display: block; width: 36px; height: 7px; border-radius: 4px; background: var(--ink)"></span><span style="display: flex; flex-direction: column; gap: 7px; padding: 9px 8px; border-radius: 9px; background: var(--surface); box-shadow: 0 0 0 1px var(--line)"><span class="s-interview" style="display: flex; align-items: center; gap: 5px"><span class="dot" style="width: 5px; height: 5px"></span><span style="display: block; width: 44px; height: 4px; border-radius: 2px; background: var(--line2)"></span></span><span class="s-applied" style="display: flex; align-items: center; gap: 5px"><span class="dot" style="width: 5px; height: 5px"></span><span style="display: block; width: 32px; height: 4px; border-radius: 2px; background: var(--line2)"></span></span><span class="s-saved" style="display: flex; align-items: center; gap: 5px"><span class="dot" style="width: 5px; height: 5px"></span><span style="display: block; width: 38px; height: 4px; border-radius: 2px; background: var(--line2)"></span></span></span><span style="flex: 1"></span><span style="display: flex; align-items: center; justify-content: flex-end; height: 16px; border-radius: 8px; padding: 0 3px; background: var(--surface); box-shadow: 0 0 0 1px var(--line)"><span style="display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--ink)"></span></span></span></span>
+          </span>
+          <span class="t-b ink2">Dark</span>
+        </button>
+      </div>
+      <p class="t-c" style="padding: 0 4px; text-wrap: pretty">System follows your iPhone and switches when it does.</p>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-left: 4px"><h2 class="sec">Light style</h2><span class="t-c">Cool neutral grey</span></div>
+      <div role="radiogroup" aria-label="Light style" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0 -4px">
+        <button role="radio" aria-checked="true" style="appearance: none; border: 0; background: transparent; padding: 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; cursor: pointer">
+          <span style="display: block; padding: 4px; border-radius: 18px; box-shadow: inset 0 0 0 2px var(--ink)">
+            <span class="pl" style="display: grid; place-items: center; height: 50px; border-radius: 14px; background: #F3F4F6; box-shadow: 0 0 0 1px var(--line2); font-size: 15px; line-height: 20px; font-weight: 600">Aa</span>
+          </span>
+          <span class="t-c b6" style="text-align: center; color: var(--ink)">Classic</span>
+        </button>
+        <button role="radio" aria-checked="false" style="appearance: none; border: 0; background: transparent; padding: 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; cursor: pointer">
+          <span style="display: block; padding: 4px; border-radius: 18px">
+            <span class="pl" style="display: grid; place-items: center; height: 50px; border-radius: 14px; background: #FFFFFF; box-shadow: 0 0 0 1px var(--line2); font-size: 15px; line-height: 20px; font-weight: 600">Aa</span>
+          </span>
+          <span class="t-c" style="text-align: center">Arctic White</span>
+        </button>
+        <button role="radio" aria-checked="false" style="appearance: none; border: 0; background: transparent; padding: 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; cursor: pointer">
+          <span style="display: block; padding: 4px; border-radius: 18px">
+            <span class="pl" style="display: grid; place-items: center; height: 50px; border-radius: 14px; background: #FBF8F1; box-shadow: 0 0 0 1px var(--line2); font-size: 15px; line-height: 20px; font-weight: 600">Aa</span>
+          </span>
+          <span class="t-c" style="text-align: center">Warm Paper</span>
+        </button>
+        <button role="radio" aria-checked="false" style="appearance: none; border: 0; background: transparent; padding: 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; cursor: pointer">
+          <span style="display: block; padding: 4px; border-radius: 18px">
+            <span class="pl" style="display: grid; place-items: center; height: 50px; border-radius: 14px; background: #E4E8EE; box-shadow: 0 0 0 1px var(--line2); font-size: 15px; line-height: 20px; font-weight: 600">Aa</span>
+          </span>
+          <span class="t-c" style="text-align: center">Slate</span>
+        </button>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-left: 4px"><h2 class="sec">Dark style</h2><span class="t-c">Blue-tinted dark</span></div>
+      <div role="radiogroup" aria-label="Dark style" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0 -4px">
+        <button role="radio" aria-checked="true" style="appearance: none; border: 0; background: transparent; padding: 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; cursor: pointer">
+          <span style="display: block; padding: 4px; border-radius: 18px; box-shadow: inset 0 0 0 2px var(--ink)">
+            <span class="pl dark" style="display: grid; place-items: center; height: 50px; border-radius: 14px; background: #14181F; box-shadow: 0 0 0 1px var(--line2); font-size: 15px; line-height: 20px; font-weight: 600">Aa</span>
+          </span>
+          <span class="t-c b6" style="text-align: center; color: var(--ink)">Cool Blue</span>
+        </button>
+        <button role="radio" aria-checked="false" style="appearance: none; border: 0; background: transparent; padding: 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; cursor: pointer">
+          <span style="display: block; padding: 4px; border-radius: 18px">
+            <span class="pl dark" style="display: grid; place-items: center; height: 50px; border-radius: 14px; background: #1B1917; box-shadow: 0 0 0 1px var(--line2); font-size: 15px; line-height: 20px; font-weight: 600">Aa</span>
+          </span>
+          <span class="t-c" style="text-align: center">Warm Neutral</span>
+        </button>
+        <button role="radio" aria-checked="false" style="appearance: none; border: 0; background: transparent; padding: 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; cursor: pointer">
+          <span style="display: block; padding: 4px; border-radius: 18px">
+            <span class="pl dark" style="display: grid; place-items: center; height: 50px; border-radius: 14px; background: #0A0F1F; box-shadow: 0 0 0 1px var(--line2); font-size: 15px; line-height: 20px; font-weight: 600">Aa</span>
+          </span>
+          <span class="t-c" style="text-align: center">Deep Ocean</span>
+        </button>
+        <button role="radio" aria-checked="false" style="appearance: none; border: 0; background: transparent; padding: 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; cursor: pointer">
+          <span style="display: block; padding: 4px; border-radius: 18px">
+            <span class="pl dark" style="display: grid; place-items: center; height: 50px; border-radius: 14px; background: #050506; box-shadow: 0 0 0 1px var(--line2); font-size: 15px; line-height: 20px; font-weight: 600">Aa</span>
+          </span>
+          <span class="t-c" style="text-align: center">True Dark</span>
+        </button>
+      </div>
+      <p class="t-c" style="padding: 0 4px; text-wrap: pretty">Each style is used whenever that mode is showing.</p>
+    </section>
+  </div>
+
+  <nav class="tabbar" aria-label="Sections">
+    <a class="tab" href="Main.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z"></path><text x="128" y="190">30</text></svg>Today</a>
+    <a class="tab" href="PhonePipeline.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,48H40a8,8,0,0,0-8,8V208a16,16,0,0,0,16,16H88a16,16,0,0,0,16-16V160h48v16a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V56A8,8,0,0,0,216,48ZM88,208H48V128H88Zm0-96H48V64H88Zm64,32H104V64h48Zm56,32H168V128h40Zm0-64H168V64h40Z"></path></svg>Pipeline</a>
+    <a class="tab" href="PhoneDiscover.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M237.2,151.87v0a47.1,47.1,0,0,0-2.35-5.45L193.26,51.8a7.82,7.82,0,0,0-1.66-2.44,32,32,0,0,0-45.26,0A8,8,0,0,0,144,55V80H112V55a8,8,0,0,0-2.34-5.66,32,32,0,0,0-45.26,0,7.82,7.82,0,0,0-1.66,2.44L21.15,146.4a47.1,47.1,0,0,0-2.35,5.45v0A48,48,0,1,0,112,168V96h32v72a48,48,0,1,0,93.2-16.13ZM76.71,59.75a16,16,0,0,1,19.29-1v73.51a47.9,47.9,0,0,0-46.79-9.92ZM64,200a32,32,0,1,1,32-32A32,32,0,0,1,64,200ZM160,58.74a16,16,0,0,1,19.29,1l27.5,62.58A47.9,47.9,0,0,0,160,132.25ZM192,200a32,32,0,1,1,32-32A32,32,0,0,1,192,200Z"></path></svg>Discover</a>
+    <a class="tab" href="PhoneInsights.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"></path></svg>Insights</a>
+    <a class="tab on" href="PhoneToolkit.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,64H176V56a24,24,0,0,0-24-24H104A24,24,0,0,0,80,56v8H32A16,16,0,0,0,16,80v28a4,4,0,0,0,4,4H64V96.27A8.17,8.17,0,0,1,71.47,88,8,8,0,0,1,80,96v16h96V96.27A8.17,8.17,0,0,1,183.47,88,8,8,0,0,1,192,96v16h44a4,4,0,0,0,4-4V80A16,16,0,0,0,224,64Zm-64,0H96V56a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8Zm80,68v60a16,16,0,0,1-16,16H32a16,16,0,0,1-16-16V132a4,4,0,0,1,4-4H64v16a8,8,0,0,0,8.53,8A8.17,8.17,0,0,0,80,143.73V128h96v16a8,8,0,0,0,8.53,8,8.17,8.17,0,0,0,7.47-8.25V128h44A4,4,0,0,1,240,132Z"></path></svg>Toolkit</a>
+  </nav>
+  <a class="fab" href="PhoneAdd.dc.html" aria-label="New application"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"></path></svg></a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return { theme: this.props.dark ? 'dark' : '' }; }
+}
+</script>
+</body>
+</html>

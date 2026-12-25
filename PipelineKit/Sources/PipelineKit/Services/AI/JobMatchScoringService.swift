@@ -29,7 +29,7 @@ public struct JobMatchAIAnalysis: Sendable, Equatable {
     }
 }
 
-public struct JobMatchAssessmentDraft: Sendable, Equatable {
+public struct JobMatchAssessmentDraft: Codable, Sendable, Equatable {
     public let overallScore: Int?
     public let skillsScore: Int?
     public let experienceScore: Int?
@@ -91,6 +91,7 @@ public enum JobMatchScoringService {
     public static let scoringVersion = "job-match-v1"
     private static let responseMaxTokens = 20_000
 
+    @MainActor
     public static func score(
         provider: AIProvider,
         apiKey: String,
@@ -128,7 +129,7 @@ public enum JobMatchScoringService {
             systemPrompt: AIServicePrompts.jobMatchScoringPrompt,
             userPrompt: AIServicePrompts.jobMatchScoringUserPrompt(
                 resumeJSON: String(trimmedResume.prefix(16_000)),
-                jobDescription: String(description.prefix(8_000))
+                jobDescription: String(description.prefix(Constants.Limits.maxJobDescriptionLength))
             ),
             maxTokens: responseMaxTokens,
             temperature: 0.2
@@ -197,6 +198,53 @@ public enum JobMatchScoringService {
         )
     }
 
+    /// Updates salary, location and overall scores without an AI call when only local inputs changed; returns true if anything changed.
+    @MainActor
+    public static func recomputeLocalScores(
+        _ assessment: JobMatchAssessment,
+        application: JobApplication,
+        currentResumeRevisionID: UUID?,
+        preferences: JobMatchPreferences,
+        exchangeRateService: ExchangeRateProviding = ExchangeRateService.shared,
+        referenceDate: Date = Date()
+    ) async -> Bool {
+        guard assessment.status == .ready,
+              assessment.scoringVersion == scoringVersion,
+              assessment.resumeRevisionID == currentResumeRevisionID,
+              assessment.jobDescriptionHash == jobDescriptionHash(for: application) else {
+            return false
+        }
+
+        let salaryScore = await computeSalaryScore(
+            application: application,
+            preferences: preferences,
+            exchangeRateService: exchangeRateService,
+            referenceDate: referenceDate
+        )
+        let locationScore = computeLocationScore(application: application, preferences: preferences)
+        let overallScore = computeOverallScore(
+            skillsScore: assessment.skillsScore,
+            experienceScore: assessment.experienceScore,
+            salaryScore: salaryScore,
+            locationScore: locationScore
+        )
+        let fingerprint = preferences.fingerprint
+
+        guard assessment.salaryScore != salaryScore
+                || assessment.locationScore != locationScore
+                || assessment.overallScore != overallScore
+                || assessment.preferencesFingerprint != fingerprint else {
+            return false
+        }
+
+        assessment.salaryScore = salaryScore
+        assessment.locationScore = locationScore
+        assessment.overallScore = overallScore
+        assessment.preferencesFingerprint = fingerprint
+        assessment.touch()
+        return true
+    }
+
     public static func jobDescriptionHash(for application: JobApplication) -> String? {
         let description = application.jobDescription?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !description.isEmpty else { return nil }
@@ -223,6 +271,28 @@ public enum JobMatchScoringService {
         }
 
         return assessment.jobDescriptionHash != jobDescriptionHash(for: application)
+    }
+
+    /// How recently a job must have been added for the iPhone to score it unasked; older unscored jobs wait for a tap.
+    static let firstScoreWindow: TimeInterval = 7 * 24 * 60 * 60
+
+    /// A recently added, open job with a description that no device has scored. A record that is only waiting for
+    /// a missing description or resume cost nothing, so it doesn't count as a score.
+    public static func isDueForFirstScore(_ application: JobApplication, referenceDate: Date = Date()) -> Bool {
+        guard jobDescriptionHash(for: application) != nil,
+              application.status != .archived, application.status != .rejected,
+              referenceDate.timeIntervalSince(application.createdAt) < firstScoreWindow else { return false }
+        guard let assessment = application.matchAssessment else { return true }
+        return assessment.status == .blocked || isWaitingAfterOutage(application, referenceDate: referenceDate)
+    }
+
+    /// A recent, open job whose stored failure was only an outage. A shared job still waiting to be read isn't one:
+    /// it gets its details first.
+    public static func isWaitingAfterOutage(_ application: JobApplication, referenceDate: Date = Date()) -> Bool {
+        guard let assessment = application.matchAssessment, assessment.status == .failed,
+              AIRetryState.isOutage(assessment.lastErrorMessage), !application.needsDetails else { return false }
+        return application.status != .archived && application.status != .rejected
+            && referenceDate.timeIntervalSince(application.createdAt) < firstScoreWindow
     }
 
     public static func shouldAutoRefresh(
@@ -361,6 +431,7 @@ public enum JobMatchScoringService {
         return result
     }
 
+    @MainActor
     private static func computeSalaryScore(
         application: JobApplication,
         preferences: JobMatchPreferences,

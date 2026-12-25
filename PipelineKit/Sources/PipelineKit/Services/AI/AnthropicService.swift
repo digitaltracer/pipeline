@@ -12,86 +12,43 @@ public final class AnthropicService: AIServiceProtocol {
     }
 
     public func parseJobPosting(from url: String, model: String) async throws -> ParsedJobData {
+        try await parseJobPosting(input: .url(url), model: model)
+    }
+
+    public func parseJobPosting(input: JobParseInput, model: String) async throws -> ParsedJobData {
         AIParseDebugLogger.info(
-            "AnthropicService: parse start url=\(AIParseDebugLogger.summarizedURL(url)) model=\(model)."
+            "AnthropicService: parse start url=\(AIParseDebugLogger.summarizedURL(input.displayURL)) model=\(model)."
         )
 
-        let webContent = try await contentProvider.fetchText(from: url)
-        AIParseDebugLogger.info("AnthropicService: fetched webpage text (\(webContent.count) chars).")
+        let webContent = try await webContent(for: input)
+        AIParseDebugLogger.info("AnthropicService: prepared webpage text (\(webContent.count) chars).")
 
         guard !webContent.isEmpty else {
             AIParseDebugLogger.warning("AnthropicService: webpage content is empty after HTML stripping.")
             throw AIServiceError.parsingError("Fetched page content was empty.")
         }
 
+        let userContent = userMessageContent(text: webContent, input: input)
+
         let requestBody: [String: Any] = [
             "model": model,
             "max_tokens": 2000,
             "system": AIServicePrompts.jobParsingPrompt,
             "messages": [
-                ["role": "user", "content": AIServicePrompts.jobParsingUserPrompt(webContent: webContent)]
+                ["role": "user", "content": userContent]
             ]
         ]
 
-        guard let requestURL = URL(string: baseURL) else {
-            throw AIServiceError.invalidURL
-        }
-
-        var request = URLRequest(url: requestURL)
-        request.httpMethod = "POST"
-        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-        request.setValue(apiVersion, forHTTPHeaderField: "anthropic-version")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
-
-        let (data, response): (Data, URLResponse)
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch {
-            AIParseDebugLogger.error(
-                "AnthropicService: network error during Anthropic call: \(error.localizedDescription)."
-            )
-            throw AIServiceError.networkError(error)
-        }
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            AIParseDebugLogger.error("AnthropicService: missing HTTP response from Anthropic.")
-            throw AIServiceError.invalidResponse
-        }
-
-        AIParseDebugLogger.info(
-            "AnthropicService: Anthropic response status=\(httpResponse.statusCode) bytes=\(data.count)."
+        let json = try await AIRequestSender.send(
+            url: baseURL,
+            headers: ["x-api-key": apiKey, "anthropic-version": apiVersion],
+            body: requestBody,
+            format: .anthropicMessages,
+            model: model,
+            serviceName: "AnthropicService"
         )
 
-        switch httpResponse.statusCode {
-        case 200:
-            break
-        case 401:
-            throw AIServiceError.unauthorized
-        case 429:
-            throw AIServiceError.rateLimited
-        default:
-            if let errorJson = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let error = errorJson["error"] as? [String: Any],
-               let message = error["message"] as? String {
-                AIParseDebugLogger.error(
-                    "AnthropicService: API error status=\(httpResponse.statusCode) message=\(message)."
-                )
-                throw AIServiceError.apiError(message)
-            }
-            AIParseDebugLogger.error("AnthropicService: API error status=\(httpResponse.statusCode).")
-            throw AIServiceError.apiError("HTTP \(httpResponse.statusCode)")
-        }
-
-        let jsonObject: Any
-        do {
-            jsonObject = try JSONSerialization.jsonObject(with: data)
-        } catch {
-            throw AIServiceError.parsingError("Unable to decode Anthropic response.")
-        }
-
-        guard let json = jsonObject as? [String: Any],
-              let contentBlocks = json["content"] as? [[String: Any]] else {
+        guard let contentBlocks = json["content"] as? [[String: Any]] else {
             AIParseDebugLogger.error("AnthropicService: response JSON missing expected fields.")
             throw AIServiceError.invalidResponse
         }
@@ -116,9 +73,68 @@ public final class AnthropicService: AIServiceProtocol {
         }
 
         AIParseDebugLogger.info("AnthropicService: model output chars=\(text.count).")
-        var parsed = try AIResponseParser.parseJobData(from: text)
+        var parsed = try AIResponseParser.parseJobData(
+            from: text,
+            sourceText: webContent,
+            hasAttachments: input.hasMultimodalAttachments
+        )
         parsed.usage = usageMetrics
         return parsed
+    }
+
+    private func webContent(for input: JobParseInput) async throws -> String {
+        switch input {
+        case .url(let url):
+            return try await contentProvider.fetchText(from: url)
+        case .capturedPage(let page):
+            let text = page.parseText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else {
+                throw AIServiceError.parsingError("Captured browser content was empty.")
+            }
+            return String(text.prefix(Constants.Limits.webContentMaxLength))
+        }
+    }
+
+    private func userMessageContent(text: String, input: JobParseInput) -> Any {
+        let promptText = AIServicePrompts.jobParsingUserPrompt(webContent: text)
+        guard case .capturedPage(let page) = input else {
+            return promptText
+        }
+
+        let multimodalAttachments = page.attachments.filter { $0.multimodalKind != nil }
+        guard !multimodalAttachments.isEmpty else {
+            return promptText
+        }
+
+        var blocks: [[String: Any]] = []
+        for attachment in multimodalAttachments {
+            guard let kind = attachment.multimodalKind else { continue }
+            switch kind {
+            case .image:
+                blocks.append([
+                    "type": "image",
+                    "source": [
+                        "type": "base64",
+                        "media_type": attachment.resolvedMediaType,
+                        "data": attachment.base64Data
+                    ]
+                ])
+            case .pdf:
+                blocks.append([
+                    "type": "document",
+                    "source": [
+                        "type": "base64",
+                        "media_type": "application/pdf",
+                        "data": attachment.base64Data
+                    ]
+                ])
+            }
+            AIParseDebugLogger.info(
+                "AnthropicService: attaching \(kind == .image ? "image" : "pdf") block for \(attachment.filename)."
+            )
+        }
+        blocks.append(["type": "text", "text": promptText])
+        return blocks
     }
 
     private func intValue(_ value: Any?) -> Int? {

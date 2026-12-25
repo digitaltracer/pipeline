@@ -5,14 +5,22 @@ public enum AIUsageFeature: String, Codable, CaseIterable, Sendable, Identifiabl
     case resumeTailoring = "resume_tailoring"
     case interviewPrep = "interview_prep"
     case followUpDraft = "follow_up_draft"
+    case referralRequestDraft = "referral_request_draft"
     case coverLetterDraft = "cover_letter_draft"
     case checklistSuggestions = "checklist_suggestions"
     case jobParsing = "job_parsing"
     case companyResearch = "company_research"
     case jobDescriptionDenoise = "job_description_denoise"
     case jobMatchScoring = "job_match_scoring"
+    case atsKeywordExtraction = "ats_keyword_extraction"
     case resumeATSFixes = "resume_ats_fixes"
     case interviewLearnings = "interview_learnings"
+    case rejectionLearnings = "rejection_learnings"
+    case skillBulletDrafting = "skill_bullet_drafting"
+    case discoveryProfile = "discovery_profile"
+    case companySuggestions = "company_suggestions"
+    case skillGapAnalysis = "skill_gap_analysis"
+    case prepPlan = "prep_plan"
 
     public var id: String { rawValue }
 
@@ -24,6 +32,8 @@ public enum AIUsageFeature: String, Codable, CaseIterable, Sendable, Identifiabl
             return "Interview Prep"
         case .followUpDraft:
             return "Follow-up Draft"
+        case .referralRequestDraft:
+            return "Referral Request Draft"
         case .coverLetterDraft:
             return "Cover Letter Draft"
         case .checklistSuggestions:
@@ -36,10 +46,24 @@ public enum AIUsageFeature: String, Codable, CaseIterable, Sendable, Identifiabl
             return "Job Description Denoise"
         case .jobMatchScoring:
             return "Job Match Scoring"
+        case .atsKeywordExtraction:
+            return "ATS Keyword Extraction"
         case .resumeATSFixes:
             return "Resume ATS Fixes"
         case .interviewLearnings:
             return "Interview Learnings"
+        case .rejectionLearnings:
+            return "Rejection Learnings"
+        case .skillBulletDrafting:
+            return "Skill Bullet Drafting"
+        case .discoveryProfile:
+            return "Discovery Profile Draft"
+        case .companySuggestions:
+            return "Company Suggestions"
+        case .skillGapAnalysis:
+            return "Skill Gap Analysis"
+        case .prepPlan:
+            return "Prep Plan"
         }
     }
 }
@@ -58,6 +82,9 @@ public final class AIUsageRecord {
     public var featureRawValue: String = AIUsageFeature.resumeTailoring.rawValue
     public var providerID: String = ""
     public var model: String = ""
+    /// The saved key it used; nil for calls made before keys were recorded.
+    public var keyName: String?
+    public var keyEnding: String?
     public var requestStatusRawValue: String = AIUsageRequestStatus.succeeded.rawValue
 
     public var promptTokens: Int?
@@ -79,6 +106,7 @@ public final class AIUsageRecord {
         feature: AIUsageFeature,
         providerID: String,
         model: String,
+        key: AIKeyLabel? = nil,
         requestStatus: AIUsageRequestStatus,
         promptTokens: Int? = nil,
         completionTokens: Int? = nil,
@@ -96,6 +124,8 @@ public final class AIUsageRecord {
         self.featureRawValue = feature.rawValue
         self.providerID = providerID
         self.model = model
+        self.keyName = key?.name
+        self.keyEnding = key?.ending
         self.requestStatusRawValue = requestStatus.rawValue
         self.promptTokens = promptTokens
         self.completionTokens = completionTokens
@@ -108,6 +138,11 @@ public final class AIUsageRecord {
         self.startedAt = startedAt
         self.finishedAt = finishedAt
         self.errorMessage = errorMessage
+    }
+
+    public var key: AIKeyLabel? {
+        guard let keyName, let keyEnding else { return nil }
+        return AIKeyLabel(name: keyName, ending: keyEnding)
     }
 
     public var feature: AIUsageFeature {

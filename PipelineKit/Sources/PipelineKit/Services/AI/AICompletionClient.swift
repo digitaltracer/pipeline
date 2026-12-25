@@ -4,11 +4,14 @@ public struct AIUsageMetrics: Codable, Sendable, Equatable {
     public let promptTokens: Int?
     public let completionTokens: Int?
     public let totalTokens: Int?
+    /// The saved key that paid for it.
+    public let key: AIKeyLabel?
 
-    public init(promptTokens: Int? = nil, completionTokens: Int? = nil, totalTokens: Int? = nil) {
+    public init(promptTokens: Int? = nil, completionTokens: Int? = nil, totalTokens: Int? = nil, key: AIKeyLabel? = AIRouteRunner.key) {
         self.promptTokens = promptTokens
         self.completionTokens = completionTokens
         self.totalTokens = totalTokens
+        self.key = key
     }
 }
 
@@ -22,7 +25,7 @@ public struct AICompletionResponse: Sendable, Equatable {
     }
 }
 
-public struct AIWebSearchCitation: Sendable, Equatable {
+public struct AIWebSearchCitation: Codable, Sendable, Equatable {
     public let title: String
     public let urlString: String
     public let snippet: String?
@@ -117,25 +120,22 @@ public enum AICompletionClient {
                 maxTokens: maxTokens,
                 temperature: temperature
             )
+        case .custom:
+            return try await completeOpenAI(
+                apiKey: apiKey,
+                model: model,
+                systemPrompt: systemPrompt,
+                userPrompt: userPrompt,
+                maxTokens: maxTokens,
+                temperature: temperature,
+                url: try AICustomEndpoint.url(path: "/chat/completions").absoluteString,
+                providerName: "Custom"
+            )
         }
     }
 
-    public static func supportsWebSearch(
-        provider: AIProvider,
-        model: String
-    ) -> Bool {
-        let normalizedModel = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !normalizedModel.isEmpty else { return false }
-
-        switch provider {
-        case .openAI:
-            return normalizedModel.hasPrefix("gpt-") || normalizedModel.hasPrefix("o")
-        case .anthropic:
-            return normalizedModel.contains("claude")
-        case .gemini:
-            return normalizedModel.contains("gemini")
-        }
-    }
+    /// Whether the model being asked was seen to search the web. Never guessed from a name: see `AIModelCheck`.
+    public static var searchesWeb: Bool { AIRouteRunner.searchesWeb }
 
     public static func groundedWebSearch(
         provider: AIProvider,
@@ -174,6 +174,18 @@ public enum AICompletionClient {
                 domains: domains,
                 maxTokens: maxTokens
             )
+        case .custom:
+            // A gateway speaks each maker's own API; Claude's search is only in Anthropic's.
+            if model.lowercased().contains("claude") {
+                return try await groundedWebSearchAnthropic(
+                    apiKey: apiKey, model: model, query: query, systemPrompt: systemPrompt, domains: domains, maxTokens: maxTokens,
+                    url: try AICustomEndpoint.url(path: "/messages").absoluteString, headers: ["Authorization": "Bearer \(apiKey)"]
+                )
+            }
+            return try await groundedWebSearchOpenAI(
+                apiKey: apiKey, model: model, query: query, systemPrompt: systemPrompt, domains: domains, maxTokens: maxTokens,
+                url: try AICustomEndpoint.url(path: "/responses").absoluteString
+            )
         }
     }
 
@@ -185,7 +197,9 @@ public enum AICompletionClient {
         systemPrompt: String,
         userPrompt: String,
         maxTokens: Int,
-        temperature: Double
+        temperature: Double,
+        url: String = "https://api.openai.com/v1/chat/completions",
+        providerName: String = "OpenAI"
     ) async throws -> AICompletionResponse {
         let requestBody: [String: Any] = [
             "model": model,
@@ -197,18 +211,25 @@ public enum AICompletionClient {
             "max_tokens": maxTokens
         ]
 
-        let data = try await sendRequest(
-            url: "https://api.openai.com/v1/chat/completions",
-            headers: [
-                "Authorization": "Bearer \(apiKey)",
-                "Content-Type": "application/json"
-            ],
+        let json = try await AIRequestSender.send(
+            url: url,
+            headers: ["Authorization": "Bearer \(apiKey)"],
             body: requestBody,
-            providerName: "OpenAI"
+            format: .chatCompletions,
+            model: model,
+            serviceName: providerName
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let choices = json["choices"] as? [[String: Any]],
+        return try chatCompletionResponse(from: json, model: model, providerName: providerName)
+    }
+
+    /// Reads an OpenAI-style chat completion, shared by OpenAI and the Custom provider.
+    static func chatCompletionResponse(
+        from json: [String: Any],
+        model: String,
+        providerName: String
+    ) throws -> AICompletionResponse {
+        guard let choices = json["choices"] as? [[String: Any]],
               let firstChoice = choices.first,
               let message = firstChoice["message"] as? [String: Any] else {
             throw AIServiceError.invalidResponse
@@ -223,7 +244,7 @@ public enum AICompletionClient {
         )
 
         AIParseDebugLogger.info(
-            "AICompletionClient(OpenAI): model=\(model) finish_reason=\(finishReason) prompt_tokens=\(tokenString(usage?["prompt_tokens"])) completion_tokens=\(tokenString(usage?["completion_tokens"])) total_tokens=\(tokenString(usage?["total_tokens"]))."
+            "AICompletionClient(\(providerName)): model=\(model) finish_reason=\(finishReason) prompt_tokens=\(tokenString(usage?["prompt_tokens"])) completion_tokens=\(tokenString(usage?["completion_tokens"])) total_tokens=\(tokenString(usage?["total_tokens"]))."
         )
 
         if let text = message["content"] as? String, !text.isEmpty {
@@ -244,6 +265,21 @@ public enum AICompletionClient {
             }
         }
 
+        // Empty content with reasoning present means the model was still thinking when it stopped.
+        // Reasoning is deliberation, not the answer, so it is only worth returning when it holds a JSON object.
+        let reasoning = ((message["reasoning_content"] as? String) ?? (message["reasoning"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if reasoning.contains("{"), reasoning.contains("}") {
+            return AICompletionResponse(text: reasoning, usage: usageMetrics)
+        }
+        if !reasoning.isEmpty {
+            throw AIServiceError.apiError(
+                "The model returned reasoning and no answer"
+                    + (finishReason == "length" ? " before hitting the token limit" : "")
+                    + ". Try a non-reasoning model."
+            )
+        }
+
         throw AIServiceError.invalidResponse
     }
 
@@ -253,36 +289,24 @@ public enum AICompletionClient {
         query: String,
         systemPrompt: String?,
         domains: [String],
-        maxTokens: Int
+        maxTokens: Int,
+        url: String = "https://api.openai.com/v1/responses"
     ) async throws -> AIWebSearchResponse {
-        var requestBody: [String: Any] = [
-            "model": model,
-            "input": makeWebSearchInput(query: query, systemPrompt: systemPrompt),
-            "tools": [[
-                "type": "web_search"
-            ]],
-            "max_output_tokens": maxTokens
-        ]
-
-        if !domains.isEmpty {
-            requestBody["tool_choice"] = [
-                "type": "web_search"
-            ]
-        }
-
-        let data = try await sendRequest(
-            url: "https://api.openai.com/v1/responses",
-            headers: [
-                "Authorization": "Bearer \(apiKey)",
-                "Content-Type": "application/json"
-            ],
-            body: requestBody,
-            providerName: "OpenAI Web Search"
+        let json = try await AIRequestSender.send(
+            url: url,
+            headers: ["Authorization": "Bearer \(apiKey)"],
+            body: openAIWebSearchRequestBody(
+                model: model,
+                query: query,
+                systemPrompt: systemPrompt,
+                domains: domains,
+                maxTokens: maxTokens
+            ),
+            format: .responses,
+            model: model,
+            serviceName: "OpenAI Web Search"
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw AIServiceError.invalidResponse
-        }
 
         let usage = json["usage"] as? [String: Any]
         let usageMetrics = makeUsage(
@@ -292,12 +316,7 @@ public enum AICompletionClient {
         )
 
         let text = extractOpenAIResponseText(json).trimmingCharacters(in: .whitespacesAndNewlines)
-        let citations = extractOpenAICitations(json)
-            .filter { citation in
-                domains.isEmpty || domains.contains(where: {
-                    citation.urlString.localizedCaseInsensitiveContains($0)
-                })
-            }
+        let citations = Self.citations(extractOpenAICitations(json), matchingAnyOf: domains)
 
         guard !text.isEmpty || !citations.isEmpty else {
             throw AIServiceError.invalidResponse
@@ -308,6 +327,34 @@ public enum AICompletionClient {
             citations: citations,
             usage: usageMetrics
         )
+    }
+
+    /// Domains go in the tool's `filters.allowed_domains`, which also covers subdomains.
+    static func openAIWebSearchRequestBody(
+        model: String,
+        query: String,
+        systemPrompt: String?,
+        domains: [String],
+        maxTokens: Int
+    ) -> [String: Any] {
+        var tool: [String: Any] = ["type": "web_search"]
+        if !domains.isEmpty {
+            tool["filters"] = ["allowed_domains": domains]
+        }
+
+        var requestBody: [String: Any] = [
+            "model": model,
+            "input": makeWebSearchInput(query: query, systemPrompt: systemPrompt),
+            "tools": [tool],
+            "max_output_tokens": maxTokens
+        ]
+
+        if !domains.isEmpty {
+            requestBody["tool_choice"] = [
+                "type": "web_search"
+            ]
+        }
+        return requestBody
     }
 
     // MARK: - Anthropic
@@ -329,19 +376,19 @@ public enum AICompletionClient {
             ]
         ]
 
-        let data = try await sendRequest(
+        let json = try await AIRequestSender.send(
             url: "https://api.anthropic.com/v1/messages",
             headers: [
                 "x-api-key": apiKey,
-                "anthropic-version": "2023-06-01",
-                "Content-Type": "application/json"
+                "anthropic-version": "2023-06-01"
             ],
             body: requestBody,
-            providerName: "Anthropic"
+            format: .anthropicMessages,
+            model: model,
+            serviceName: "Anthropic"
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let contentBlocks = json["content"] as? [[String: Any]] else {
+        guard let contentBlocks = json["content"] as? [[String: Any]] else {
             throw AIServiceError.invalidResponse
         }
 
@@ -376,7 +423,9 @@ public enum AICompletionClient {
         query: String,
         systemPrompt: String?,
         domains: [String],
-        maxTokens: Int
+        maxTokens: Int,
+        url: String = "https://api.anthropic.com/v1/messages",
+        headers: [String: String] = [:]
     ) async throws -> AIWebSearchResponse {
         var tool: [String: Any] = [
             "type": "web_search_20250305",
@@ -396,20 +445,20 @@ public enum AICompletionClient {
             "tools": [tool]
         ]
 
-        let data = try await sendRequest(
-            url: "https://api.anthropic.com/v1/messages",
+        let json = try await AIRequestSender.send(
+            url: url,
             headers: [
                 "x-api-key": apiKey,
                 "anthropic-version": "2023-06-01",
-                "anthropic-beta": "web-search-2025-03-05",
-                "Content-Type": "application/json"
-            ],
+                "anthropic-beta": "web-search-2025-03-05"
+            ].merging(headers) { $1 },
             body: requestBody,
-            providerName: "Anthropic Web Search"
+            format: .anthropicMessages,
+            model: model,
+            serviceName: "Anthropic Web Search"
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let content = json["content"] as? [[String: Any]] else {
+        guard let content = json["content"] as? [[String: Any]] else {
             throw AIServiceError.invalidResponse
         }
 
@@ -428,12 +477,7 @@ public enum AICompletionClient {
             .joined(separator: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let citations = extractAnthropicCitations(content)
-            .filter { citation in
-                domains.isEmpty || domains.contains(where: {
-                    citation.urlString.localizedCaseInsensitiveContains($0)
-                })
-            }
+        let citations = Self.citations(extractAnthropicCitations(content), matchingAnyOf: domains)
 
         guard !text.isEmpty || !citations.isEmpty else {
             if let error = extractAnthropicToolError(content) {
@@ -467,18 +511,16 @@ public enum AICompletionClient {
             ]
         ]
 
-        let data = try await sendRequest(
+        let json = try await AIRequestSender.send(
             url: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent",
-            headers: [
-                "Content-Type": "application/json",
-                "x-goog-api-key": apiKey
-            ],
+            headers: ["x-goog-api-key": apiKey],
             body: requestBody,
-            providerName: "Gemini"
+            format: .gemini,
+            model: model,
+            serviceName: "Gemini"
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let candidates = json["candidates"] as? [[String: Any]],
+        guard let candidates = json["candidates"] as? [[String: Any]],
               !candidates.isEmpty else {
             throw AIServiceError.invalidResponse
         }
@@ -549,18 +591,16 @@ public enum AICompletionClient {
             ]
         ]
 
-        let data = try await sendRequest(
+        let json = try await AIRequestSender.send(
             url: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent",
-            headers: [
-                "Content-Type": "application/json",
-                "x-goog-api-key": apiKey
-            ],
+            headers: ["x-goog-api-key": apiKey],
             body: requestBody,
-            providerName: "Gemini Web Search"
+            format: .gemini,
+            model: model,
+            serviceName: "Gemini Web Search"
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let candidates = json["candidates"] as? [[String: Any]],
+        guard let candidates = json["candidates"] as? [[String: Any]],
               !candidates.isEmpty else {
             throw AIServiceError.invalidResponse
         }
@@ -583,75 +623,17 @@ public enum AICompletionClient {
             .joined(separator: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let citations = extractGeminiCitations(candidates)
-            .filter { citation in
-                domains.isEmpty || domains.contains(where: {
-                    citation.urlString.localizedCaseInsensitiveContains($0)
-                })
-            }
+        let citations = await geminiCitations(
+            extractGeminiCitations(candidates),
+            matchingAnyOf: domains,
+            resolver: .live
+        )
 
         guard !text.isEmpty || !citations.isEmpty else {
             throw AIServiceError.invalidResponse
         }
 
         return AIWebSearchResponse(text: text, citations: citations, usage: usageMetrics)
-    }
-
-    // MARK: - Shared HTTP
-
-    private static func sendRequest(
-        url: String,
-        headers: [String: String],
-        body: [String: Any],
-        providerName: String
-    ) async throws -> Data {
-        guard let requestURL = URL(string: url) else {
-            throw AIServiceError.invalidURL
-        }
-
-        var request = URLRequest(url: requestURL)
-        request.httpMethod = "POST"
-        for (key, value) in headers {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-
-        let (data, response): (Data, URLResponse)
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch {
-            throw AIServiceError.networkError(error)
-        }
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw AIServiceError.invalidResponse
-        }
-
-        AIParseDebugLogger.info(
-            "AICompletionClient(\(providerName)): HTTP \(httpResponse.statusCode), bytes=\(data.count)."
-        )
-
-        switch httpResponse.statusCode {
-        case 200:
-            return data
-        case 401, 403:
-            throw AIServiceError.unauthorized
-        case 429:
-            throw AIServiceError.rateLimited
-        default:
-            if let errorJson = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let error = errorJson["error"] as? [String: Any],
-               let message = error["message"] as? String {
-                AIParseDebugLogger.error(
-                    "AICompletionClient(\(providerName)): API error status=\(httpResponse.statusCode) message=\(message)."
-                )
-                throw AIServiceError.apiError(message)
-            }
-            AIParseDebugLogger.error(
-                "AICompletionClient(\(providerName)): API error status=\(httpResponse.statusCode) response body redacted bytes=\(data.count)."
-            )
-            throw AIServiceError.apiError("HTTP \(httpResponse.statusCode)")
-        }
     }
 
     private static func intValue(_ value: Any?) -> Int? {
@@ -852,6 +834,44 @@ public enum AICompletionClient {
         }
 
         return deduplicatedCitations(citations)
+    }
+
+    /// Exact host check: the citation's host must be a requested domain or a subdomain of one.
+    static func citations(_ citations: [AIWebSearchCitation], matchingAnyOf domains: [String]) -> [AIWebSearchCitation] {
+        guard !domains.isEmpty else { return citations }
+        return citations.filter { citation in
+            guard let host = URL(string: citation.urlString)?.host else { return false }
+            return domains.contains { URLHelpers.hostMatches(host, domain: $0) }
+        }
+    }
+
+    /// Gemini cites Google redirect links, so with a domain filter each is resolved and its real host checked; unresolved ones are dropped.
+    static func geminiCitations(
+        _ citations: [AIWebSearchCitation],
+        matchingAnyOf domains: [String],
+        resolver: GeminiRedirectResolver
+    ) async -> [AIWebSearchCitation] {
+        guard !domains.isEmpty else { return citations }
+
+        let redirectURLs = citations
+            .compactMap { URL(string: $0.urlString) }
+            .filter(GeminiRedirectResolver.isRedirect)
+        let resolvedByRedirect = await resolver.resolveAll(redirectURLs)
+
+        let resolvedCitations = citations.compactMap { citation -> AIWebSearchCitation? in
+            guard let url = URL(string: citation.urlString) else { return nil }
+            guard GeminiRedirectResolver.isRedirect(url) else { return citation }
+            guard let resolved = resolvedByRedirect[url] else { return nil }
+            return AIWebSearchCitation(
+                title: citation.title,
+                urlString: resolved.absoluteString,
+                snippet: citation.snippet,
+                sourceDomain: resolved.host,
+                rawPayload: citation.rawPayload
+            )
+        }
+
+        return deduplicatedCitations(self.citations(resolvedCitations, matchingAnyOf: domains))
     }
 
     private static func deduplicatedCitations(_ citations: [AIWebSearchCitation]) -> [AIWebSearchCitation] {

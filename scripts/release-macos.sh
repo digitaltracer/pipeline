@@ -1,6 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# ---------------------------------------------------------------------------
+# Release version — single source of truth.
+#
+# Marketing version is bumped manually per release. Build number is a
+# YYMMDDHHMM timestamp so it is monotonically increasing across builds —
+# this matters because the .pkg includes <upgrade-bundle>, which makes
+# macOS Installer silently skip the bundle copy when the on-disk
+# CFBundleVersion is greater than the pkg's. These values are passed to
+# xcodebuild as build-setting overrides, so every target/configuration in
+# the archive picks them up automatically. The MARKETING_VERSION /
+# CURRENT_PROJECT_VERSION entries in Pipeline.xcodeproj/project.pbxproj
+# are only used for direct Xcode builds (Cmd+R).
+# ---------------------------------------------------------------------------
+RELEASE_MARKETING_VERSION="0.10"
+RELEASE_BUILD_NUMBER="$(date +%y%m%d%H%M)"
+
 usage() {
     cat <<'EOF'
 Build, sign, package, notarize, and staple a macOS release for Pipeline.
@@ -25,12 +43,12 @@ Usage:
 
 Examples:
   scripts/release-macos.sh
-  scripts/release-macos.sh --env-file scripts/release-macos.env --format zip
+  scripts/release-macos.sh --env-file scripts/release-macos.env
   scripts/release-macos.sh --env-file scripts/release-macos.env --format all
 
 Notes:
   - If scripts/release-macos.env exists, it is loaded automatically by default.
-  - Default format is dmg if --format is omitted.
+  - Default format is pkg if --format is omitted.
   - A notarization ZIP is always produced (required for app stapling and direct sharing).
   - zip: notarized/stapled app + zip artifact
   - dmg: zip + dmg
@@ -159,6 +177,36 @@ check_hardened_runtime() {
     if ! contains_runtime_flag "${binary_path}"; then
         die "${label} is not signed with Hardened Runtime: ${binary_path}"
     fi
+}
+
+sign_nested_runtime_binary() {
+    local binary_path="$1"
+    local label="$2"
+
+    [[ -f "${binary_path}" ]] || die "Expected executable not found for ${label}: ${binary_path}"
+
+    info "Signing ${label} with Hardened Runtime..."
+    codesign \
+        --force \
+        --timestamp \
+        --options runtime \
+        --sign "${DEVELOPER_ID_APP_CERT}" \
+        "${binary_path}"
+}
+
+reseal_app_bundle() {
+    local app_path="$1"
+
+    [[ -d "${app_path}" ]] || die "Expected app bundle not found: ${app_path}"
+
+    info "Re-signing exported app bundle after nested binary updates..."
+    codesign \
+        --force \
+        --timestamp \
+        --options runtime \
+        --sign "${DEVELOPER_ID_APP_CERT}" \
+        --preserve-metadata=entitlements,requirements,flags \
+        "${app_path}"
 }
 
 submit_for_notarization() {
@@ -354,7 +402,7 @@ done
 PROJECT_PATH="${PROJECT_PATH:-${ROOT_DIR}/Pipeline/Pipeline.xcodeproj}"
 SCHEME="${SCHEME:-Pipeline}"
 CONFIGURATION="${CONFIGURATION:-Release}"
-FORMAT="${FORMAT:-dmg}"
+FORMAT="${FORMAT:-pkg}"
 OUTPUT_DIR="${OUTPUT_DIR:-${ROOT_DIR}/dist}"
 DMG_VOLUME_NAME="${DMG_VOLUME_NAME:-Pipeline}"
 SKIP_NOTARIZATION="${SKIP_NOTARIZATION:-false}"
@@ -405,6 +453,7 @@ if [[ "${INCLUDE_DMG}" == "true" ]]; then
 fi
 
 if [[ "${INCLUDE_PKG}" == "true" ]]; then
+    require_cmd pkgbuild
     require_cmd productbuild
 fi
 
@@ -468,6 +517,8 @@ xcode_archive_cmd=(
     -archivePath "${ARCHIVE_PATH}"
     DEVELOPMENT_TEAM="${TEAM_ID}"
     CODE_SIGN_STYLE=Automatic
+    MARKETING_VERSION="${RELEASE_MARKETING_VERSION}"
+    CURRENT_PROJECT_VERSION="${RELEASE_BUILD_NUMBER}"
 )
 
 xcode_export_cmd=(
@@ -499,16 +550,30 @@ APP_EXECUTABLE="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "${APP_
 [[ -n "${APP_EXECUTABLE}" ]] || die "Could not read CFBundleExecutable from ${APP_INFO_PLIST}"
 APP_BINARY_PATH="${APP_PATH}/Contents/MacOS/${APP_EXECUTABLE}"
 NATIVE_HOST_BINARY_PATH="${APP_PATH}/Contents/MacOS/PipelineNativeHost"
+MCP_HELPER_BINARY_PATH="${APP_PATH}/Contents/Helpers/pipeline-mcp"
 SAFARI_EXTENSION_BINARY_PATH="${APP_PATH}/Contents/PlugIns/PipelineSafariExtension.appex/Contents/MacOS/PipelineSafariExtension"
+TECTONIC_BINARY_PATH="${APP_PATH}/Contents/Resources/tectonic"
+
+if [[ -f "${TECTONIC_BINARY_PATH}" ]]; then
+    sign_nested_runtime_binary "${TECTONIC_BINARY_PATH}" "bundled Tectonic"
+    reseal_app_bundle "${APP_PATH}"
+fi
 
 info "Verifying code signature..."
 codesign --verify --deep --strict --verbose=2 "${APP_PATH}" | tee "${LOGS_DIR}/codesign-verify.log"
 codesign -d --verbose=4 "${APP_BINARY_PATH}" 2>&1 | tee "${LOGS_DIR}/codesign-main-details.log" >/dev/null
 codesign -d --verbose=4 "${NATIVE_HOST_BINARY_PATH}" 2>&1 | tee "${LOGS_DIR}/codesign-nativehost-details.log" >/dev/null
 codesign -d --verbose=4 "${SAFARI_EXTENSION_BINARY_PATH}" 2>&1 | tee "${LOGS_DIR}/codesign-safariext-details.log" >/dev/null
+if [[ -f "${TECTONIC_BINARY_PATH}" ]]; then
+    codesign -d --verbose=4 "${TECTONIC_BINARY_PATH}" 2>&1 | tee "${LOGS_DIR}/codesign-tectonic-details.log" >/dev/null
+fi
 check_hardened_runtime "${APP_BINARY_PATH}" "Main app executable"
 check_hardened_runtime "${NATIVE_HOST_BINARY_PATH}" "PipelineNativeHost"
+check_hardened_runtime "${MCP_HELPER_BINARY_PATH}" "pipeline-mcp"
 check_hardened_runtime "${SAFARI_EXTENSION_BINARY_PATH}" "PipelineSafariExtension"
+if [[ -f "${TECTONIC_BINARY_PATH}" ]]; then
+    check_hardened_runtime "${TECTONIC_BINARY_PATH}" "Bundled Tectonic"
+fi
 nonfatal_spctl_assess "${APP_PATH}" "${LOGS_DIR}/spctl-pre-notary.log"
 
 declare -a ARTIFACT_PATHS=()
@@ -543,10 +608,23 @@ fi
 
 if [[ "${INCLUDE_PKG}" == "true" ]]; then
     PKG_PATH="${ARTIFACTS_DIR}/${ARTIFACT_BASE}.pkg"
+    COMPONENT_PKG_PATH="${WORK_DIR}/${ARTIFACT_BASE}-component.pkg"
+    PKG_SCRIPTS_DIR="${REPO_ROOT}/packaging/macos/pkg-scripts"
+
+    [[ -d "${PKG_SCRIPTS_DIR}" ]] || die "Missing PKG scripts directory at ${PKG_SCRIPTS_DIR}"
+
+    info "Creating component PKG payload..."
+    pkgbuild \
+        --component "${APP_PATH}" \
+        --install-location /Applications \
+        --identifier "io.github.digitaltracer.pipeline.installer" \
+        --version "${APP_BUILD}" \
+        --scripts "${PKG_SCRIPTS_DIR}" \
+        "${COMPONENT_PKG_PATH}" | tee "${LOGS_DIR}/pkgbuild-create.log"
 
     info "Creating signed PKG package..."
     productbuild \
-        --component "${APP_PATH}" /Applications \
+        --package "${COMPONENT_PKG_PATH}" \
         --sign "${DEVELOPER_ID_INSTALLER_CERT}" \
         "${PKG_PATH}" | tee "${LOGS_DIR}/pkg-create.log"
 
@@ -577,29 +655,21 @@ else
     info "Skipping notarization as requested."
 fi
 
-if [[ "${FORMAT}" == "dmg" ]]; then
-    FINAL_DMG_PATH="${OUTPUT_DIR}/${ARTIFACT_BASE}.dmg"
-    [[ -n "${DMG_PATH}" && -f "${DMG_PATH}" ]] || die "Expected DMG not found: ${DMG_PATH}"
+FINAL_ARTIFACT_PATHS=()
+for artifact in "${ARTIFACT_PATHS[@]}"; do
+    artifact_name="$(basename "${artifact}")"
+    final_artifact_path="${OUTPUT_DIR}/${artifact_name}"
 
     info "Saving final artifact..."
-    rm -f "${FINAL_DMG_PATH}"
-    cp "${DMG_PATH}" "${FINAL_DMG_PATH}"
-
-    info "Cleaning up intermediate release files..."
-    rm -rf "${WORK_DIR}"
-
-    info "Done."
-    echo ""
-    echo "Artifact:"
-    echo "  - ${FINAL_DMG_PATH}"
-    echo ""
-    exit 0
-fi
+    rm -f "${final_artifact_path}"
+    cp "${artifact}" "${final_artifact_path}"
+    FINAL_ARTIFACT_PATHS+=("${final_artifact_path}")
+done
 
 info "Done."
 echo ""
 echo "Artifacts:"
-for artifact in "${ARTIFACT_PATHS[@]}"; do
+for artifact in "${FINAL_ARTIFACT_PATHS[@]}"; do
     echo "  - ${artifact}"
 done
 echo ""

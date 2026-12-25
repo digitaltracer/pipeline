@@ -7,6 +7,7 @@ final class JobMatchScoringCoordinator {
     static let shared = JobMatchScoringCoordinator()
 
     private var processingApplicationIDs: Set<UUID> = []
+    private let retries = AIRetryLog()
 
     private init() {}
 
@@ -20,18 +21,30 @@ final class JobMatchScoringCoordinator {
         let preferences = settingsViewModel.jobMatchPreferences
 
         for application in applications {
-            if application.matchAssessment == nil {
+            guard isStored(application) else { continue }
+            if application.matchAssessment == nil || JobMatchScoringService.isWaitingAfterOutage(application) {
+                guard isTimeToTry(application) else { continue }
                 await refresh(
                     application: application,
                     modelContext: modelContext,
                     settingsViewModel: settingsViewModel,
                     currentResumeRevision: currentResumeRevision,
-                    force: true
+                    force: true,
+                    isFirstAutomaticScore: true
                 )
                 continue
             }
 
             guard let assessment = application.matchAssessment else { continue }
+            if await JobMatchScoringService.recomputeLocalScores(
+                assessment,
+                application: application,
+                currentResumeRevisionID: currentResumeRevisionID,
+                preferences: preferences
+            ) {
+                try? modelContext.save()
+            }
+
             guard JobMatchScoringService.shouldAutoRefresh(
                 assessment,
                 application: application,
@@ -49,6 +62,58 @@ final class JobMatchScoringCoordinator {
                 force: true
             )
         }
+    }
+
+    /// The iPhone's automatic pass: new jobs with a description and no score yet. Never re-scores.
+    /// Without a resume, model or key it writes nothing, so the Mac or a later pass can still score them.
+    func scoreNewApplications(
+        _ applications: [JobApplication],
+        modelContext: ModelContext,
+        settingsViewModel: SettingsViewModel
+    ) async {
+        guard let currentResumeRevision = try? ResumeStoreService.currentMasterRevision(in: modelContext),
+              applications.contains(where: { isDueForFirstScore($0) }),
+              settingsViewModel.hasAI(for: .jobMatchScoring) else { return }
+
+        for application in applications {
+            // Checked again for each job, since another device's score may have synced in meanwhile.
+            guard isDueForFirstScore(application) else { continue }
+            await refresh(
+                application: application,
+                modelContext: modelContext,
+                settingsViewModel: settingsViewModel,
+                currentResumeRevision: currentResumeRevision,
+                force: true,
+                isFirstAutomaticScore: true
+            )
+            // The next job would meet the same silence.
+            if retries[application.id] != nil { break }
+        }
+    }
+
+    /// Has the app try again when the first pause ends, if it is still open.
+    func planNextTry(for applications: [JobApplication]) {
+        let waiting = applications.filter { isStored($0) && WaitingJobs.shared.scoring[$0.id] != nil }
+        WaitingJobs.shared.tryAgain(.scoring, at: waiting.compactMap { retries[$0.id]?.nextTryAt }.min())
+    }
+
+    /// Not while the pause after an outage lasts; shows why the score is missing meanwhile.
+    private func isTimeToTry(_ application: JobApplication) -> Bool {
+        guard let retry = retries[application.id] else { return true }
+        WaitingJobs.shared.scoring[application.id] = retry.isExhausted ? nil : retry.message
+        return retry.isDue()
+    }
+
+    /// False once the job was deleted, which can happen while a call is out.
+    private func isStored(_ application: JobApplication) -> Bool {
+        application.modelContext != nil && !application.isDeleted
+    }
+
+    private func isDueForFirstScore(_ application: JobApplication) -> Bool {
+        isStored(application)
+            && WaitingJobs.shared.reading[application.id] == nil
+            && JobMatchScoringService.isDueForFirstScore(application)
+            && isTimeToTry(application)
     }
 
     func refreshAllStaleApplications(
@@ -85,7 +150,8 @@ final class JobMatchScoringCoordinator {
         modelContext: ModelContext,
         settingsViewModel: SettingsViewModel,
         currentResumeRevision: ResumeMasterRevision? = nil,
-        force: Bool
+        force: Bool,
+        isFirstAutomaticScore: Bool = false
     ) async {
         guard !processingApplicationIDs.contains(application.id) else { return }
         processingApplicationIDs.insert(application.id)
@@ -140,8 +206,7 @@ final class JobMatchScoringCoordinator {
             return
         }
 
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .jobMatchScoring)
         guard !model.isEmpty else {
             try? persistFailure(
                 message: "No AI model configured. Check Settings.",
@@ -157,23 +222,28 @@ final class JobMatchScoringCoordinator {
         let requestStartedAt = Date()
 
         do {
-            let draft = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await JobMatchScoringService.score(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let draft = try await settingsViewModel.withAI(for: .jobMatchScoring) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await JobMatchScoringService.score(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     application: application,
                     resumeJSON: currentResumeRevision.rawJSON,
                     preferences: preferences
                 )
             }
-            try persist(
-                draft: draft,
-                application: application,
-                assessment: existingAssessment,
-                resumeRevisionID: currentResumeRevision.id,
-                modelContext: modelContext
-            )
+            // A score that synced in from another device meanwhile is kept.
+            if isStored(application), !(isFirstAutomaticScore && application.matchAssessment?.status == .ready) {
+                try persist(
+                    draft: draft,
+                    application: application,
+                    assessment: application.matchAssessment,
+                    resumeRevisionID: currentResumeRevision.id,
+                    modelContext: modelContext
+                )
+            }
+            noteRetry(nil, for: application)
             _ = try? AIUsageLedgerService.record(
                 feature: .jobMatchScoring,
                 provider: provider,
@@ -208,14 +278,23 @@ final class JobMatchScoringCoordinator {
                 in: modelContext
             )
         } catch let aiError as AIServiceError {
-            try? persistFailure(
-                message: aiError.localizedDescription,
-                application: application,
-                assessment: existingAssessment,
-                resumeRevisionID: currentResumeRevision.id,
-                preferences: preferences,
-                modelContext: modelContext
-            )
+            guard isStored(application) else { return }
+            // No answer isn't a failure: the job stays unscored and a later pass tries again.
+            let retry = AIRetryState.after(aiError, previous: retries[application.id])
+            noteRetry(retry, for: application)
+            let isWaiting = isFirstAutomaticScore && retry?.isExhausted == false
+            if !isWaiting {
+                try? persistFailure(
+                    message: retry?.message ?? aiError.localizedDescription,
+                    application: application,
+                    assessment: existingAssessment,
+                    resumeRevisionID: currentResumeRevision.id,
+                    preferences: preferences,
+                    modelContext: modelContext
+                )
+            }
+            // Outages cost nothing and can repeat many times; only a timeout may have been charged.
+            guard retry == nil || aiError.isTimeout || !isWaiting else { return }
             _ = try? AIUsageLedgerService.record(
                 feature: .jobMatchScoring,
                 provider: provider,
@@ -229,6 +308,7 @@ final class JobMatchScoringCoordinator {
                 in: modelContext
             )
         } catch {
+            guard isStored(application) else { return }
             try? persistFailure(
                 message: error.localizedDescription,
                 application: application,
@@ -250,6 +330,11 @@ final class JobMatchScoringCoordinator {
                 in: modelContext
             )
         }
+    }
+
+    private func noteRetry(_ retry: AIRetryState?, for application: JobApplication) {
+        if retry != nil || retries[application.id] != nil { retries[application.id] = retry }
+        WaitingJobs.shared.scoring[application.id] = retry?.isExhausted == false ? retry?.message : nil
     }
 
     private func persist(

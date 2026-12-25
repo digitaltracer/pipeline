@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone settings: privacy and sync</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.pl [role="switch"]{appearance:none;border:0;padding:0;margin:0;width:51px;height:31px;border-radius:16px;background:var(--line2);position:relative;flex:none;cursor:pointer;transition:background .25s var(--ease)}
+.pl [role="switch"]::before{content:"";position:absolute;left:0;right:0;top:-7px;bottom:-7px}
+.pl [role="switch"]::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:var(--on-ink);box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .25s var(--ease)}
+.pl [role="switch"][aria-checked="true"]{background:var(--ink)}
+.pl [role="switch"][aria-checked="true"]::after{transform:translateX(20px)}
+.pl.dark [role="switch"][aria-checked="false"]::after{background:var(--ink2)}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 937px; position: relative; overflow: hidden">
+  <div style="padding: 62px 20px 0; display: flex; flex-direction: column; gap: 22px">
+
+    <div style="display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <a class="icon-btn" href="PhoneToolkit.dc.html" aria-label="Back to Toolkit"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z"></path></svg></a>
+      </div>
+      <header style="display: flex; flex-direction: column; gap: 4px">
+        <span class="t-c">Settings</span>
+        <h1 class="t-l">Privacy and sync</h1>
+      </header>
+    </div>
+
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <h2 class="sec" style="padding: 0 4px">App lock</h2>
+      <div class="card rise d1">
+        <div class="row" style="padding: 10px 16px; min-height: 54px"><span class="t-b" style="flex: 1">Require Face ID or passcode</span><button role="switch" aria-checked="true" aria-label="Require Face ID or passcode"></button></div>
+      </div>
+      <p class="t-c" style="padding: 0 4px; text-wrap: pretty">Pipeline locks as soon as you leave the app.</p>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <h2 class="sec" style="padding: 0 4px">iCloud sync</h2>
+      <div class="card">
+        <div class="row" style="padding: 10px 16px; min-height: 54px"><span class="t-b" style="flex: 1">Sync with iCloud</span><button role="switch" aria-checked="true" aria-label="Sync with iCloud"></button></div>
+        <div class="row" style="padding: 10px 16px; min-height: 54px"><span class="t-b" style="flex: 1">Current mode</span><span class="t-s">iCloud sync is active</span></div>
+      </div>
+      <p class="t-c" style="padding: 0 4px; text-wrap: pretty">Applications sync through your iCloud account. A change here takes effect after you restart Pipeline.</p>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <h2 class="sec" style="padding: 0 4px">Privacy</h2>
+      <div class="card">
+        <a class="row" href="#privacy-policy" style="padding: 10px 16px; min-height: 54px"><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span class="t-b">Privacy policy</span><span class="t-s">Kept in the app, so it opens offline</span></div><svg class="ic sm ink3 pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"></path></svg></a>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <h2 class="sec" style="padding: 0 4px">About</h2>
+      <div class="card">
+        <a class="row" href="#tour" style="padding: 10px 16px; min-height: 54px"><span class="t-b" style="flex: 1">Replay the guided tour</span><svg class="ic sm ink3 pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"></path></svg></a>
+        <div class="row" style="padding: 10px 16px; min-height: 54px"><span class="t-b" style="flex: 1">Hide setup guidance</span><button role="switch" aria-checked="false" aria-label="Hide setup guidance"></button></div>
+        <a class="row" href="#report" style="padding: 10px 16px; min-height: 54px"><span class="t-b" style="flex: 1">Report an issue</span><svg class="ic sm ink3 pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M204,64V168a12,12,0,0,1-24,0V93L72.49,200.49a12,12,0,0,1-17-17L163,76H88a12,12,0,0,1,0-24H192A12,12,0,0,1,204,64Z"></path></svg></a>
+      </div>
+      <p class="t-c" style="padding: 0 4px; text-wrap: pretty">Pipeline 0.6 · build 2503</p>
+    </section>
+  </div>
+
+  <nav class="tabbar" aria-label="Sections">
+    <a class="tab" href="Main.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z"></path><text x="128" y="190">30</text></svg>Today</a>
+    <a class="tab" href="PhonePipeline.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,48H40a8,8,0,0,0-8,8V208a16,16,0,0,0,16,16H88a16,16,0,0,0,16-16V160h48v16a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V56A8,8,0,0,0,216,48ZM88,208H48V128H88Zm0-96H48V64H88Zm64,32H104V64h48Zm56,32H168V128h40Zm0-64H168V64h40Z"></path></svg>Pipeline</a>
+    <a class="tab" href="PhoneDiscover.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M237.2,151.87v0a47.1,47.1,0,0,0-2.35-5.45L193.26,51.8a7.82,7.82,0,0,0-1.66-2.44,32,32,0,0,0-45.26,0A8,8,0,0,0,144,55V80H112V55a8,8,0,0,0-2.34-5.66,32,32,0,0,0-45.26,0,7.82,7.82,0,0,0-1.66,2.44L21.15,146.4a47.1,47.1,0,0,0-2.35,5.45v0A48,48,0,1,0,112,168V96h32v72a48,48,0,1,0,93.2-16.13ZM76.71,59.75a16,16,0,0,1,19.29-1v73.51a47.9,47.9,0,0,0-46.79-9.92ZM64,200a32,32,0,1,1,32-32A32,32,0,0,1,64,200ZM160,58.74a16,16,0,0,1,19.29,1l27.5,62.58A47.9,47.9,0,0,0,160,132.25ZM192,200a32,32,0,1,1,32-32A32,32,0,0,1,192,200Z"></path></svg>Discover</a>
+    <a class="tab" href="PhoneInsights.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"></path></svg>Insights</a>
+    <a class="tab on" href="PhoneToolkit.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,64H176V56a24,24,0,0,0-24-24H104A24,24,0,0,0,80,56v8H32A16,16,0,0,0,16,80v28a4,4,0,0,0,4,4H64V96.27A8.17,8.17,0,0,1,71.47,88,8,8,0,0,1,80,96v16h96V96.27A8.17,8.17,0,0,1,183.47,88,8,8,0,0,1,192,96v16h44a4,4,0,0,0,4-4V80A16,16,0,0,0,224,64Zm-64,0H96V56a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8Zm80,68v60a16,16,0,0,1-16,16H32a16,16,0,0,1-16-16V132a4,4,0,0,1,4-4H64v16a8,8,0,0,0,8.53,8A8.17,8.17,0,0,0,80,143.73V128h96v16a8,8,0,0,0,8.53,8,8.17,8.17,0,0,0,7.47-8.25V128h44A4,4,0,0,1,240,132Z"></path></svg>Toolkit</a>
+  </nav>
+  <a class="fab" href="PhoneAdd.dc.html" aria-label="New application"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"></path></svg></a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":937}}'>
+class Component extends DCLogic {
+  renderVals() { return { theme: this.props.dark ? 'dark' : '' }; }
+}
+</script>
+</body>
+</html>

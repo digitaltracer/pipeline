@@ -8,6 +8,32 @@ import PipelineKit
 // a JSON payload on stdin/stdout.
 // Chrome spawns a new host process for each sendNativeMessage() call.
 
+let expectedOrigin = "chrome-extension://\(Constants.BrowserExtensions.Chrome.extensionID)/"
+switch NativeHostLaunchMode.resolve(arguments: CommandLine.arguments, expectedOrigin: expectedOrigin) {
+case .discoveryRun:
+    // Launched by the background LaunchAgent: no stdin protocol, one summary line on stderr.
+    var outcome: DiscoveryRunOutcome = .failed("Discovery run did not finish.")
+    let runGroup = DispatchGroup()
+    runGroup.enter()
+    Task {
+        outcome = await DiscoveryRunner.runHeadless()
+        runGroup.leave()
+    }
+    while runGroup.wait(timeout: .now()) == .timedOut {
+        RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+    }
+    FileHandle.standardError.write(Data((DiscoveryHeadlessReport.summaryLine(for: outcome) + "\n").utf8))
+    exit(DiscoveryHeadlessReport.exitCode(for: outcome))
+case .unauthorizedOrigin(let callerOrigin):
+    writeMessage([
+        "success": false,
+        "error": "Unauthorized Chrome extension origin: \(callerOrigin)"
+    ])
+    exit(1)
+case .chromeMessaging:
+    break
+}
+
 func readMessage() -> [String: Any]? {
     // Read 4-byte length prefix (little-endian UInt32)
     var lengthBytes = [UInt8](repeating: 0, count: 4)
@@ -19,7 +45,7 @@ func readMessage() -> [String: Any]? {
         | (UInt32(lengthBytes[2]) << 16)
         | (UInt32(lengthBytes[3]) << 24)
 
-    guard length > 0, length < 1_048_576 else { return nil } // Max 1MB
+    guard length > 0, length < 64 * 1024 * 1024 else { return nil } // Chrome host input max is 64 MiB.
 
     var buffer = [UInt8](repeating: 0, count: Int(length))
     let dataRead = fread(&buffer, 1, Int(length), stdin)
@@ -40,7 +66,7 @@ func writeMessage(_ message: [String: Any]) {
     lengthBytes[3] = UInt8((length >> 24) & 0xFF)
 
     fwrite(lengthBytes, 1, 4, stdout)
-    data.withUnsafeBytes { buffer in
+    _ = data.withUnsafeBytes { buffer in
         fwrite(buffer.baseAddress, 1, data.count, stdout)
     }
     fflush(stdout)
@@ -64,10 +90,16 @@ group.enter()
 
 Task {
     switch command {
+    case "diagnose":
+        response = NativeMessageHandler.handleDiagnose(message: message)
     case "parse":
         response = await NativeMessageHandler.handleParse(message: message)
+    case "review":
+        response = NativeMessageHandler.handleReview(message: message)
     case "check-duplicate":
         response = await NativeMessageHandler.handleDuplicateCheck(message: message)
+    case "alert-import":
+        response = NativeMessageHandler.handleAlertImport(message: message)
     default:
         response = ["error": "Unknown command: \(command)"]
     }

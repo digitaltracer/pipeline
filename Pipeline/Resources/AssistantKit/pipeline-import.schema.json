@@ -1,0 +1,856 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pipeline import v1",
+  "description": "Records an assistant read from one email, calendar event or job page, for Pipeline to check and apply. Dates are the user's local time. Fields not listed are refused. null counts as left out, except followUp.date, where null clears the date.",
+  "type": "object",
+  "properties": {
+    "pipelineImport": {
+      "const": 1
+    },
+    "source": {
+      "$ref": "#/$defs/source"
+    },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/applicationItem"
+          },
+          {
+            "$ref": "#/$defs/statusItem"
+          },
+          {
+            "$ref": "#/$defs/interviewItem"
+          },
+          {
+            "$ref": "#/$defs/contactItem"
+          },
+          {
+            "$ref": "#/$defs/activityItem"
+          },
+          {
+            "$ref": "#/$defs/followUpItem"
+          },
+          {
+            "$ref": "#/$defs/taskItem"
+          },
+          {
+            "$ref": "#/$defs/offerItem"
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "pipelineImport",
+    "source",
+    "items"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "date": {
+      "description": "A local day (2026-12-11), a local time (2026-12-11T15:00), or an instant with seconds and an offset (2026-12-11T09:00:00-08:00).",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2})?)?$|^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:?\\d{2})$"
+    },
+    "optionalDate": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/date"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "dateTime": {
+      "description": "A local time (2026-12-11T15:00) or an instant with seconds and an offset. A day alone is refused.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}(?::\\d{2})?$|^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:?\\d{2})$"
+    },
+    "email": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 320,
+      "pattern": "^\\s*[^@\\s]+@[^@\\s]+\\.[^@\\s]+\\s*$"
+    },
+    "key": {
+      "description": "The sender's own name for this item within its source.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 200
+    },
+    "evidence": {
+      "description": "A short quote from the source.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 500
+    },
+    "requiredEvidence": {
+      "description": "A short quote from the source that shows why.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "email",
+            "calendar",
+            "web",
+            "linkedin",
+            "other"
+          ]
+        },
+        "ref": {
+          "description": "A stable id for the source: Gmail message id, calendar event id or page URL.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        },
+        "receivedAt": {
+          "$ref": "#/$defs/optionalDate"
+        }
+      },
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "additionalProperties": false
+    },
+    "match": {
+      "description": "Which application the item is about, using keys visible in the source.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "applicationID": {
+          "description": "Only an id returned by find_applications.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+        },
+        "jobURL": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        },
+        "company": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "role": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300
+        },
+        "contactEmail": {
+          "$ref": "#/$defs/email"
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "type": "string"
+          }
+        }
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": [
+              "company"
+            ]
+          },
+          {
+            "required": [
+              "jobURL"
+            ]
+          },
+          {
+            "required": [
+              "applicationID"
+            ]
+          }
+        ]
+      }
+    },
+    "requiredMatch": {
+      "$ref": "#/$defs/match",
+      "type": "object",
+      "minProperties": 1
+    },
+    "salary": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "min": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "max": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "currency": {
+          "enum": [
+            "USD",
+            "INR",
+            "EUR",
+            "GBP",
+            null
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "applicationItem": {
+      "description": "Adds a job, or fills in empty fields on the matched one.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "application"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "match": {
+          "$ref": "#/$defs/match"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "company": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "role": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300
+        },
+        "location": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300
+        },
+        "jobURL": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        },
+        "jobDescription": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 30000
+        },
+        "salary": {
+          "$ref": "#/$defs/salary"
+        },
+        "platform": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "jobSource": {
+          "enum": [
+            "agent",
+            "hr",
+            "jobPortal",
+            "companyWebsite",
+            "referral",
+            null
+          ]
+        },
+        "postedAt": {
+          "$ref": "#/$defs/optionalDate"
+        },
+        "deadline": {
+          "$ref": "#/$defs/optionalDate"
+        },
+        "applyQueue": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "match"
+          ]
+        },
+        {
+          "required": [
+            "jobURL"
+          ]
+        },
+        {
+          "required": [
+            "company"
+          ]
+        }
+      ]
+    },
+    "statusItem": {
+      "description": "Changes the application's status.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "status"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "match": {
+          "$ref": "#/$defs/requiredMatch"
+        },
+        "evidence": {
+          "$ref": "#/$defs/requiredEvidence"
+        },
+        "status": {
+          "description": "saved, applied, interviewing, offered, rejected, archived, or one of the user's own statuses.",
+          "examples": [
+            "saved",
+            "applied",
+            "interviewing",
+            "offered",
+            "rejected",
+            "archived"
+          ],
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "\\S"
+        },
+        "occurredAt": {
+          "$ref": "#/$defs/optionalDate"
+        }
+      },
+      "required": [
+        "type",
+        "match",
+        "status",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "interviewItem": {
+      "description": "Adds an interview.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "interview"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "match": {
+          "$ref": "#/$defs/requiredMatch"
+        },
+        "evidence": {
+          "$ref": "#/$defs/requiredEvidence"
+        },
+        "stage": {
+          "description": "A built-in stage id, or a short custom name.",
+          "examples": [
+            "phoneScreen",
+            "technicalRound1",
+            "technicalRound2",
+            "designChallenge",
+            "systemDesign",
+            "hrRound",
+            "finalRound",
+            "offerExtended"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 60
+        },
+        "scheduledAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "durationMinutes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 5,
+          "maximum": 720
+        },
+        "with": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "location": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "type",
+        "match",
+        "scheduledAt",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "contactItem": {
+      "description": "Adds or updates a person and links them to the application.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "contact"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "match": {
+          "$ref": "#/$defs/requiredMatch"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "email": {
+          "$ref": "#/$defs/email"
+        },
+        "phone": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 50
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "linkedInURL": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        },
+        "role": {
+          "enum": [
+            "recruiter",
+            "hiringManager",
+            "interviewer",
+            "referrer",
+            "other",
+            null
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "match",
+        "fullName"
+      ],
+      "additionalProperties": false
+    },
+    "activityItem": {
+      "description": "Logs an email, call, text or note. Emails need a subject or a summary; other kinds need a summary and take no subject.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "activity"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "match": {
+          "$ref": "#/$defs/requiredMatch"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "kind": {
+          "enum": [
+            "email",
+            "call",
+            "text",
+            "note"
+          ]
+        },
+        "occurredAt": {
+          "$ref": "#/$defs/date"
+        },
+        "subject": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        },
+        "contactEmail": {
+          "$ref": "#/$defs/email"
+        },
+        "contactName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "type",
+        "match",
+        "kind",
+        "occurredAt"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "email"
+          }
+        }
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": [
+              "subject"
+            ],
+            "properties": {
+              "subject": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "required": [
+              "summary"
+            ],
+            "properties": {
+              "summary": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "else": {
+        "required": [
+          "summary"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "followUpItem": {
+      "description": "Sets the next follow-up date, or clears it with null.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "followUp"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "match": {
+          "$ref": "#/$defs/requiredMatch"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "date": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "match",
+        "date"
+      ],
+      "additionalProperties": false
+    },
+    "taskItem": {
+      "description": "Adds a task.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "task"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "match": {
+          "$ref": "#/$defs/requiredMatch"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "\\S"
+        },
+        "dueDate": {
+          "$ref": "#/$defs/optionalDate"
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "type",
+        "match",
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "offerItem": {
+      "description": "Fills in offer details. Needs at least one of base, bonus, equity, paidTimeOff or remotePolicy.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "offer"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "match": {
+          "$ref": "#/$defs/requiredMatch"
+        },
+        "evidence": {
+          "$ref": "#/$defs/requiredEvidence"
+        },
+        "currency": {
+          "enum": [
+            "USD",
+            "INR",
+            "EUR",
+            "GBP",
+            null
+          ]
+        },
+        "base": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "bonus": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "equity": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "paidTimeOff": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300
+        },
+        "remotePolicy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "type",
+        "match",
+        "evidence"
+      ],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "base"
+          ],
+          "properties": {
+            "base": {
+              "not": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "required": [
+            "bonus"
+          ],
+          "properties": {
+            "bonus": {
+              "not": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "required": [
+            "equity"
+          ],
+          "properties": {
+            "equity": {
+              "not": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "required": [
+            "paidTimeOff"
+          ],
+          "properties": {
+            "paidTimeOff": {
+              "not": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "required": [
+            "remotePolicy"
+          ],
+          "properties": {
+            "remotePolicy": {
+              "not": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

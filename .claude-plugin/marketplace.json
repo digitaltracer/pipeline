@@ -1,0 +1,16 @@
+{
+  "name": "digitaltracer-pipeline",
+  "description": "The Pipeline job tracker's plugin for Claude Code.",
+  "owner": {
+    "name": "digitaltracer",
+    "url": "https://github.com/digitaltracer"
+  },
+  "plugins": [
+    {
+      "name": "pipeline",
+      "source": "./integrations/pipeline-plugin",
+      "description": "Read your job search in the Pipeline Mac app and send it updates from recruiter emails, calendar invites and job pages.",
+      "category": "productivity"
+    }
+  ]
+}

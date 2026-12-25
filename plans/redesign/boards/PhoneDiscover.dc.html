@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone Discover</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 844px; position: relative; overflow: hidden">
+  <div style="padding: 62px 20px 0; display: flex; flex-direction: column; gap: 16px">
+
+    <header style="display: flex; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span class="t-c">Checked 20 minutes ago · 14 boards</span>
+        <h1 class="t-xl">Discover</h1>
+      </div>
+      <div style="display: flex; gap: 8px">
+        <button class="icon-btn" aria-label="Watchlist"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M80,64a8,8,0,0,1,8-8H216a8,8,0,0,1,0,16H88A8,8,0,0,1,80,64Zm136,56H88a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Zm0,64H88a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16ZM44,52A12,12,0,1,0,56,64,12,12,0,0,0,44,52Zm0,64a12,12,0,1,0,12,12A12,12,0,0,0,44,116Zm0,64a12,12,0,1,0,12,12A12,12,0,0,0,44,180Z"></path></svg></button>
+        <button class="icon-btn" aria-label="Check for new postings"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z"></path></svg></button>
+      </div>
+    </header>
+
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+      <p class="t-s" style="text-wrap: pretty">12 new postings, best match first.</p>
+      <a href="https://www.adzuna.com" style="width: 116px; height: 24px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line2); display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--ink2); flex: none">Jobs by Adzuna</a>
+    </div>
+
+    <sc-for list="{{ posts }}" as="p" hint-placeholder-count="3">
+      <article class="card rise {{ p.delay }}" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; align-items: flex-start; gap: 12px">
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+            <h2 class="t-m">{{ p.title }}</h2>
+            <span class="t-s clip">{{ p.meta }}</span>
+          </div>
+          <div class="score" role="img" aria-label="{{ p.aria }}"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="bg" cx="18" cy="18" r="15"></circle><circle class="fg" cx="18" cy="18" r="15" pathLength="100" style="stroke-dasharray: {{ p.dash }}"></circle></svg>{{ p.score }}</div>
+        </div>
+        <p class="t-s" style="color: var(--ink); text-wrap: pretty">{{ p.excerpt }}</p>
+        <div style="display: flex; align-items: center; gap: 8px">
+          <button class="btn sm ink">Save</button>
+          <button class="btn sm">Dismiss</button>
+          <span class="t-c" style="margin-left: auto; display: flex; align-items: center; gap: 5px">{{ p.elig }}</span>
+        </div>
+        <a class="t-c" href="#source" style="display: flex; align-items: center; gap: 4px; text-decoration: underline; text-underline-offset: 2px">{{ p.via }}<svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true" style="width: 12px; height: 12px"><path d="M204,64V168a12,12,0,0,1-24,0V93L72.49,200.49a12,12,0,0,1-17-17L163,76H88a12,12,0,0,1,0-24H192A12,12,0,0,1,204,64Z"></path></svg></a>
+      </article>
+    </sc-for>
+  </div>
+
+  <nav class="tabbar" aria-label="Sections">
+    <a class="tab" href="Main.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z"></path><text x="128" y="190">30</text></svg>Today</a>
+    <a class="tab" href="PhonePipeline.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,48H40a8,8,0,0,0-8,8V208a16,16,0,0,0,16,16H88a16,16,0,0,0,16-16V160h48v16a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V56A8,8,0,0,0,216,48ZM88,208H48V128H88Zm0-96H48V64H88Zm64,32H104V64h48Zm56,32H168V128h40Zm0-64H168V64h40Z"></path></svg>Pipeline</a>
+    <a class="tab on" href="PhoneDiscover.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M237.22,151.9l0-.1a1.42,1.42,0,0,0-.07-.22,48.46,48.46,0,0,0-2.31-5.3L193.27,51.8a8,8,0,0,0-1.67-2.44,32,32,0,0,0-45.26,0A8,8,0,0,0,144,55V80H112V55a8,8,0,0,0-2.34-5.66,32,32,0,0,0-45.26,0,8,8,0,0,0-1.67,2.44L21.2,146.28a48.46,48.46,0,0,0-2.31,5.3,1.72,1.72,0,0,0-.07.21s0,.08,0,.11a48,48,0,0,0,90.32,32.51,47.49,47.49,0,0,0,2.9-16.59V96h32v71.83a47.49,47.49,0,0,0,2.9,16.59,48,48,0,0,0,90.32-32.51Zm-143.15,27a32,32,0,0,1-60.2-21.71l1.81-4.13A32,32,0,0,1,96,167.88V168h0A32,32,0,0,1,94.07,178.94ZM203,198.07A32,32,0,0,1,160,168h0v-.11a32,32,0,0,1,60.32-14.78l1.81,4.13A32,32,0,0,1,203,198.07Z"></path></svg>Discover</a>
+    <a class="tab" href="PhoneInsights.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"></path></svg>Insights</a>
+    <a class="tab" href="PhoneToolkit.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,64H176V56a24,24,0,0,0-24-24H104A24,24,0,0,0,80,56v8H32A16,16,0,0,0,16,80V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V80A16,16,0,0,0,224,64ZM96,56a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96ZM224,80v32H192v-8a8,8,0,0,0-16,0v8H80v-8a8,8,0,0,0-16,0v8H32V80Zm0,112H32V128H64v8a8,8,0,0,0,16,0v-8h96v8a8,8,0,0,0,16,0v-8h32v64Z"></path></svg>Toolkit</a>
+  </nav>
+  <a class="fab" href="PhoneAdd.dc.html" aria-label="New application"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"></path></svg></a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const posts = [
+      { title: 'Senior Backend Engineer, Payments', meta: 'Litware · Remote (EU) · 2 hours ago', score: 91, elig: 'Eligible', via: 'via Greenhouse', excerpt: 'Own the ledger services behind card payments. Go, PostgreSQL and Kafka, with on-call shared across the team.' },
+      { title: 'Staff Engineer, Platform', meta: 'Proseware · Berlin · 5 hours ago', score: 84, elig: 'Check eligibility', via: 'via Remotive', excerpt: 'Lead the move to a shared deployment platform. Kubernetes and Terraform in production are expected.' },
+      { title: 'Backend Engineer', meta: 'Adatum · Remote · yesterday', score: 77, elig: 'Eligible', via: 'via Adzuna', excerpt: 'Build APIs for a logistics product used by 400 carriers. Python or Go.' }
+    ];
+    return {
+      theme: this.props.dark ? 'dark' : '',
+      posts: posts.map((p, i) => ({ ...p, delay: 'd' + (i + 1), dash: p.score + ' 100', aria: 'Score ' + p.score }))
+    };
+  }
+}
+</script>
+</body>
+</html>

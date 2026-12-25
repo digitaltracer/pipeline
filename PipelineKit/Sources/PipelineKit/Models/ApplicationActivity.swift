@@ -18,16 +18,29 @@ public final class ApplicationActivity {
     public var emailBodySnapshot: String?
     public var legacyInterviewLogID: UUID?
     public var isSystemGenerated: Bool = false
+    /// Set when an assistant's import added this entry; nil for everything else.
+    private var importOriginRawValue: String?
     public var createdAt: Date = Date()
     public var updatedAt: Date = Date()
 
     public var application: JobApplication?
     public var contact: Contact?
+
+    @Relationship(deleteRule: .cascade, inverse: \InterviewDebrief.activity)
     public var debrief: InterviewDebrief?
+
+    public var rejectionLog: RejectionLog?
+    public var importRecord: GoogleCalendarImportRecord?
+    public var referralAttempt: ReferralAttempt?
 
     public var kind: ApplicationActivityKind {
         get { ApplicationActivityKind(rawValue: kindRawValue) }
         set { kindRawValue = newValue.rawValue }
+    }
+
+    public var importOrigin: PipelineImportOrigin? {
+        get { importOriginRawValue.flatMap(PipelineImportOrigin.init(rawValue:)) }
+        set { importOriginRawValue = newValue?.rawValue }
     }
 
     public var interviewStage: InterviewStage? {
@@ -172,6 +185,18 @@ public final class ApplicationActivity {
 
     public var hasDebrief: Bool {
         debrief != nil
+    }
+
+    public var isRejectionStatusChange: Bool {
+        kind == .statusChange && toStatus == .rejected
+    }
+
+    public var hasRejectionLog: Bool {
+        rejectionLog != nil
+    }
+
+    public var needsRejectionLog: Bool {
+        isRejectionStatusChange && rejectionLog == nil
     }
 
     public var needsDebrief: Bool {

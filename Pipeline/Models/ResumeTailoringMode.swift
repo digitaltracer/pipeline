@@ -38,16 +38,34 @@ struct ATSFixContext: Equatable {
     }
 }
 
+struct ATSQuickFixContext: Equatable {
+    let summary: String
+    let promotedKeywords: [String]
+    let unsupportedKeywords: [String]
+
+    init(assessment: ATSCompatibilityAssessment, unsupportedKeywords: [String] = []) {
+        self.summary = assessment.summary ?? ""
+        self.promotedKeywords = assessment.skillsPromotionKeywords
+        self.unsupportedKeywords = unsupportedKeywords
+    }
+}
+
 enum ResumeTailoringMode: Equatable {
     case standard
     case atsFixes(ATSFixContext)
+    case atsQuickFixes(ATSQuickFixContext)
+    case skillAddition
 
     var navigationTitle: String {
         switch self {
         case .standard:
-            return "Tailor Resume"
+            return "Tailor resume"
         case .atsFixes:
-            return "ATS Fixes"
+            return "ATS fixes"
+        case .atsQuickFixes:
+            return "ATS quick fixes"
+        case .skillAddition:
+            return "Add skill evidence"
         }
     }
 
@@ -55,8 +73,10 @@ enum ResumeTailoringMode: Equatable {
         switch self {
         case .standard:
             return "Target"
-        case .atsFixes:
+        case .atsFixes, .atsQuickFixes:
             return "ATS Focus"
+        case .skillAddition:
+            return "Skill"
         }
     }
 
@@ -66,6 +86,10 @@ enum ResumeTailoringMode: Equatable {
             return "Generating Tailored Suggestions"
         case .atsFixes:
             return "Generating ATS Fixes"
+        case .atsQuickFixes:
+            return "Preparing ATS Quick Fixes"
+        case .skillAddition:
+            return "Preparing Skill Addition"
         }
     }
 
@@ -75,15 +99,21 @@ enum ResumeTailoringMode: Equatable {
             return "Live timeline of resume tailoring steps."
         case .atsFixes:
             return "Live timeline of ATS-focused resume patch generation."
+        case .atsQuickFixes:
+            return "Review deterministic ATS-safe skills patches before saving."
+        case .skillAddition:
+            return "Review skill evidence patches before saving."
         }
     }
 
-    var usageFeature: AIUsageFeature {
+    var usageFeature: AIUsageFeature? {
         switch self {
         case .standard:
             return .resumeTailoring
         case .atsFixes:
             return .resumeATSFixes
+        case .atsQuickFixes, .skillAddition:
+            return nil
         }
     }
 }

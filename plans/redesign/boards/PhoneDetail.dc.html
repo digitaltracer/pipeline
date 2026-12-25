@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone application detail</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 1720px; position: relative; overflow: hidden">
+  <div style="padding: 62px 20px 0; display: flex; flex-direction: column; gap: 20px">
+
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <a class="icon-btn" href="PhonePipeline.dc.html" aria-label="Back to Pipeline"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z"></path></svg></a>
+      <button class="icon-btn" aria-label="More actions"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm56-12a12,12,0,1,0,12,12A12,12,0,0,0,196,116ZM60,116a12,12,0,1,0,12,12A12,12,0,0,0,60,116Z"></path></svg></button>
+    </div>
+
+    <header style="display: flex; align-items: center; gap: 14px">
+      <div class="av lg">N</div>
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+        <h1 class="t-l" style="font-size: 22px; line-height: 27px">Senior Backend Engineer</h1>
+        <span class="t-s">Northwind · Remote · $165k to $190k</span>
+      </div>
+    </header>
+
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <div class="card rise d1" style="padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 16px">
+        <div class="track" role="img" aria-label="Stage: interviewing, third of four">
+          <div class="on s-saved"><i><b></b></i>Saved</div>
+          <div class="on s-applied"><i><b></b></i>Applied</div>
+          <div class="now s-interview"><i><b style="transform: scaleX(.6)"></b></i>Interviewing</div>
+          <div class="s-offer"><i><b></b></i>Offered</div>
+        </div>
+        <hr class="hair">
+        <div style="display: flex; justify-content: space-between; gap: 6px">
+          <span class="t-c" style="display: flex; align-items: center; gap: 4px; color: var(--ink)"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true" style="width: 13px; height: 13px"><path d="M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z"></path></svg>Phone</span>
+          <span class="t-c" style="display: flex; align-items: center; gap: 4px; color: var(--ink)"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true" style="width: 13px; height: 13px"><path d="M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z"></path></svg>Tech 1</span>
+          <span class="t-c stage s-interview" style="display: flex; align-items: center; gap: 5px"><span class="dot s-interview"></span>Tech 2</span>
+          <span class="t-c">System</span>
+          <span class="t-c">Final</span>
+        </div>
+      </div>
+
+      <div class="inverse rise d2" style="padding: 18px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; flex-direction: column; gap: 3px">
+          <span style="font-size: 12px; line-height: 16px; font-weight: 600; opacity: .7">Next</span>
+          <span class="t-m">Tech round 2 on Thursday, 10:30</span>
+          <span style="font-size: 13px; line-height: 18px; opacity: .78">45 minutes with Priya Raman and Marcus Lee</span>
+        </div>
+        <div style="display: flex; gap: 8px">
+          <a class="btn ink" href="PhonePrep.dc.html" style="flex: 1">Interview prep</a>
+          <button class="btn" style="flex: 1">Draft follow-up</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="seg" role="tablist" aria-label="Application sections">
+      <a class="on" href="PhoneDetail.dc.html">Overview</a>
+      <a href="PhoneDetailActivity.dc.html">Activity</a>
+      <a href="PhoneDetailMatch.dc.html">Match</a>
+      <a href="PhoneDetailPeople.dc.html">People</a>
+      <a href="PhoneDetailDocs.dc.html">Docs</a>
+    </div>
+
+    <section class="rise d3" style="display: flex; flex-direction: column">
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px">
+        <div style="padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span class="t-c">Location</span><span class="t-b b6">Remote</span></div>
+        <div style="padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span class="t-c">Source</span><span class="t-b b6">Referral</span></div>
+        <div style="padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span class="t-c">Platform</span><span class="t-b b6">LinkedIn</span></div>
+        <div style="padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span class="t-c">Priority</span><span class="t-b b6">High</span></div>
+        <div style="padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span class="t-c">Applied</span><span class="t-b b6 num">12 Nov</span></div>
+        <div style="padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span class="t-c">Next follow-up</span><span class="t-b b6 num">Fri 4 Dec</span></div>
+        <div style="padding: 12px 0; display: flex; flex-direction: column; gap: 2px"><span class="t-c">Posted pay</span><span class="t-b b6 num">$165k to $190k</span></div>
+        <div style="padding: 12px 0; display: flex; flex-direction: column; gap: 2px"><span class="t-c">Your target</span><span class="t-b b6 num">$185k</span></div>
+      </div>
+      <button class="btn ghost" style="align-self: flex-start; padding: 0; color: var(--ink2)">6 more details<svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"></path></svg></button>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: baseline; justify-content: space-between">
+        <h2 class="t-m">Match</h2>
+        <span class="t-c">Scored 24 Nov</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 20px">
+        <div class="score lg" role="img" aria-label="Match 86 percent"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="bg" cx="18" cy="18" r="15" style="stroke-width: 2.4"></circle><circle class="fg" cx="18" cy="18" r="15" pathLength="100" style="stroke-dasharray: 86 100; stroke-width: 2.4"></circle></svg>86</div>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 9px">
+          <div style="display: flex; align-items: center; gap: 10px"><span class="t-c" style="width: 70px">Skills</span><div class="bar" style="flex: 1"><b style="width: 90%"></b></div><span class="t-c num" style="width: 22px; text-align: right; color: var(--ink)">90</span></div>
+          <div style="display: flex; align-items: center; gap: 10px"><span class="t-c" style="width: 70px">Experience</span><div class="bar" style="flex: 1"><b style="width: 85%"></b></div><span class="t-c num" style="width: 22px; text-align: right; color: var(--ink)">85</span></div>
+          <div style="display: flex; align-items: center; gap: 10px"><span class="t-c" style="width: 70px">Salary</span><div class="bar" style="flex: 1"><b style="width: 80%"></b></div><span class="t-c num" style="width: 22px; text-align: right; color: var(--ink)">80</span></div>
+          <div style="display: flex; align-items: center; gap: 10px"><span class="t-c" style="width: 70px">Location</span><div class="bar" style="flex: 1"><b style="width: 100%"></b></div><span class="t-c num" style="width: 22px; text-align: right; color: var(--ink)">100</span></div>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+        <span class="t-c">Gaps</span>
+        <button class="chip">Kubernetes in production</button>
+        <button class="chip">Terraform</button>
+      </div>
+    </section>
+
+    <hr class="hair">
+
+    <section style="display: flex; flex-direction: column; gap: 6px">
+      <div style="display: flex; align-items: baseline; justify-content: space-between">
+        <h2 class="t-m">Latest activity</h2>
+        <span class="t-c">7 entries</span>
+      </div>
+      <div style="display: flex; gap: 14px; padding-top: 10px">
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="av sm round"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M236.34,187.09A84,84,0,0,0,172.29,68.9,84,84,0,0,0,19.66,139.09l-6.84,23.26a20,20,0,0,0,24.83,24.83l23.26-6.84a83.94,83.94,0,0,0,22.76,6.74,84.06,84.06,0,0,0,111.42,41.26l23.26,6.84a20,20,0,0,0,24.83-24.83ZM62,155.5a11.88,11.88,0,0,0-3.39.49l-20.72,6.09L44,141.35a12,12,0,0,0-.93-9A60,60,0,1,1,67.7,156.92,12,12,0,0,0,62,155.5Zm150.89,24.8a12,12,0,0,0-.93,9l6.09,20.73L197.36,204a12,12,0,0,0-9.06.93A60,60,0,0,1,111,186.63a83.93,83.93,0,0,0,68.55-91.37,60,60,0,0,1,33.38,85Z"></path></svg></span><span style="flex: 1; width: 1.5px; background: var(--line2)"></span></div>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 2px; padding-bottom: 16px">
+          <span class="t-b b6">Tech round 1</span>
+          <span class="t-s">26 Nov · 60 min · rated 4 of 5</span>
+          <span class="t-s" style="color: var(--ink); text-wrap: pretty">Went well. Deep dive on idempotency keys and retries.</span>
+        </div>
+      </div>
+      <div style="display: flex; gap: 14px">
+        <div style="display: flex; flex-direction: column; align-items: center"><span class="av sm round"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,44H32A12,12,0,0,0,20,56V192a20,20,0,0,0,20,20H216a20,20,0,0,0,20-20V56A12,12,0,0,0,224,44ZM193.15,68,128,127.72,62.85,68ZM44,188V83.28l75.89,69.57a12,12,0,0,0,16.22,0L212,83.28V188Z"></path></svg></span></div>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+          <span class="t-b b6">Email from Priya Raman</span>
+          <span class="t-s">24 Nov · Scheduling the technical rounds</span>
+        </div>
+      </div>
+    </section>
+
+    <hr class="hair">
+
+    <section style="display: flex; flex-direction: column; gap: 4px">
+      <div style="display: flex; align-items: baseline; justify-content: space-between">
+        <h2 class="t-m">Tasks</h2>
+        <span class="t-c">2 open</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line)">
+        <button class="check" aria-label="Mark done: Send a thank-you note to Marcus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></button>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span class="t-b b6">Send a thank-you note to Marcus</span><span class="t-s">Due today</span></div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0">
+        <button class="check" aria-label="Mark done: Review system design notes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></button>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span class="t-b b6">Review system design notes</span><span class="t-s">Due Wednesday</span></div>
+      </div>
+    </section>
+
+    <div class="card">
+      <div class="row">
+        <svg class="ic ink2 pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z"></path></svg>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span class="t-b b6">Job description</span><span class="t-s clip">Senior backend engineer with 5+ years of Go, production…</span></div>
+        <svg class="ic sm ink3 pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"></path></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="dock">
+    <a class="btn ink" href="PhoneLogActivity.dc.html" style="flex: 1; border-radius: 22px"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"></path></svg>Log activity</a>
+    <button class="icon-btn flat" aria-label="AI tools"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110l-51.62,19a15.92,15.92,0,0,0,0,29.88L78,178l19,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19a15.92,15.92,0,0,0,0-29.88ZM137,164.22a8,8,0,0,0-4.74,4.74L112,223.85,91.78,169A8,8,0,0,0,87,164.22L32.15,144,87,123.78A8,8,0,0,0,91.78,119L112,64.15,132.22,119a8,8,0,0,0,4.74,4.74L191.85,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z"></path></svg></button>
+    <button class="icon-btn flat" aria-label="Edit application"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z"></path></svg></button>
+    <button class="icon-btn flat" aria-label="Archive"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,48H32A16,16,0,0,0,16,64V88a16,16,0,0,0,16,16v88a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V104a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48ZM208,192H48V104H208ZM224,88H32V64H224V88ZM96,136a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H104A8,8,0,0,1,96,136Z"></path></svg></button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1720}}'>
+class Component extends DCLogic {
+  renderVals() { return { theme: this.props.dark ? 'dark' : '' }; }
+}
+</script>
+</body>
+</html>

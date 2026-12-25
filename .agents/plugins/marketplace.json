@@ -1,0 +1,20 @@
+{
+  "name": "digitaltracer-pipeline",
+  "interface": {
+    "displayName": "Pipeline"
+  },
+  "plugins": [
+    {
+      "name": "pipeline",
+      "source": {
+        "source": "local",
+        "path": "./integrations/pipeline-plugin"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

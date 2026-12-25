@@ -19,7 +19,7 @@ final class DashboardViewModel {
     var lastRefreshToken = ""
 
     private let analyticsService: DashboardAnalyticsService
-    private var activeRefreshToken: String?
+    private var activeRefreshTask: Task<Void, Never>?
 
     init(analyticsService: DashboardAnalyticsService = DashboardAnalyticsService()) {
         self.analyticsService = analyticsService
@@ -31,32 +31,41 @@ final class DashboardViewModel {
         cycles: [JobSearchCycle],
         goals: [SearchGoal],
         baseCurrency: Currency,
+        rejectionLearningSnapshot: RejectionLearningSnapshot?,
         currentResumeRevisionID: UUID?,
         matchPreferences: JobMatchPreferences
     ) async {
+        // Cancel any in-flight refresh to prevent race conditions.
+        activeRefreshTask?.cancel()
+
         lastRefreshToken = token
-        activeRefreshToken = token
         isRefreshing = true
 
-        let result = await analyticsService.analyze(
-            applications: applications,
-            cycles: cycles,
-            goals: goals,
-            scope: selectedScope,
-            baseCurrency: baseCurrency,
-            currentResumeRevisionID: currentResumeRevisionID,
-            matchPreferences: matchPreferences
-        )
+        let task = Task {
+            let result = await analyticsService.analyze(
+                applications: applications,
+                cycles: cycles,
+                goals: goals,
+                scope: selectedScope,
+                baseCurrency: baseCurrency,
+                rejectionLearningSnapshot: rejectionLearningSnapshot,
+                currentResumeRevisionID: currentResumeRevisionID,
+                matchPreferences: matchPreferences
+            )
 
-        guard activeRefreshToken == token, !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return }
 
-        analytics = result
-        activeRefreshToken = nil
-        isRefreshing = false
+            analytics = result
+            isRefreshing = false
+        }
+        activeRefreshTask = task
+
+        await task.value
     }
 
     func cancelRefresh() {
-        activeRefreshToken = nil
+        activeRefreshTask?.cancel()
+        activeRefreshTask = nil
         isRefreshing = false
     }
 
@@ -105,6 +114,14 @@ final class DashboardViewModel {
                     previous: Double(analytics.previousSnapshot.offeredApplications)
                 ),
                 icon: "gift.fill"
+            ),
+            SummaryCard(
+                id: "referral-rate",
+                title: "Referral Wins",
+                value: percentString(analytics.referralSummary.interviewReferralRate),
+                deltaText: "\(analytics.referralSummary.interviewingApplicationsWithReferral) interview\(analytics.referralSummary.interviewingApplicationsWithReferral == 1 ? "" : "s")",
+                deltaColorName: analytics.referralSummary.interviewingApplicationsWithReferral == 0 ? "secondary" : "positive",
+                icon: "person.3.fill"
             ),
             SummaryCard(
                 id: "response-rate",

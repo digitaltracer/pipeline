@@ -175,6 +175,7 @@ enum AIUsageLedgerService {
 
     @discardableResult
     static func record(
+        id: UUID = UUID(),
         feature: AIUsageFeature,
         provider: AIProvider,
         model: String,
@@ -205,9 +206,11 @@ enum AIUsageLedgerService {
         )
 
         let record = AIUsageRecord(
+            id: id,
             feature: feature,
             providerID: provider.providerID,
             model: model,
+            key: usage?.key,
             requestStatus: status,
             promptTokens: promptTokens,
             completionTokens: completionTokens,

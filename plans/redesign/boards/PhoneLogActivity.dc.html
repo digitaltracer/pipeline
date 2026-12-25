@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone log activity</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.pl textarea::placeholder{color:var(--ink3)}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 844px; position: relative; overflow: hidden">
+  <div style="padding: 10px 20px 0; display: flex; flex-direction: column; gap: 14px">
+    <div style="width: 36px; height: 5px; border-radius: 3px; background: var(--line2); align-self: center"></div>
+
+    <div style="display: flex; flex-direction: column; align-items: center">
+      <div style="display: flex; align-items: center; justify-content: space-between; height: 44px; align-self: stretch">
+        <a class="btn ghost" href="PhoneDetail.dc.html" style="padding: 0; color: var(--ink2)">Cancel</a>
+        <h1 class="t-m">Log activity</h1>
+        <span style="width: 52px"></span>
+      </div>
+      <span class="t-c" style="margin-top: -6px">Northwind · Senior Backend Engineer</span>
+    </div>
+
+    <div role="radiogroup" aria-label="Kind of activity" style="display: flex; gap: 8px">
+      <button class="btn ink" role="radio" aria-checked="true" style="flex: 1 1 0; min-width: 0; flex-direction: column; gap: 5px; padding: 0; height: 66px; font-size: 12px; line-height: 16px"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M232.07,186.76a80,80,0,0,0-62.5-114.17A80,80,0,1,0,23.93,138.76l-7.27,24.71a16,16,0,0,0,19.87,19.87l24.71-7.27a80.39,80.39,0,0,0,25.18,7.35,80,80,0,0,0,108.34,40.65l24.71,7.27a16,16,0,0,0,19.87-19.86ZM62,159.5a8.28,8.28,0,0,0-2.26.32L32,168l8.17-27.76a8,8,0,0,0-.63-6,64,64,0,1,1,26.26,26.26A8,8,0,0,0,62,159.5Zm153.79,28.73L224,216l-27.76-8.17a8,8,0,0,0-6,.63,64.05,64.05,0,0,1-85.87-24.88A79.93,79.93,0,0,0,174.7,89.71a64,64,0,0,1,41.75,92.48A8,8,0,0,0,215.82,188.23Z"></path></svg>Interview</button>
+      <button class="btn" role="radio" aria-checked="false" style="flex: 1 1 0; min-width: 0; flex-direction: column; gap: 5px; padding: 0; height: 66px; font-size: 12px; line-height: 16px; color: var(--ink2)"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z"></path></svg>Email</button>
+      <button class="btn" role="radio" aria-checked="false" style="flex: 1 1 0; min-width: 0; flex-direction: column; gap: 5px; padding: 0; height: 66px; font-size: 12px; line-height: 16px; color: var(--ink2)"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M222.37,158.46l-47.11-21.11-.13-.06a16,16,0,0,0-15.17,1.4,8.12,8.12,0,0,0-.75.56L134.87,160c-15.42-7.49-31.34-23.29-38.83-38.51l20.78-24.71c.2-.25.39-.5.57-.77a16,16,0,0,0,1.32-15.06l0-.12L97.54,33.64a16,16,0,0,0-16.62-9.52A56.26,56.26,0,0,0,32,80c0,79.4,64.6,144,144,144a56.26,56.26,0,0,0,55.88-48.92A16,16,0,0,0,222.37,158.46ZM176,208A128.14,128.14,0,0,1,48,80,40.2,40.2,0,0,1,82.87,40a.61.61,0,0,0,0,.12l21,47L83.2,111.86a6.13,6.13,0,0,0-.57.77,16,16,0,0,0-1,15.7c9.06,18.53,27.73,37.06,46.46,46.11a16,16,0,0,0,15.75-1.14,8.44,8.44,0,0,0,.74-.56L168.89,152l47,21.05h0s.08,0,.11,0A40.21,40.21,0,0,1,176,208Z"></path></svg>Call</button>
+      <button class="btn" role="radio" aria-checked="false" style="flex: 1 1 0; min-width: 0; flex-direction: column; gap: 5px; padding: 0; height: 66px; font-size: 12px; line-height: 16px; color: var(--ink2)"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,48H40A16,16,0,0,0,24,64V224a15.85,15.85,0,0,0,9.24,14.5A16.13,16.13,0,0,0,40,240a15.89,15.89,0,0,0,10.25-3.78l.09-.07L83,208H216a16,16,0,0,0,16-16V64A16,16,0,0,0,216,48ZM40,224h0ZM216,192H80a8,8,0,0,0-5.23,1.95L40,224V64H216ZM88,112a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H96A8,8,0,0,1,88,112Zm0,32a8,8,0,0,1,8-8h64a8,8,0,1,1,0,16H96A8,8,0,0,1,88,144Z"></path></svg>Text</button>
+      <button class="btn" role="radio" aria-checked="false" style="flex: 1 1 0; min-width: 0; flex-direction: column; gap: 5px; padding: 0; height: 66px; font-size: 12px; line-height: 16px; color: var(--ink2)"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M88,96a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H96A8,8,0,0,1,88,96Zm8,40h64a8,8,0,0,0,0-16H96a8,8,0,0,0,0,16Zm32,16H96a8,8,0,0,0,0,16h32a8,8,0,0,0,0-16ZM224,48V156.69A15.86,15.86,0,0,1,219.31,168L168,219.31A15.86,15.86,0,0,1,156.69,224H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32H208A16,16,0,0,1,224,48ZM48,208H152V160a8,8,0,0,1,8-8h48V48H48Zm120-40v28.7L196.69,168Z"></path></svg>Note</button>
+    </div>
+
+    <div class="card">
+      <div class="row" style="padding: 10px 16px">
+        <span class="t-b" style="flex: 1">When</span>
+        <button class="chip num" aria-label="Date, Thursday 3 December 2026">Thu 3 Dec 2026</button>
+        <button class="chip num" aria-label="Time, 10:30">10:30</button>
+      </div>
+      <a class="row" href="#contact" style="padding: 10px 16px; min-height: 54px">
+        <span class="t-b" style="flex: 1">Contact</span>
+        <span class="t-b b6 clip">Priya Raman</span>
+        <svg class="ic sm ink3 pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"></path></svg>
+      </a>
+    </div>
+
+    <div class="card">
+      <div class="row" style="padding: 10px 16px">
+        <span class="t-b" style="flex: 1">Stage</span>
+        <button class="chip">Tech round 2<svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true" style="width: 12px; height: 12px"><path d="M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z"></path></svg></button>
+      </div>
+      <div class="row" style="padding: 10px 16px">
+        <span class="t-b" style="flex: 1">Duration</span>
+        <div style="display: flex; align-items: center; gap: 4px; background: var(--inset); border-radius: 17px; height: 34px; padding: 0 4px">
+          <button class="icon-btn flat" style="width: 34px; height: 34px" aria-label="5 minutes less"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,128a12,12,0,0,1-12,12H40a12,12,0,0,1,0-24H216A12,12,0,0,1,228,128Z"></path></svg></button>
+          <span class="t-b b6 num" style="width: 52px; text-align: center">45 min</span>
+          <button class="icon-btn flat" style="width: 34px; height: 34px" aria-label="5 minutes more"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"></path></svg></button>
+        </div>
+      </div>
+      <div class="row" style="padding: 12px 16px 8px; flex-direction: column; align-items: stretch; gap: 2px">
+        <div style="display: flex; align-items: baseline; justify-content: space-between">
+          <span class="t-b">Rating</span>
+          <span class="t-c">Not rated yet</span>
+        </div>
+        <div role="radiogroup" aria-label="Rating, 0 of 5" style="display: flex; gap: 4px">
+          <button role="radio" aria-checked="false" aria-label="1 of 5" style="appearance: none; border: 0; background: transparent; cursor: pointer; flex: 1 1 0; height: 44px; padding: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px"><span style="height: 8px; border-radius: 4px; background: var(--line2)"></span><span class="t-c num">1</span></button>
+          <button role="radio" aria-checked="false" aria-label="2 of 5" style="appearance: none; border: 0; background: transparent; cursor: pointer; flex: 1 1 0; height: 44px; padding: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px"><span style="height: 8px; border-radius: 4px; background: var(--line2)"></span><span class="t-c num">2</span></button>
+          <button role="radio" aria-checked="false" aria-label="3 of 5" style="appearance: none; border: 0; background: transparent; cursor: pointer; flex: 1 1 0; height: 44px; padding: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px"><span style="height: 8px; border-radius: 4px; background: var(--line2)"></span><span class="t-c num">3</span></button>
+          <button role="radio" aria-checked="false" aria-label="4 of 5" style="appearance: none; border: 0; background: transparent; cursor: pointer; flex: 1 1 0; height: 44px; padding: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px"><span style="height: 8px; border-radius: 4px; background: var(--line2)"></span><span class="t-c num">4</span></button>
+          <button role="radio" aria-checked="false" aria-label="5 of 5" style="appearance: none; border: 0; background: transparent; cursor: pointer; flex: 1 1 0; height: 44px; padding: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px"><span style="height: 8px; border-radius: 4px; background: var(--line2)"></span><span class="t-c num">5</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px">
+      <label class="t-c" for="activitynotes">Notes</label>
+      <textarea id="activitynotes" placeholder="What should you remember when you scan the timeline later?" style="appearance: none; display: block; width: 100%; height: 116px; border: 0; outline: 0; resize: none; border-radius: 12px; background: var(--inset); padding: 11px 12px; font: inherit; color: var(--ink)"></textarea>
+    </div>
+  </div>
+
+  <div style="position: absolute; left: 20px; right: 20px; bottom: 22px; display: flex; flex-direction: column; gap: 8px; align-items: center">
+    <span class="t-c" style="text-align: center; text-wrap: balance">Thursday is still ahead. You will get a reminder to debrief and rate it when it ends.</span>
+    <a class="btn ink" href="PhoneDetail.dc.html" style="width: 100%; min-height: 52px; border-radius: 18px">Save activity</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return { theme: this.props.dark ? 'dark' : '' }; }
+}
+</script>
+</body>
+</html>

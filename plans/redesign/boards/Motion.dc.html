@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Motion: six moments, live</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="pl {{theme}}" style="width: 1280px; height: 960px; padding: 44px; display: flex; flex-direction: column; gap: 24px">
+
+  <header style="display: flex; align-items: flex-end; justify-content: space-between; gap: 32px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <h1 class="t-xl">Motion</h1>
+      <p class="t-b ink2">Six moments move, each because something changed. Everything else stays still. Press the buttons.</p>
+    </div>
+    <p class="t-s" style="max-width: 300px; text-align: right; text-wrap: pretty">With Reduce Motion switched on, all six become a plain cross-fade.</p>
+  </header>
+
+  <div style="flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 20px">
+
+    <section class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="height: 196px; display: flex; flex-direction: column; justify-content: center; gap: 22px">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <div class="av">N</div>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+            <span class="t-b b6 clip">Senior Backend Engineer</span>
+            <span class="t-s clip">Northwind · now <span class="stage {{ stageCls }}">{{ stageName }}</span></span>
+          </div>
+        </div>
+        <div class="{{ trackCls }}">
+          <sc-for list="{{ segs }}" as="s" hint-placeholder-count="4">
+            <div class="{{ s.cls }}"><i><b></b></i>{{ s.name }}</div>
+          </sc-for>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px; flex: 1">
+        <h2 class="t-m">Changing stage</h2>
+        <p class="t-s" style="text-wrap: pretty">The track fills left to right in 0.5 s, segments 80 ms apart. An offer gets one sheen, once.</p>
+        <p class="t-c">SwiftUI: animation(.smooth(duration: 0.5)), sensoryFeedback(.success)</p>
+      </div>
+      <div style="display: flex; gap: 8px"><button class="btn sm ink" onClick="{{ advance }}">Advance stage</button></div>
+    </section>
+
+    <section class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="height: 196px; display: flex; align-items: center; gap: 36px">
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <span class="num" style="font-size: 84px; line-height: 84px; font-weight: 700; letter-spacing: -.04em; display: flex">
+            <sc-for list="{{ rateDigits }}" as="d" hint-placeholder-count="2">
+              <span class="roll"><span style="transform: {{ d.y }}"><b>0</b><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b></span></span>
+            </sc-for>
+            <span>%</span>
+          </span>
+          <span class="t-s">Response rate</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <span class="num" style="font-size: 40px; line-height: 40px; font-weight: 650; display: flex">
+            <sc-for list="{{ subDigits }}" as="d" hint-placeholder-count="2">
+              <span class="roll"><span style="transform: {{ d.y }}"><b>0</b><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b></span></span>
+            </sc-for>
+          </span>
+          <span class="t-s">Submitted</span>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px; flex: 1">
+        <h2 class="t-m">Figures that roll</h2>
+        <p class="t-s" style="text-wrap: pretty">Change the window and each digit rolls to its new value in 0.6 s. Labels and layout hold still.</p>
+        <p class="t-c">SwiftUI: contentTransition(.numericText(value:))</p>
+      </div>
+      <div style="display: flex; gap: 8px">
+        <sc-for list="{{ windows }}" as="w" hint-placeholder-count="3">
+          <button class="chip {{ w.cls }}" onClick="{{ w.pick }}">{{ w.name }}</button>
+        </sc-for>
+      </div>
+    </section>
+
+    <section class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="height: 196px; position: relative">
+        <div style="position: absolute; left: 0; right: 0; top: 0; height: 56px; border-radius: 16px; background: var(--inset); transition: opacity .3s; opacity: {{ restOpacity }}"></div>
+        <div style="position: absolute; left: 0; right: 0; top: 140px; height: 56px; border-radius: 16px; background: var(--inset); transition: opacity .3s; opacity: {{ restOpacity }}"></div>
+        <button class="zoom {{ openCls }}" onClick="{{ toggleOpen }}" aria-label="Open or close the application">
+          <span style="display: flex; align-items: center; gap: 12px; padding: 12px">
+            <span class="av">N</span>
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+              <span class="t-b b6 clip">Senior Backend Engineer</span>
+              <span class="t-s clip">Northwind · Remote</span>
+            </span>
+            <span class="score" role="img" aria-label="Match 86 percent"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="bg" cx="18" cy="18" r="15"></circle><circle class="fg" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="86 100"></circle></svg>86</span>
+          </span>
+          <span class="more" style="display: flex; flex-direction: column; gap: 14px; padding: 6px 14px 14px">
+            <span class="track" style="display: flex">
+              <span class="on s-saved" style="flex: 1; height: 6px; border-radius: 3px; background: var(--f)"></span>
+              <span class="on s-applied" style="flex: 1; height: 6px; border-radius: 3px; background: var(--f)"></span>
+              <span class="s-interview" style="flex: 1; height: 6px; border-radius: 3px; background: var(--f)"></span>
+              <span style="flex: 1; height: 6px; border-radius: 3px; background: var(--line2)"></span>
+            </span>
+            <span class="t-s">Tech round 2 on Thursday at 10:30, with Priya Raman.</span>
+            <span style="display: flex; gap: 8px"><span class="chip on">Open prep</span><span class="chip">Log activity</span></span>
+          </span>
+        </button>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px; flex: 1">
+        <h2 class="t-m">Opening an application</h2>
+        <p class="t-s" style="text-wrap: pretty">The row itself grows into the screen over 0.45 s and its details fade in behind. On Mac the panel slides in and the window never shifts.</p>
+        <p class="t-c">SwiftUI: navigationTransition(.zoom), matchedTransitionSource</p>
+      </div>
+      <div style="display: flex; gap: 8px"><button class="btn sm ink" onClick="{{ toggleOpen }}">{{ openLabel }}</button></div>
+    </section>
+
+    <section class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="height: 196px; display: flex; flex-direction: column; gap: 10px">
+        <div class="flow">
+          <sc-for list="{{ flow }}" as="f" hint-placeholder-count="5">
+            <span class="{{ f.cls }}" style="flex: {{ f.n }} 1 0"></span>
+          </sc-for>
+        </div>
+        <div style="display: flex; flex-direction: column">
+          <sc-for list="{{ apps }}" as="a" hint-placeholder-count="4">
+            <div class="mini {{ a.off }}">
+              <span class="av sm">{{ a.initial }}</span>
+              <span class="t-b b6 clip" style="flex: 1">{{ a.company }}</span>
+              <span class="t-s" style="display: flex; align-items: center; gap: 6px"><span class="dot {{ a.stage }}"></span>{{ a.label }}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px; flex: 1">
+        <h2 class="t-m">Filtering by stage</h2>
+        <p class="t-s" style="text-wrap: pretty">The other stages dim on the bar and the rows that do not match close up in 0.4 s.</p>
+        <p class="t-c">SwiftUI: animation(.snappy, value: filter) on the list</p>
+      </div>
+      <div style="display: flex; gap: 8px">
+        <sc-for list="{{ filters }}" as="f" hint-placeholder-count="3">
+          <button class="chip {{ f.cls }}" onClick="{{ f.pick }}">{{ f.name }}</button>
+        </sc-for>
+      </div>
+    </section>
+
+    <section class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="height: 196px; display: flex; flex-direction: column; justify-content: center">
+        <sc-for list="{{ tasks }}" as="t" hint-placeholder-count="3">
+          <div style="display: flex; align-items: center; gap: 12px; padding: 13px 4px; border-bottom: 1px solid var(--line)">
+            <button class="check {{ t.doneCls }}" onClick="{{ t.toggle }}" aria-label="{{ t.aria }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></button>
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+              <span class="t-b b6"><span class="strike {{ t.doneCls }}">{{ t.title }}</span></span>
+              <span class="t-s clip">{{ t.sub }}</span>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px; flex: 1">
+        <h2 class="t-m">Finishing a task</h2>
+        <p class="t-s" style="text-wrap: pretty">The tick draws in 0.3 s and a line runs through the title. In the app the row then closes up after a beat.</p>
+        <p class="t-c">SwiftUI: symbolEffect(.bounce), animated strikethrough, sensoryFeedback(.success)</p>
+      </div>
+      <div style="display: flex; gap: 8px"><button class="btn sm" onClick="{{ resetTasks }}">Reset</button></div>
+    </section>
+
+    <section class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="height: 196px; display: flex; flex-direction: column; gap: 6px">
+        <div class="field" style="height: 40px"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M117.18,188.74a12,12,0,0,1,0,17l-5.12,5.12A58.26,58.26,0,0,1,70.6,228h0A58.62,58.62,0,0,1,29.14,127.92L63.89,93.17a58.64,58.64,0,0,1,98.56,28.11,12,12,0,1,1-23.37,5.44,34.65,34.65,0,0,0-58.22-16.58L46.11,144.89A34.62,34.62,0,0,0,70.57,204h0a34.41,34.41,0,0,0,24.49-10.14l5.11-5.12A12,12,0,0,1,117.18,188.74ZM226.83,45.17a58.65,58.65,0,0,0-82.93,0l-5.11,5.11a12,12,0,0,0,17,17l5.12-5.12a34.63,34.63,0,1,1,49,49L175.1,145.86A34.39,34.39,0,0,1,150.61,156h0a34.63,34.63,0,0,1-33.69-26.72,12,12,0,0,0-23.38,5.44A58.64,58.64,0,0,0,150.56,180h.05a58.28,58.28,0,0,0,41.47-17.17l34.75-34.75a58.62,58.62,0,0,0,0-82.91Z"></path></svg><span class="t-s clip">jobs.lever.co/northwind/senior-backend</span></div>
+        <sc-for list="{{ fields }}" as="f" hint-placeholder-count="4">
+          <div style="display: flex; align-items: center; gap: 12px; height: 36px; border-bottom: 1px solid var(--line)">
+            <span class="t-c" style="width: 72px; flex: none">{{ f.name }}</span>
+            <sc-if value="{{ f.idle }}" hint-placeholder-val="{{ true }}"><span class="t-s ink3">Not filled</span></sc-if>
+            <sc-if value="{{ f.loading }}" hint-placeholder-val="{{ false }}"><span class="sk" style="width: {{ f.w }}"></span></sc-if>
+            <sc-if value="{{ f.done }}" hint-placeholder-val="{{ false }}"><span class="t-b b6 clip {{ f.cls }}">{{ f.value }}</span></sc-if>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px; flex: 1">
+        <h2 class="t-m">Reading a job link</h2>
+        <p class="t-s" style="text-wrap: pretty">Fields shimmer while the page is read, then land one by one, 45 ms apart, ready to correct.</p>
+        <p class="t-c">SwiftUI: redacted(reason: .placeholder), then staggered opacity and offset</p>
+      </div>
+      <div style="display: flex; gap: 8px"><button class="btn sm ink" onClick="{{ parse }}">{{ parseLabel }}</button></div>
+    </section>
+
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":960}}'>
+class Component extends DCLogic {
+  componentWillUnmount() { clearTimeout(this._t); }
+  renderVals() {
+    const s = this.state || {};
+    const stage = s.stage ?? 1;
+    const win = s.win ?? 1;
+    const open = !!s.open;
+    const filter = s.filter ?? 'all';
+    const done = s.done || {};
+    const parse = s.parse ?? 0;
+
+    const stages = [['Saved', 'saved'], ['Applied', 'applied'], ['Interviewing', 'interview'], ['Offered', 'offer']];
+    const windows = [{ name: 'This week', rate: 25, sub: 4 }, { name: 'This month', rate: 33, sub: 14 }, { name: 'This cycle', rate: 41, sub: 38 }];
+    const digits = (n) => String(n).padStart(2, '0').split('').map((d) => ({ y: 'translateY(-' + d + 'em)' }));
+
+    const apps = [
+      { company: 'Northwind', initial: 'N', stage: 's-interview', key: 'interview', label: 'Tech 2 on Thu' },
+      { company: 'Contoso', initial: 'C', stage: 's-applied', key: 'applied', label: 'Applied 6 days ago' },
+      { company: 'Tailspin', initial: 'T', stage: 's-interview', key: 'interview', label: 'Tech 1 on Mon' },
+      { company: 'Fabrikam', initial: 'F', stage: 's-applied', key: 'applied', label: 'Applied yesterday' }
+    ];
+    const flow = [['saved', 6], ['applied', 9], ['interview', 3], ['offer', 1], ['reject', 4]];
+    const filters = [['all', 'All'], ['applied', 'Applied'], ['interview', 'Interviewing']];
+
+    const tasks = [
+      { id: 'a', title: 'Send the follow-up to Contoso', sub: 'Draft ready' },
+      { id: 'b', title: 'Deploy a service to a test cluster', sub: 'Prep · 3 h' },
+      { id: 'c', title: 'Confirm Thursday with Priya', sub: 'Northwind' }
+    ];
+    const fields = [
+      { name: 'Company', value: 'Northwind', w: '96px' },
+      { name: 'Role', value: 'Senior Backend Engineer', w: '170px' },
+      { name: 'Location', value: 'Remote', w: '70px' },
+      { name: 'Salary', value: '$165k to $190k', w: '120px' }
+    ];
+
+    return {
+      theme: this.props.dark ? 'dark' : '',
+      stageName: stages[stage][0],
+      stageCls: 's-' + stages[stage][1],
+      trackCls: stage === 3 ? 'track win' : 'track',
+      segs: stages.map((st, i) => ({ name: st[0], cls: 's-' + st[1] + (i <= stage ? ' on' : '') + (i === stage ? ' now' : '') })),
+      advance: () => this.setState({ stage: (stage + 1) % 4 }),
+
+      rateDigits: digits(windows[win].rate),
+      subDigits: digits(windows[win].sub),
+      windows: windows.map((w, i) => ({ name: w.name, cls: i === win ? 'on' : '', pick: () => this.setState({ win: i }) })),
+
+      openCls: open ? 'open' : '',
+      openLabel: open ? 'Close' : 'Open application',
+      restOpacity: open ? 0 : 1,
+      toggleOpen: () => this.setState({ open: !open }),
+
+      flow: flow.map((f) => ({ n: f[1], cls: 's-' + f[0] + (filter !== 'all' && filter !== f[0] ? ' dim' : '') })),
+      apps: apps.map((a) => ({ ...a, off: filter !== 'all' && filter !== a.key ? 'off' : '' })),
+      filters: filters.map((f) => ({ name: f[1], cls: f[0] === filter ? 'on' : '', pick: () => this.setState({ filter: f[0] }) })),
+
+      tasks: tasks.map((t) => ({
+        ...t,
+        doneCls: done[t.id] ? 'done' : '',
+        aria: (done[t.id] ? 'Mark not done: ' : 'Mark done: ') + t.title,
+        toggle: () => this.setState({ done: { ...done, [t.id]: !done[t.id] } })
+      })),
+      resetTasks: () => this.setState({ done: {} }),
+
+      fields: fields.map((f, i) => ({ ...f, idle: parse === 0, loading: parse === 1, done: parse === 2, cls: 'rise d' + (i + 1) })),
+      parseLabel: parse === 0 ? 'Read the link' : parse === 1 ? 'Reading the page…' : 'Read it again',
+      parse: () => {
+        if (parse === 1) return;
+        clearTimeout(this._t);
+        this.setState({ parse: 1 });
+        this._t = setTimeout(() => this.setState({ parse: 2 }), 1300);
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

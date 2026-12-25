@@ -2,12 +2,33 @@
   "permissions": {
     "allow": [
       "Bash(xcodebuild:*)",
-      "Bash(swiftc:*)"
+      "Bash(swiftc:*)",
+      "Bash(swift build:*)",
+      "Bash(python3:*)",
+      "Bash(file:*)",
+      "Bash(plutil -lint:*)",
+      "Bash(find:*)",
+      "Bash(cut -d'\\(' -f1)",
+      "Bash(swift test:*)",
+      "Bash(git status:*)",
+      "Bash(otool -L /Applications/Pipeline.app/Contents/MacOS/Pipeline)",
+      "Bash(grep *)",
+      "Bash(git log *)",
+      "Bash(gh repo *)",
+      "Bash(curl -sL https://raw.githubusercontent.com/santifer/career-ops/main/modes/oferta.md -o /tmp/co_oferta.md)",
+      "Read(//tmp/**)",
+      "Bash(curl -sL https://raw.githubusercontent.com/santifer/career-ops/main/modes/scan.md -o /tmp/co_scan.md)",
+      "Read(//Users/adarsh/Library/Developer/Xcode/DerivedData/Pipeline-gshqsdepdpitdacsylwbqklasazk/Build/Products/Debug/**)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)"
     ]
   },
   "spinnerVerbs": {
     "mode": "replace",
-    "verbs": ["Hiring new dev", "Burning mac harddisk"]
+    "verbs": [
+      "Hiring new dev",
+      "Burning mac harddisk"
+    ]
   },
   "plansDirectory": "./plans"
 }

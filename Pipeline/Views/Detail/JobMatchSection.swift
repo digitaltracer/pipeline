@@ -2,15 +2,18 @@ import SwiftUI
 import SwiftData
 import PipelineKit
 
+private typealias DS = DesignSystem
+
 struct JobMatchSection: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \ResumeMasterRevision.createdAt, order: .reverse) private var resumeRevisions: [ResumeMasterRevision]
 
     let application: JobApplication
     let settingsViewModel: SettingsViewModel
-    let onRefresh: () -> Void
+    var onAddMissingSkill: ((String) -> Void)?
+    var onOpenPrepPlan: (() -> Void)?
 
-    @State private var isExpanded = true
+    @State private var isRefreshing = false
 
     private var currentResumeRevision: ResumeMasterRevision? {
         resumeRevisions.first(where: \.isCurrent) ?? resumeRevisions.first
@@ -36,62 +39,73 @@ struct JobMatchSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            DisclosureGroup(isExpanded: $isExpanded) {
-                VStack(alignment: .leading, spacing: 14) {
-                    scoreRow
-                    componentGrid
-                    statusContent
-                }
-                .padding(.top, 12)
-            } label: {
-                HStack {
-                    Label("Job Match", systemImage: "bolt.badge.checkmark")
-                        .font(.headline)
-
-                    Spacer()
-
-                    JobMatchBadge(
-                        application: application,
-                        currentResumeRevisionID: currentResumeRevision?.id,
-                        matchPreferences: matchPreferences
-                    )
+            ApplicationSectionHeader(title: "Job match") {
+                HStack(spacing: 10) {
+                    if let scoredAt = assessment?.scoredAt {
+                        Text(timestampText(for: scoredAt))
+                            .typography(.caption)
+                            .foregroundStyle(DS.Colors.ink3)
+                    }
+                    Button {
+                        Task { await refreshScore() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isRefreshing { ProgressView().controlSize(.mini) } else { Icon(.refresh, size: 14) }
+                            Text(isRefreshing ? "Scoring…" : (isStale ? "Refresh score" : "Re-score"))
+                        }
+                    }
+                    .buttonStyle(.quiet)
+                    .controlSize(.small)
+                    .disabled(isRefreshing)
+                    .interactiveHandCursor()
                 }
             }
+            if let assessment, assessment.status == .ready, let score = assessment.overallScore {
+                HStack(spacing: DS.Spacing.ml) {
+                    MatchRing(score: score, size: .large)
+                    VStack(spacing: 9) {
+                        bar("Skills", assessment.skillsScore)
+                        bar("Experience", assessment.experienceScore)
+                        bar("Salary", assessment.salaryScore)
+                        bar("Location", assessment.locationScore)
+                    }
+                }
+            }
+            statusContent
+            prepPlanButton
         }
-        .padding(16)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
     }
 
+    /// A prep plan needs the job description, not a match score.
     @ViewBuilder
-    private var scoreRow: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(assessment?.formattedOverallScore ?? "—")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-
-                if let scoredAt = assessment?.scoredAt {
-                    Text(timestampText(for: scoredAt))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+    private var prepPlanButton: some View {
+        let hasPlan = !(application.prepPlans ?? []).isEmpty
+        if let onOpenPrepPlan, hasPlan || normalized(application.jobDescription) != nil {
+            Button {
+                onOpenPrepPlan()
+            } label: {
+                HStack(spacing: 8) {
+                    Icon(.prep, size: 16)
+                    Text(hasPlan ? "Open prep plan" : "Build prep plan")
                 }
+                .frame(maxWidth: .infinity)
             }
-
-            Spacer()
-
-            Button(isStale ? "Refresh Score" : "Re-score") {
-                onRefresh()
-            }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
+            .interactiveHandCursor()
         }
     }
 
-    private var componentGrid: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
-            scoreCard(title: "Skills", score: assessment?.skillsScore)
-            scoreCard(title: "Experience", score: assessment?.experienceScore)
-            scoreCard(title: "Salary", score: assessment?.salaryScore)
-            scoreCard(title: "Location", score: assessment?.locationScore)
+    private func bar(_ title: String, _ value: Int?) -> some View {
+        HStack(spacing: 10) {
+            Text(title).typography(.caption).foregroundStyle(DS.Colors.ink3).frame(width: 70, alignment: .leading)
+            ProgressBar(value: Double(value ?? 0) / 100)
+            Text(value.map(String.init) ?? "—")
+                .typography(.caption)
+                .monospacedDigit()
+                .foregroundStyle(DS.Colors.ink)
+                .frame(width: 28, alignment: .trailing)
         }
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -99,85 +113,35 @@ struct JobMatchSection: View {
         if let assessment {
             switch assessment.status {
             case .ready:
-                if let summary = normalized(assessment.summary) {
-                    Text(summary)
-                        .font(.subheadline)
+                ForEach([assessment.summary, assessment.gapAnalysis].compactMap(normalized), id: \.self) { text in
+                    Text(text)
+                        .typography(.body)
+                        .foregroundStyle(DS.Colors.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                if let gapAnalysis = normalized(assessment.gapAnalysis) {
-                    Text(gapAnalysis)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-
-                if !assessment.matchedSkills.isEmpty {
-                    skillList(title: "Matched Skills", values: assessment.matchedSkills, tint: .green)
-                }
-
-                if !assessment.missingSkills.isEmpty {
-                    skillList(title: "Gaps", values: assessment.missingSkills, tint: .orange)
-                }
-
+                ApplicationChipGroup(title: "\(assessment.matchedSkills.count) you have", values: assessment.matchedSkills, kind: .have)
+                ApplicationChipGroup(
+                    title: "\(assessment.missingSkills.count) missing from your resume",
+                    values: assessment.missingSkills,
+                    kind: .missing,
+                    onTap: onAddMissingSkill,
+                    note: onAddMissingSkill == nil ? nil : DS.dense("Tap one to add where you've used it.", mac: "Click one to add where you've used it.")
+                )
                 if isStale {
-                    Label("This score is stale because the resume, preferences, or job description changed.", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    ApplicationStateLine(text: "This score is out of date because the resume, preferences or job description changed.")
                 }
             case .blocked:
-                Label(
-                    assessment.blockedReason?.message ?? "This application is missing the inputs required to score the match.",
-                    systemImage: "exclamationmark.triangle.fill"
+                ApplicationStateLine(
+                    text: assessment.blockedReason?.message ?? "This application is missing the inputs required to score the match.",
+                    tone: .warning
                 )
-                .font(.subheadline)
-                .foregroundColor(.secondary)
             case .failed:
-                Label(
-                    assessment.lastErrorMessage ?? "Job match scoring failed.",
-                    systemImage: "exclamationmark.octagon.fill"
-                )
-                .font(.subheadline)
-                .foregroundColor(.red)
+                ApplicationStateLine(text: assessment.lastErrorMessage ?? "Job match scoring failed.", tone: .failure)
             }
         } else {
-            Label("No match score has been generated yet.", systemImage: "sparkles")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-        }
-    }
-
-    private func scoreCard(title: String, score: Int?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundColor(.secondary)
-            Text(score.map { "\($0)%" } ?? "N/A")
-                .font(.title3.weight(.bold))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.secondary.opacity(0.08))
-        )
-    }
-
-    private func skillList(title: String, values: [String], tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundColor(.secondary)
-
-            FlowLayout(values: values) { value in
-                Text(value)
-                    .font(.caption.weight(.medium))
-                    .foregroundColor(tint)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(
-                        Capsule()
-                            .fill(tint.opacity(0.12))
-                    )
-            }
+            ApplicationStateLine(text: WaitingJobs.shared.scoring[application.id].map {
+                $0 + " Pipeline keeps trying while it is open, and scores this job as soon as it can."
+            } ?? "No match score has been generated yet.")
         }
     }
 
@@ -188,32 +152,20 @@ struct JobMatchSection: View {
 
     private func timestampText(for date: Date) -> String {
         if isStale {
-            return "Stale • scored \(date.formatted(date: .abbreviated, time: .shortened))"
+            return "Out of date · scored " + date.formatted(.dateTime.day().month(.abbreviated))
         }
-        return "Scored \(date.formatted(date: .abbreviated, time: .shortened))"
+        return "Scored " + date.formatted(.dateTime.day().month(.abbreviated))
     }
-}
 
-private struct FlowLayout<Content: View>: View {
-    let values: [String]
-    let content: (String) -> Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(values.chunked(into: 3), id: \.self) { row in
-                HStack {
-                    ForEach(row, id: \.self, content: content)
-                    Spacer(minLength: 0)
-                }
-            }
-        }
-    }
-}
-
-private extension Array {
-    func chunked(into size: Int) -> [[Element]] {
-        stride(from: 0, to: count, by: Swift.max(1, size)).map {
-            Array(self[$0..<Swift.min($0 + size, count)])
-        }
+    @MainActor
+    private func refreshScore() async {
+        isRefreshing = true
+        defer { isRefreshing = false }
+        await JobMatchScoringCoordinator.shared.refresh(
+            application: application,
+            modelContext: modelContext,
+            settingsViewModel: settingsViewModel,
+            force: true
+        )
     }
 }

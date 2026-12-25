@@ -40,16 +40,15 @@ final class ChecklistSuggestionsViewModel {
     }
 
     func generate() async {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .checklistSuggestions)
         guard !model.isEmpty else {
             error = "No AI model configured. Please check Settings."
             return
         }
 
-        let keys: [String]
+        let keys: [AIRoute]
         do {
-            keys = try settingsViewModel.apiKeys(for: provider)
+            keys = try settingsViewModel.aiRoutes(for: .checklistSuggestions)
         } catch {
             self.error = "Could not access API key. Please check Settings."
             return
@@ -71,11 +70,12 @@ final class ChecklistSuggestionsViewModel {
         defer { isLoading = false }
 
         do {
-            let result = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await ChecklistSuggestionService.generateSuggestions(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let result = try await settingsViewModel.withAI(for: .checklistSuggestions) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await ChecklistSuggestionService.generateSuggestions(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     application: application
                 )
             }

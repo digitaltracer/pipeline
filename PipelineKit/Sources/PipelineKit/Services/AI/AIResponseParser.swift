@@ -1,7 +1,12 @@
 import Foundation
 
 public enum AIResponseParser {
-    public static func parseJobData(from jsonString: String) throws -> ParsedJobData {
+    /// Pass the page text the model read as `sourceText` so the description is the posting's own words.
+    public static func parseJobData(
+        from jsonString: String,
+        sourceText: String? = nil,
+        hasAttachments: Bool = false
+    ) throws -> ParsedJobData {
         AIParseDebugLogger.info("AIResponseParser: received model output (\(jsonString.count) chars).")
 
         let cleaned = stripMarkdownFences(from: jsonString)
@@ -29,10 +34,20 @@ public enum AIResponseParser {
             in: root,
             keys: ["location", "jobLocation", "job_location", "city", "place"]
         )
-        let jobDescription = parseString(
+        let descriptionStart = parseString(in: root, keys: ["descriptionStart", "description_start"])
+        let descriptionEnd = parseString(in: root, keys: ["descriptionEnd", "description_end"])
+        var jobDescription = parseString(
             in: root,
             keys: ["jobDescription", "job_description", "description", "summary"]
         )
+        let isCopiedFromAttachment = hasAttachments && descriptionStart.isEmpty && !jobDescription.isEmpty
+        if let sourceText, !isCopiedFromAttachment {
+            // A reply naming no company, role or opening words found no posting, so the page text isn't one either.
+            let foundPosting = !(companyName.isEmpty && role.isEmpty && descriptionStart.isEmpty)
+            jobDescription = foundPosting
+                ? JobPostingText.posting(in: sourceText, start: descriptionStart, end: descriptionEnd)
+                : ""
+        }
 
         var salaryMin = parseInt(
             in: root,

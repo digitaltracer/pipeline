@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone Today</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 844px; position: relative; overflow: hidden">
+  <div style="padding: 62px 20px 0; display: flex; flex-direction: column; gap: 24px">
+
+    <header style="display: flex; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span class="t-c">Monday, 30 November</span>
+        <h1 class="t-xl">Today</h1>
+      </div>
+      <button class="icon-btn" aria-label="Search">
+        <svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"></path></svg>
+      </button>
+    </header>
+
+    <p class="t-l rise d1" style="color: var(--ink3); text-wrap: pretty"><span style="color: var(--ink)">Three things</span> need you today, and <span style="color: var(--ink)">one interview</span> is coming on Thursday.</p>
+
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <h2 class="sec" style="padding: 0 4px">Do now</h2>
+      <div class="card rise d2">
+        <sc-for list="{{ tasks }}" as="t" hint-placeholder-count="3">
+          <div class="row">
+            <button class="check {{ t.doneCls }}" onClick="{{ t.toggle }}" aria-label="{{ t.aria }}">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+            </button>
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+              <span class="t-b b6 clip"><span class="strike {{ t.doneCls }}">{{ t.title }}</span></span>
+              <span class="t-s clip" style="display: flex; align-items: center; gap: 6px"><span class="dot {{ t.stage }}"></span>{{ t.sub }}</span>
+            </div>
+            <button class="btn sm">{{ t.action }}</button>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <h2 class="sec" style="padding: 0 4px">This week</h2>
+      <div class="card rise d3">
+        <div style="padding: 16px; display: flex; flex-direction: column; gap: 14px">
+          <div style="display: flex; align-items: center; gap: 14px">
+            <div style="width: 52px; height: 56px; border-radius: 14px; background: var(--inset); display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none">
+              <span class="t-c" style="line-height: 14px">Thu</span>
+              <span class="t-m num" style="font-size: 22px; line-height: 26px">3</span>
+            </div>
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+              <span class="t-m clip">Tech round 2</span>
+              <span class="t-s clip">Northwind · 10:30 · 45 min</span>
+            </div>
+            <div class="rail s-interview" aria-label="Stage 3 of 4, interviewing" role="img"><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div>
+          </div>
+          <div style="display: flex; gap: 8px">
+            <a class="btn ink" href="PhonePrep.dc.html" style="flex: 1">Open prep</a>
+            <a class="btn" href="PhoneDetail.dc.html" style="flex: 1">Application</a>
+          </div>
+        </div>
+        <div class="row" style="border-top: 1px solid var(--line)">
+          <div style="width: 52px; display: flex; flex-direction: column; align-items: center; flex: none">
+            <span class="t-c" style="line-height: 14px">Mon</span>
+            <span class="t-m num">7</span>
+          </div>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+            <span class="t-b b6 clip">Tech round 1</span>
+            <span class="t-s clip">Tailspin · 14:00 · 60 min</span>
+          </div>
+          <svg class="ic sm ink3 pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"></path></svg>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <nav class="tabbar" aria-label="Sections">
+    <a class="tab on" href="Main.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,48H48V48H72v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24Z"></path><text x="128" y="190">30</text></svg>Today</a>
+    <a class="tab" href="PhonePipeline.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,48H40a8,8,0,0,0-8,8V208a16,16,0,0,0,16,16H88a16,16,0,0,0,16-16V160h48v16a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V56A8,8,0,0,0,216,48ZM88,208H48V128H88Zm0-96H48V64H88Zm64,32H104V64h48Zm56,32H168V128h40Zm0-64H168V64h40Z"></path></svg>Pipeline</a>
+    <a class="tab" href="PhoneDiscover.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M237.2,151.87v0a47.1,47.1,0,0,0-2.35-5.45L193.26,51.8a7.82,7.82,0,0,0-1.66-2.44,32,32,0,0,0-45.26,0A8,8,0,0,0,144,55V80H112V55a8,8,0,0,0-2.34-5.66,32,32,0,0,0-45.26,0,7.82,7.82,0,0,0-1.66,2.44L21.15,146.4a47.1,47.1,0,0,0-2.35,5.45v0A48,48,0,1,0,112,168V96h32v72a48,48,0,1,0,93.2-16.13ZM76.71,59.75a16,16,0,0,1,19.29-1v73.51a47.9,47.9,0,0,0-46.79-9.92ZM64,200a32,32,0,1,1,32-32A32,32,0,0,1,64,200ZM160,58.74a16,16,0,0,1,19.29,1l27.5,62.58A47.9,47.9,0,0,0,160,132.25ZM192,200a32,32,0,1,1,32-32A32,32,0,0,1,192,200Z"></path></svg>Discover</a>
+    <a class="tab" href="PhoneInsights.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"></path></svg>Insights</a>
+    <a class="tab" href="PhoneToolkit.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,64H176V56a24,24,0,0,0-24-24H104A24,24,0,0,0,80,56v8H32A16,16,0,0,0,16,80V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V80A16,16,0,0,0,224,64ZM96,56a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96ZM224,80v32H192v-8a8,8,0,0,0-16,0v8H80v-8a8,8,0,0,0-16,0v8H32V80Zm0,112H32V128H64v8a8,8,0,0,0,16,0v-8h96v8a8,8,0,0,0,16,0v-8h32v64Z"></path></svg>Toolkit</a>
+  </nav>
+  <a class="fab" href="PhoneAdd.dc.html" aria-label="New application"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"></path></svg></a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const done = (this.state && this.state.done) || {};
+    const rows = [
+      { id: 'a', title: 'Follow up with Contoso', sub: 'Applied 6 days ago · draft ready', stage: 's-applied', action: 'Review' },
+      { id: 'b', title: 'Apply to Globex', sub: 'Ready · about 25 min · closes Friday', stage: 's-saved', action: 'Apply' },
+      { id: 'c', title: 'Review resume changes', sub: 'Fabrikam · 4 suggestions', stage: 's-applied', action: 'Open' }
+    ];
+    return {
+      theme: this.props.dark ? 'dark' : '',
+      tasks: rows.map((r) => ({
+        ...r,
+        doneCls: done[r.id] ? 'done' : '',
+        aria: (done[r.id] ? 'Mark not done: ' : 'Mark done: ') + r.title,
+        toggle: () => this.setState({ done: { ...done, [r.id]: !done[r.id] } })
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

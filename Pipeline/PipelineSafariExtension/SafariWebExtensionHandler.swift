@@ -4,6 +4,7 @@ import SwiftData
 import PipelineKit
 import os.log
 
+@MainActor
 final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
 
     private static let logger = Logger(
@@ -11,28 +12,13 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         category: "ExtensionHandler"
     )
 
-    private func resolvePlatform(rawPlatform: String?, url: String) -> Platform {
-        let detected = Platform.detect(from: url)
-        if detected != .other { return detected }
-
-        let normalized = (rawPlatform ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        switch normalized {
-        case "linkedin", "linkedin.com", "linkedin jobs":
-            return .linkedin
-        case "indeed", "indeed.com":
-            return .indeed
-        case "glassdoor", "glassdoor.com":
-            return .glassdoor
-        case "naukri", "naukri.com":
-            return .naukri
-        case "instahyre", "instahyre.com":
-            return .instahyre
-        default:
-            return .other
+    nonisolated func beginRequest(with context: NSExtensionContext) {
+        MainActor.assumeIsolated {
+            self.handleRequest(context: context)
         }
     }
 
-    func beginRequest(with context: NSExtensionContext) {
+    private func handleRequest(context: NSExtensionContext) {
         let request = context.inputItems.first as? NSExtensionItem
 
         guard let message = request?.userInfo?[SFExtensionMessageKey] as? [String: Any],
@@ -41,25 +27,67 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             return
         }
 
-        Task {
+        Task { @MainActor in
             let response: [String: Any]
 
             switch command {
+            case "diagnose":
+                response = [
+                    "success": true,
+                    "nativeHost": "Safari Web Extension",
+                    "expectedOrigin": "Safari",
+                    "callerOrigin": "Safari",
+                    "originMatches": true,
+                    "storeAccessError": ""
+                ]
             case "parse":
                 response = await handleParse(message: message)
+            case "review":
+                response = handleReview(message: message)
             case "check-duplicate":
                 response = await handleDuplicateCheck(message: message)
+            case "alert-import":
+                response = PendingDiscoveryHintService.importResponse(for: message)
             default:
                 response = ["error": "Unknown command: \(command)"]
             }
 
-            await MainActor.run {
-                self.respond(with: response, context: context)
-            }
+            self.respond(with: response, context: context)
         }
     }
 
     // MARK: - Parse Command
+
+    private func handleReview(message: [String: Any]) -> [String: Any] {
+        let description = message["description"] as? String ?? ""
+        let attachments = BrowserCapturedAttachmentService.preparedForParsing(
+            BrowserCapturedAttachmentService.attachments(from: message)
+        )
+        let page = JobCapturedPage(
+            url: message["url"] as? String ?? "",
+            title: message["title"] as? String ?? "",
+            company: message["company"] as? String ?? "",
+            location: message["location"] as? String ?? "",
+            description: description,
+            rawText: message["rawText"] as? String ?? description,
+            platform: message["platform"] as? String ?? "",
+            attachments: attachments,
+            postedAt: JobCaptureDateParser.parse(message["postedAt"] as? String),
+            applicationDeadline: JobCaptureDateParser.parse(message["applicationDeadline"] as? String)
+        )
+
+        do {
+            let importItem = try PendingJobImportService.enqueue(page)
+            return [
+                "success": true,
+                "id": importItem.id.uuidString,
+                "openURL": PendingJobImportService.reviewURLString
+            ]
+        } catch {
+            Self.logger.error("Failed to queue browser capture: \(error.localizedDescription)")
+            return ["success": false, "error": error.localizedDescription]
+        }
+    }
 
     private func handleParse(message: [String: Any]) async -> [String: Any] {
         let url = message["url"] as? String ?? ""
@@ -67,21 +95,22 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         let company = message["company"] as? String ?? ""
         let location = message["location"] as? String ?? ""
         let description = message["description"] as? String ?? ""
+        let contact = BrowserCapturedContact(
+            dictionary: message["contact"] as? [String: Any],
+            fallbackCompanyName: company
+        )
         let platform = message["platform"] as? String ?? ""
+        let saveForLater = message["saveForLater"] as? Bool ?? false
+        let postedAt = JobCaptureDateParser.parse(message["postedAt"] as? String)
+        let applicationDeadline = JobCaptureDateParser.parse(message["applicationDeadline"] as? String)
 
         // Check for duplicates first
         do {
-            let container = try SharedContainer.makeModelContainer()
-            let context = ModelContext(container)
-
-            let dupResult = await MainActor.run {
-                DuplicateDetectionService.checkForDuplicate(
-                    url: url,
-                    company: company,
-                    role: title,
-                    context: context
-                )
-            }
+            let dupResult = try duplicateCheck(
+                url: url,
+                company: company,
+                role: title
+            )
 
             if dupResult.isDuplicate {
                 return [
@@ -92,22 +121,20 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             }
 
             // Create the application directly from extracted data
-            let application = JobApplication(
-                companyName: company.isEmpty ? "Unknown Company" : company,
-                role: title.isEmpty ? "Unknown Role" : title,
+            let application = try await saveParsedApplication(
+                url: url,
+                title: title,
+                company: company,
                 location: location,
-                jobURL: url.isEmpty ? nil : url,
-                jobDescription: description.isEmpty ? nil : description,
-                status: .saved,
-                platform: resolvePlatform(rawPlatform: platform, url: url)
+                description: description,
+                contact: contact,
+                platform: platform,
+                saveForLater: saveForLater,
+                postedAt: postedAt,
+                applicationDeadline: applicationDeadline
             )
 
-            await MainActor.run {
-                context.insert(application)
-                try? ApplicationChecklistService().sync(for: application, trigger: .applicationCreated, in: context)
-            }
-
-            Self.logger.info("Saved application: \(company) — \(title)")
+            Self.logger.info("Saved application: \(company) — \(title), queued: \(saveForLater)")
             return ["success": true, "company": application.companyName, "role": application.role]
 
         } catch {
@@ -124,17 +151,11 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         let role = message["role"] as? String
 
         do {
-            let container = try SharedContainer.makeModelContainer()
-            let context = ModelContext(container)
-
-            let result = await MainActor.run {
-                DuplicateDetectionService.checkForDuplicate(
-                    url: url,
-                    company: company,
-                    role: role,
-                    context: context
-                )
-            }
+            let result = try duplicateCheck(
+                url: url,
+                company: company,
+                role: role
+            )
 
             return [
                 "isDuplicate": result.isDuplicate,
@@ -151,5 +172,89 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         let response = NSExtensionItem()
         response.userInfo = [SFExtensionMessageKey: message]
         context.completeRequest(returningItems: [response])
+    }
+
+    @MainActor
+    private func duplicateCheck(
+        url: String?,
+        company: String?,
+        role: String?
+    ) throws -> DuplicateDetectionService.DuplicateCheckResult {
+        let container = try SharedContainer.makeModelContainer()
+        let context = ModelContext(container)
+        return DuplicateDetectionService.checkForDuplicate(
+            url: url,
+            company: company,
+            role: role,
+            context: context
+        )
+    }
+
+    @MainActor
+    private func saveParsedApplication(
+        url: String,
+        title: String,
+        company: String,
+        location: String,
+        description: String,
+        contact: BrowserCapturedContact?,
+        platform: String,
+        saveForLater: Bool,
+        postedAt: Date?,
+        applicationDeadline: Date?
+    ) async throws -> JobApplication {
+        let container = try SharedContainer.makeModelContainer()
+        let context = ModelContext(container)
+
+        let application = try BrowserCaptureSaveService.save(
+            company: company,
+            title: title,
+            url: url,
+            location: location,
+            description: description,
+            contact: contact,
+            platform: platform,
+            saveForLater: saveForLater,
+            postedAt: postedAt,
+            applicationDeadline: applicationDeadline,
+            in: context
+        ) { error in
+            Self.logger.error("Failed to attach captured contact: \(error.localizedDescription)")
+        }
+
+        await syncApplyQueueReminderIfNeeded(afterSavingQueuedApplication: saveForLater, context: context)
+        return application
+    }
+
+    @MainActor
+    private func syncApplyQueueReminderIfNeeded(
+        afterSavingQueuedApplication saveForLater: Bool,
+        context: ModelContext
+    ) async {
+        guard saveForLater,
+              let sharedDefaults = UserDefaults(suiteName: SharedContainer.appGroupID) else {
+            return
+        }
+
+        let notificationsEnabled = sharedDefaults.bool(forKey: Constants.UserDefaultsKeys.notificationsEnabled)
+        let storedDailyTarget = sharedDefaults.integer(forKey: Constants.UserDefaultsKeys.applyQueueDailyTarget)
+        let dailyTarget = (1...12).contains(storedDailyTarget) ? storedDailyTarget : ApplyQueueService.defaultDailyTarget
+        let storedHour = sharedDefaults.integer(forKey: Constants.UserDefaultsKeys.applyQueueNotificationHour)
+        let hour = (0...23).contains(storedHour) ? storedHour : 9
+        let storedMinute = sharedDefaults.integer(forKey: Constants.UserDefaultsKeys.applyQueueNotificationMinute)
+        let minute = (0...59).contains(storedMinute) ? storedMinute : 0
+
+        let applications = (try? context.fetch(FetchDescriptor<JobApplication>())) ?? []
+        let currentResumeRevisionID = try? ResumeStoreService.currentMasterRevision(in: context)?.id
+
+        await NotificationService.shared.syncApplyQueueReminder(
+            applications: applications,
+            notificationsEnabled: notificationsEnabled,
+            dailyTarget: dailyTarget,
+            hour: hour,
+            minute: minute,
+            currentResumeRevisionID: currentResumeRevisionID,
+            matchPreferences: JobMatchPreferences()
+        )
     }
 }

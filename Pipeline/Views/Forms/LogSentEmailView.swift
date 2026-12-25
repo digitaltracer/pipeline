@@ -29,46 +29,29 @@ struct LogSentEmailView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Delivery") {
-                    DatePicker("Sent At", selection: $occurredAt)
-
-                    Picker("Contact", selection: $selectedContactID) {
-                        Text("No Contact").tag(nil as UUID?)
-                        ForEach(application.sortedContactLinks.compactMap(\.contact)) { contact in
-                            Text(contact.fullName).tag(Optional(contact.id))
-                        }
-                    }
-                }
-
-                Section("Email") {
-                    TextField("Subject", text: $subject)
-                    TextEditor(text: $bodySnapshot)
-                        .frame(minHeight: 180)
-                }
-
-                Section("Notes") {
-                    TextEditor(text: $notes)
-                        .frame(minHeight: 120)
-                }
+        FormPage {
+            FormCard {
+                FormRow("Sent") { DateField("Sent", date: $occurredAt, kind: .dateTime) }
+                Hairline()
+                FormMenu(
+                    label: "Contact",
+                    selection: $selectedContactID,
+                    options: [(nil, "No contact")] + application.sortedContactLinks.compactMap(\.contact).map { (Optional($0.id), $0.fullName) }
+                )
             }
-            .navigationTitle("Log Sent Email")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Log Email") {
-                        saveEmailLog()
-                    }
-                }
+            FormCard("Email") {
+                FormField(label: "Subject", prompt: "What it was about", text: $subject)
+                Hairline()
+                FormTextArea(label: "Message", prompt: "What you sent", text: $bodySnapshot, lines: 6...14)
             }
-            #if os(macOS)
-            .frame(minWidth: 620, idealWidth: 680, minHeight: 560, idealHeight: 620)
-            #endif
+            FormCard {
+                FormTextArea(label: "Notes", prompt: "Anything to remember", text: $notes)
+            }
         }
+        .sheetFrame("Log sent email", action: SheetAction(title: "Log email", run: saveEmailLog))
+        #if os(macOS)
+        .frame(minWidth: 580, idealWidth: 620, minHeight: 560, idealHeight: 620)
+        #endif
         .alert("Unable to Log Email", isPresented: Binding(
             get: { saveErrorMessage != nil },
             set: { if !$0 { saveErrorMessage = nil } }

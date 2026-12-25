@@ -11,6 +11,9 @@ final class InterviewPrepViewModel {
     var personalQuestionHighlights: [InterviewQuestionBankEntry] = []
     var personalHistorySignals: [String] = []
 
+    /// The last prep for each application, so opening the sheet again doesn't ask the AI again.
+    private static var recent: [UUID: (result: InterviewPrepResult, questions: [InterviewQuestionBankEntry], signals: [String])] = [:]
+
     private let application: JobApplication
     private let settingsViewModel: SettingsViewModel
     private let modelContext: ModelContext?
@@ -24,23 +27,25 @@ final class InterviewPrepViewModel {
         self.application = application
         self.settingsViewModel = settingsViewModel
         self.modelContext = modelContext
+        if let last = Self.recent[application.id] {
+            (result, personalQuestionHighlights, personalHistorySignals) = last
+        }
     }
 
     var hasResult: Bool { result != nil }
 
     @MainActor
     func generate() async {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .interviewPrep)
 
         guard !model.isEmpty else {
             error = "No AI model configured. Please check Settings."
             return
         }
 
-        let keys: [String]
+        let keys: [AIRoute]
         do {
-            keys = try settingsViewModel.apiKeys(for: provider)
+            keys = try settingsViewModel.aiRoutes(for: .interviewPrep)
         } catch {
             self.error = "Could not access API key. Please check Settings."
             return
@@ -69,11 +74,12 @@ final class InterviewPrepViewModel {
         let prepHistory = loadPersonalHistory()
 
         do {
-            let prepResult = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await InterviewPrepService.generatePrep(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let prepResult = try await settingsViewModel.withAI(for: .interviewPrep) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await InterviewPrepService.generatePrep(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     role: application.role,
                     company: application.companyName,
                     jobDescription: application.jobDescription ?? "",
@@ -84,6 +90,7 @@ final class InterviewPrepViewModel {
                 )
             }
             result = prepResult
+            Self.recent[application.id] = (prepResult, personalQuestionHighlights, personalHistorySignals)
             recordUsage(
                 feature: .interviewPrep,
                 provider: provider,
@@ -194,9 +201,11 @@ final class InterviewPrepViewModel {
         )
         personalQuestionHighlights = personalizedContext.boostedQuestions
 
-        let latestSnapshot = ((try? modelContext.fetch(FetchDescriptor<InterviewLearningSnapshot>())) ?? [])
-            .sorted { $0.generatedAt > $1.generatedAt }
-            .first
+        var snapshotDescriptor = FetchDescriptor<InterviewLearningSnapshot>(
+            sortBy: [SortDescriptor(\InterviewLearningSnapshot.generatedAt, order: .reverse)]
+        )
+        snapshotDescriptor.fetchLimit = 1
+        let latestSnapshot = (try? modelContext.fetch(snapshotDescriptor))?.first
         personalHistorySignals = Array(
             ((latestSnapshot?.strengths ?? []) + (latestSnapshot?.growthAreas ?? []))
                 .prefix(6)

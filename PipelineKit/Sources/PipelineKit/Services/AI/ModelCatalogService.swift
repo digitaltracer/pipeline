@@ -5,7 +5,7 @@ public final class ModelCatalogService {
 
     private init() {}
 
-    public func fetchModels(for provider: AIProvider, apiKey: String) async throws -> [String] {
+    public func fetchModels(for provider: AIProvider, apiKey: String, address: String = "") async throws -> [String] {
         switch provider {
         case .openAI:
             return try await fetchOpenAIModels(apiKey: apiKey)
@@ -13,7 +13,34 @@ public final class ModelCatalogService {
             return try await fetchAnthropicModels(apiKey: apiKey)
         case .gemini:
             return try await fetchGeminiModels(apiKey: apiKey)
+        case .custom:
+            return try await AICustomEndpoint.$address.withValue(address) { try await fetchCustomModels(apiKey: apiKey) }
         }
+    }
+
+    private func fetchCustomModels(apiKey: String) async throws -> [String] {
+        var request = URLRequest(url: try AICustomEndpoint.url(path: "/models"))
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+
+        let data = try await requestData(request, unauthorizedStatusCodes: [401, 403])
+
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let models = json["data"] as? [[String: Any]] else {
+            throw AIServiceError.invalidResponse
+        }
+
+        return Self.customChatModelIDs(from: models.compactMap { $0["id"] as? String })
+    }
+
+    /// Falls back to the whole list when the name filter would leave nothing.
+    static func customChatModelIDs(from ids: [String]) -> [String] {
+        let all = ids
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .uniquedPreservingOrder()
+        let chat = all.filter(AICustomEndpoint.isLikelyChatModel)
+        return (chat.isEmpty ? all : chat).sorted()
     }
 
     private func fetchOpenAIModels(apiKey: String) async throws -> [String] {

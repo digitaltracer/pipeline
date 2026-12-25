@@ -60,18 +60,18 @@ public struct DashboardHeatmapCell: Identifiable, Sendable {
     }
 }
 
-public struct DashboardSalaryBin: Identifiable, Sendable {
-    public let label: String
-    public let lowerBound: Double
-    public let upperBound: Double
-    public let count: Int
-    public var id: String { label }
+/// The pay one application's posting lists, in the base currency; the middle of its range.
+public struct DashboardPay: Identifiable, Sendable {
+    public let id: UUID
+    public let company: String
+    public let status: ApplicationStatus
+    public let amount: Double
 
-    public init(label: String, lowerBound: Double, upperBound: Double, count: Int) {
-        self.label = label
-        self.lowerBound = lowerBound
-        self.upperBound = upperBound
-        self.count = count
+    public init(id: UUID, company: String, status: ApplicationStatus, amount: Double) {
+        self.id = id
+        self.company = company
+        self.status = status
+        self.amount = amount
     }
 }
 
@@ -126,6 +126,50 @@ public struct DashboardChecklistSnapshot: Sendable {
     }
 }
 
+public struct DashboardRejectionSummary: Sendable {
+    public let rejectedApplications: Int
+    public let loggedRejections: Int
+    public let missingLogCount: Int
+    public let topSignal: String?
+    public let topRecoverySuggestion: String?
+    public let hasFreshInsights: Bool
+
+    public init(
+        rejectedApplications: Int,
+        loggedRejections: Int,
+        missingLogCount: Int,
+        topSignal: String?,
+        topRecoverySuggestion: String?,
+        hasFreshInsights: Bool
+    ) {
+        self.rejectedApplications = rejectedApplications
+        self.loggedRejections = loggedRejections
+        self.missingLogCount = missingLogCount
+        self.topSignal = topSignal
+        self.topRecoverySuggestion = topRecoverySuggestion
+        self.hasFreshInsights = hasFreshInsights
+    }
+}
+
+public struct DashboardReferralSummary: Sendable {
+    public let applicationsWithReceivedReferral: Int
+    public let interviewingApplicationsWithReferral: Int
+    public let receivedReferralAttempts: Int
+    public let interviewReferralRate: Double
+
+    public init(
+        applicationsWithReceivedReferral: Int,
+        interviewingApplicationsWithReferral: Int,
+        receivedReferralAttempts: Int,
+        interviewReferralRate: Double
+    ) {
+        self.applicationsWithReceivedReferral = applicationsWithReceivedReferral
+        self.interviewingApplicationsWithReferral = interviewingApplicationsWithReferral
+        self.receivedReferralAttempts = receivedReferralAttempts
+        self.interviewReferralRate = interviewReferralRate
+    }
+}
+
 public struct DashboardAnalyticsResult {
     public let scope: AnalyticsComparisonScope
     public let currentSnapshot: DashboardSnapshot
@@ -133,11 +177,13 @@ public struct DashboardAnalyticsResult {
     public let funnel: [DashboardStatusCount]
     public let timeInStage: [DashboardTimeInStage]
     public let cadenceHeatmap: [DashboardHeatmapCell]
-    public let salaryDistribution: [DashboardSalaryBin]
+    public let postedPay: [DashboardPay]
     public let averageExpectedComp: Double?
     public let averageOfferedComp: Double?
     public let currentChecklist: DashboardChecklistSnapshot
     public let previousChecklist: DashboardChecklistSnapshot
+    public let rejectionSummary: DashboardRejectionSummary
+    public let referralSummary: DashboardReferralSummary
     public let averageMatchScore: Double?
     public let staleMatchCount: Int
     public let goalProgress: [DashboardGoalProgress]
@@ -154,11 +200,13 @@ public struct DashboardAnalyticsResult {
         funnel: [DashboardStatusCount],
         timeInStage: [DashboardTimeInStage],
         cadenceHeatmap: [DashboardHeatmapCell],
-        salaryDistribution: [DashboardSalaryBin],
+        postedPay: [DashboardPay],
         averageExpectedComp: Double?,
         averageOfferedComp: Double?,
         currentChecklist: DashboardChecklistSnapshot,
         previousChecklist: DashboardChecklistSnapshot,
+        rejectionSummary: DashboardRejectionSummary,
+        referralSummary: DashboardReferralSummary,
         averageMatchScore: Double?,
         staleMatchCount: Int,
         goalProgress: [DashboardGoalProgress],
@@ -174,11 +222,13 @@ public struct DashboardAnalyticsResult {
         self.funnel = funnel
         self.timeInStage = timeInStage
         self.cadenceHeatmap = cadenceHeatmap
-        self.salaryDistribution = salaryDistribution
+        self.postedPay = postedPay
         self.averageExpectedComp = averageExpectedComp
         self.averageOfferedComp = averageOfferedComp
         self.currentChecklist = currentChecklist
         self.previousChecklist = previousChecklist
+        self.rejectionSummary = rejectionSummary
+        self.referralSummary = referralSummary
         self.averageMatchScore = averageMatchScore
         self.staleMatchCount = staleMatchCount
         self.goalProgress = goalProgress
@@ -208,6 +258,7 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
         goals: [SearchGoal],
         scope: AnalyticsComparisonScope,
         baseCurrency: Currency,
+        rejectionLearningSnapshot: RejectionLearningSnapshot? = nil,
         currentResumeRevisionID: UUID? = nil,
         matchPreferences: JobMatchPreferences = JobMatchPreferences(),
         referenceDate: Date = Date()
@@ -233,6 +284,12 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
         let cadenceHeatmap = makeCadenceHeatmap(for: scopedApps.current, referenceDate: referenceDate)
         let currentChecklist = makeChecklistSnapshot(for: scopedApps.current, referenceDate: referenceDate)
         let previousChecklist = makeChecklistSnapshot(for: scopedApps.previous, referenceDate: referenceDate)
+        let rejectionSummary = makeRejectionSummary(
+            for: scopedApps.current,
+            rejectionLearningSnapshot: rejectionLearningSnapshot,
+            referenceDate: referenceDate
+        )
+        let referralSummary = makeReferralSummary(for: scopedApps.current)
         let matchAnalytics = makeMatchAnalytics(
             for: scopedApps.current,
             currentResumeRevisionID: currentResumeRevisionID,
@@ -267,11 +324,13 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
             funnel: funnel,
             timeInStage: timeInStage,
             cadenceHeatmap: cadenceHeatmap,
-            salaryDistribution: salaryAnalytics.bins,
+            postedPay: salaryAnalytics.posted,
             averageExpectedComp: salaryAnalytics.averageExpectedComp,
             averageOfferedComp: salaryAnalytics.averageOfferedComp,
             currentChecklist: currentChecklist,
             previousChecklist: previousChecklist,
+            rejectionSummary: rejectionSummary,
+            referralSummary: referralSummary,
             averageMatchScore: matchAnalytics.averageScore,
             staleMatchCount: matchAnalytics.staleCount,
             goalProgress: goalProgress,
@@ -310,7 +369,10 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
         case .currentCycle:
             return (
                 applications.filter { $0.cycle?.id == activeCycle?.id },
-                applications.filter { $0.cycle?.id == previousCycle?.id }
+                applications.filter {
+                    $0.cycle?.id == previousCycle?.id ||
+                    $0.originCycle?.id == previousCycle?.id
+                }
             )
         }
     }
@@ -334,6 +396,34 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
             openItems: openItems,
             overdueItems: overdueItems,
             completionRate: checklistTasks.isEmpty ? 0 : Double(completedItems) / Double(checklistTasks.count)
+        )
+    }
+
+    private func makeRejectionSummary(
+        for applications: [JobApplication],
+        rejectionLearningSnapshot: RejectionLearningSnapshot?,
+        referenceDate: Date
+    ) -> DashboardRejectionSummary {
+        let rejectedApplications = applications.filter { $0.status == .rejected }
+        let loggedRejections = rejectedApplications.filter { $0.latestRejectionLog != nil }
+        let missingLogCount = max(0, rejectedApplications.count - loggedRejections.count)
+        let hasFreshInsights: Bool
+
+        if let rejectionLearningSnapshot {
+            hasFreshInsights =
+                rejectionLearningSnapshot.rejectionCount >= 3 &&
+                referenceDate.timeIntervalSince(rejectionLearningSnapshot.generatedAt) <= 30 * 86_400
+        } else {
+            hasFreshInsights = false
+        }
+
+        return DashboardRejectionSummary(
+            rejectedApplications: rejectedApplications.count,
+            loggedRejections: loggedRejections.count,
+            missingLogCount: missingLogCount,
+            topSignal: hasFreshInsights ? rejectionLearningSnapshot?.patternSignals.first : nil,
+            topRecoverySuggestion: hasFreshInsights ? rejectionLearningSnapshot?.recoverySuggestions.first : nil,
+            hasFreshInsights: hasFreshInsights
         )
     }
 
@@ -393,6 +483,45 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
             interviewingApplications: interviews,
             offeredApplications: offers,
             responseRate: responseRate
+        )
+    }
+
+    private func makeReferralSummary(for applications: [JobApplication]) -> DashboardReferralSummary {
+        let referredApplications = applications.filter(\.hasReceivedReferral)
+        let interviewingApplicationsWithReferral = referredApplications.filter { application in
+            switch application.status {
+            case .interviewing, .offered, .rejected:
+                return true
+            case .saved, .applied, .archived, .custom(_):
+                return false
+            }
+        }.count
+
+        let totalInterviewingApplications = applications.filter { application in
+            switch application.status {
+            case .interviewing, .offered, .rejected:
+                return true
+            case .saved, .applied, .archived, .custom(_):
+                return false
+            }
+        }.count
+
+        let receivedReferralAttempts = referredApplications.reduce(0) { partialResult, application in
+            partialResult + application.sortedReferralAttempts.filter { $0.status == .received }.count
+        }
+
+        let interviewReferralRate: Double
+        if totalInterviewingApplications == 0 {
+            interviewReferralRate = 0
+        } else {
+            interviewReferralRate = Double(interviewingApplicationsWithReferral) / Double(totalInterviewingApplications)
+        }
+
+        return DashboardReferralSummary(
+            applicationsWithReceivedReferral: referredApplications.count,
+            interviewingApplicationsWithReferral: interviewingApplicationsWithReferral,
+            receivedReferralAttempts: receivedReferralAttempts,
+            interviewReferralRate: interviewReferralRate
         )
     }
 
@@ -509,8 +638,8 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
     private func makeSalaryAnalytics(
         for applications: [JobApplication],
         baseCurrency: Currency
-    ) async -> (bins: [DashboardSalaryBin], averageExpectedComp: Double?, averageOfferedComp: Double?, fxUsedFallback: Bool, missingConversionCount: Int) {
-        var postedValues: [Double] = []
+    ) async -> (posted: [DashboardPay], averageExpectedComp: Double?, averageOfferedComp: Double?, fxUsedFallback: Bool, missingConversionCount: Int) {
+        var posted: [DashboardPay] = []
         var expectedValues: [Double] = []
         var offeredValues: [Double] = []
         var usedFallback = false
@@ -526,7 +655,7 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
                     on: application.submittedAt ?? application.updatedAt,
                     rateCache: &rateCache
                 ) {
-                    postedValues.append(conversion.amount)
+                    posted.append(DashboardPay(id: application.id, company: application.companyName, status: application.status, amount: conversion.amount))
                     usedFallback = usedFallback || conversion.usedFallback
                 } else {
                     missingConversionCount += 1
@@ -565,7 +694,7 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
         }
 
         return (
-            bins: salaryBins(from: postedValues, currency: baseCurrency),
+            posted: posted.sorted { $0.amount > $1.amount },
             averageExpectedComp: average(of: expectedValues),
             averageOfferedComp: average(of: offeredValues),
             fxUsedFallback: usedFallback,
@@ -612,30 +741,6 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: calendar.startOfDay(for: date))
-    }
-
-    private func salaryBins(from values: [Double], currency: Currency) -> [DashboardSalaryBin] {
-        guard let minValue = values.min(), let maxValue = values.max() else { return [] }
-        let binCount = min(6, max(1, values.count))
-
-        if minValue == maxValue {
-            let label = currency.format(Int(minValue.rounded()))
-            return [DashboardSalaryBin(label: label, lowerBound: minValue, upperBound: maxValue, count: values.count)]
-        }
-
-        let width = (maxValue - minValue) / Double(binCount)
-        return (0..<binCount).map { index in
-            let lower = minValue + (Double(index) * width)
-            let upper = index == binCount - 1 ? maxValue : lower + width
-            let count = values.filter { value in
-                if index == binCount - 1 {
-                    return value >= lower && value <= upper
-                }
-                return value >= lower && value < upper
-            }.count
-            let label = "\(currency.format(Int(lower.rounded()))) - \(currency.format(Int(upper.rounded())))"
-            return DashboardSalaryBin(label: label, lowerBound: lower, upperBound: upper, count: count)
-        }
     }
 
     private func midpoint(min: Int?, max: Int?) -> Int? {

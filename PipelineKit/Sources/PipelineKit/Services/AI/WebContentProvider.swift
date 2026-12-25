@@ -53,26 +53,31 @@ public final class BasicWebContentProvider: WebContentProvider {
         )
         request.timeoutInterval = 30
 
-        let (data, response): (Data, URLResponse)
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch {
-            AIParseDebugLogger.error(
-                "\(serviceName): network error fetching webpage: \(error.localizedDescription)."
-            )
-            throw AIServiceError.networkError(error)
-        }
-
-        if let httpResponse = response as? HTTPURLResponse {
-            AIParseDebugLogger.info(
-                "\(serviceName): webpage fetch status=\(httpResponse.statusCode) bytes=\(data.count)."
-            )
-
-            if !(200...299).contains(httpResponse.statusCode) {
-                throw AIServiceError.apiError(
-                    "Job URL returned HTTP \(httpResponse.statusCode)."
+        let (data, response) = try await AIRequestRetry.withRetry { () async throws -> (Data, URLResponse) in
+            let (d, r): (Data, URLResponse)
+            do {
+                (d, r) = try await URLSession.shared.data(for: request)
+            } catch {
+                AIParseDebugLogger.error(
+                    "\(serviceName): network error fetching webpage: \(error.localizedDescription)."
                 )
+                throw AIServiceError.networkError(error)
             }
+
+            if let httpResponse = r as? HTTPURLResponse {
+                AIParseDebugLogger.info(
+                    "\(serviceName): webpage fetch status=\(httpResponse.statusCode) bytes=\(d.count)."
+                )
+
+                if !(200...299).contains(httpResponse.statusCode) {
+                    // Prefix with [statusCode] so isRetryable can identify 5xx errors.
+                    throw AIServiceError.apiError(
+                        "[\(httpResponse.statusCode)] Job URL returned HTTP \(httpResponse.statusCode)."
+                    )
+                }
+            }
+
+            return (d, r)
         }
 
         guard let html = String(data: data, encoding: .utf8) else {
@@ -95,22 +100,9 @@ public final class BasicWebContentProvider: WebContentProvider {
         )
     }
 
+    /// Keeps paragraph and list breaks, since the text becomes the saved job description.
     public static func stripHTML(_ html: String) -> String {
-        var text = html
-
-        text = text.replacingOccurrences(of: "<script[^>]*>[\\s\\S]*?</script>", with: "", options: .regularExpression)
-        text = text.replacingOccurrences(of: "<style[^>]*>[\\s\\S]*?</style>", with: "", options: .regularExpression)
-        text = text.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-
-        text = text.replacingOccurrences(of: "&nbsp;", with: " ")
-        text = text.replacingOccurrences(of: "&amp;", with: "&")
-        text = text.replacingOccurrences(of: "&lt;", with: "<")
-        text = text.replacingOccurrences(of: "&gt;", with: ">")
-        text = text.replacingOccurrences(of: "&quot;", with: "\"")
-        text = text.replacingOccurrences(of: "&#39;", with: "'")
-
-        text = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = JobBoardText.plainText(fromHTML: html)
 
         if text.count > Constants.Limits.webContentMaxLength {
             text = String(text.prefix(Constants.Limits.webContentMaxLength))

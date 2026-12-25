@@ -15,18 +15,35 @@ final class FollowUpDrafterViewModel {
     var editableBody: String = ""
 
     private let application: JobApplication
+    private let followUpStep: FollowUpStep?
     private let settingsViewModel: SettingsViewModel
     private let modelContext: ModelContext?
 
     init(
         application: JobApplication,
         settingsViewModel: SettingsViewModel,
-        modelContext: ModelContext? = nil
+        modelContext: ModelContext? = nil,
+        followUpStep: FollowUpStep? = nil
     ) {
         self.application = application
+        self.followUpStep = followUpStep
         self.settingsViewModel = settingsViewModel
         self.modelContext = modelContext
+        if let followUpStep,
+           let subject = followUpStep.lastGeneratedSubject,
+           let body = followUpStep.lastGeneratedBody {
+            self.editableSubject = subject
+            self.editableBody = body
+            self.result = FollowUpEmailResult(subject: subject, body: body)
+        } else if followUpStep == nil, let last = Self.recent[application.id] {
+            self.editableSubject = last.subject
+            self.editableBody = last.body
+            self.result = last
+        }
     }
+
+    /// The last draft for each application, so opening the sheet again doesn't ask the AI again.
+    private static var recent: [UUID: FollowUpEmailResult] = [:]
 
     var hasResult: Bool { result != nil }
 
@@ -46,17 +63,16 @@ final class FollowUpDrafterViewModel {
 
     @MainActor
     func generate() async {
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        var (provider, model) = settingsViewModel.aiModel(for: .followUpDraft)
 
         guard !model.isEmpty else {
             error = "No AI model configured. Please check Settings."
             return
         }
 
-        let keys: [String]
+        let keys: [AIRoute]
         do {
-            keys = try settingsViewModel.apiKeys(for: provider)
+            keys = try settingsViewModel.aiRoutes(for: .followUpDraft)
         } catch {
             self.error = "Could not access API key. Please check Settings."
             return
@@ -85,11 +101,12 @@ final class FollowUpDrafterViewModel {
         let notes = notesContext()
 
         do {
-            let emailResult = try await settingsViewModel.withAPIKeyWaterfall(for: provider) { apiKey in
-                try await FollowUpDrafterService.generateFollowUp(
-                    provider: provider,
-                    apiKey: apiKey,
-                    model: model,
+            let emailResult = try await settingsViewModel.withAI(for: .followUpDraft) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await FollowUpDrafterService.generateFollowUp(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     company: application.companyName,
                     role: application.role,
                     stage: stage,
@@ -100,6 +117,8 @@ final class FollowUpDrafterViewModel {
             result = emailResult
             editableSubject = emailResult.subject
             editableBody = emailResult.body
+            Self.recent[application.id] = emailResult
+            try persistDraftIfNeeded(subject: emailResult.subject, body: emailResult.body)
             recordUsage(
                 feature: .followUpDraft,
                 provider: provider,
@@ -229,11 +248,262 @@ final class FollowUpDrafterViewModel {
             in: modelContext
         )
     }
+
+    @MainActor
+    private func persistDraftIfNeeded(subject: String, body: String) throws {
+        guard let followUpStep, let modelContext else { return }
+        try SmartFollowUpService.shared.recordGeneratedDraft(
+            subject: subject,
+            body: body,
+            for: followUpStep,
+            application: application,
+            in: modelContext
+        )
+    }
+}
+
+@Observable
+final class ReferralRequestViewModel {
+    var isLoading = false
+    var error: String?
+    var result: ReferralRequestDraftResult?
+    var editableSubject: String = ""
+    var editableBody: String = ""
+
+    private let application: JobApplication
+    private let importedConnection: ImportedNetworkConnection
+    private let settingsViewModel: SettingsViewModel
+    private let modelContext: ModelContext
+
+    init(
+        application: JobApplication,
+        importedConnection: ImportedNetworkConnection,
+        settingsViewModel: SettingsViewModel,
+        modelContext: ModelContext
+    ) {
+        self.application = application
+        self.importedConnection = importedConnection
+        self.settingsViewModel = settingsViewModel
+        self.modelContext = modelContext
+    }
+
+    var hasResult: Bool { result != nil }
+
+    var displayName: String {
+        importedConnection.linkedContact?.fullName ?? importedConnection.fullName
+    }
+
+    var relationship: String? {
+        importedConnection.linkedContact?.relationship
+    }
+
+    var targetEmail: String? {
+        importedConnection.linkedContact?.email ?? importedConnection.email
+    }
+
+    var canSendEmail: Bool {
+        targetEmail?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+    }
+
+    var mailtoURL: URL? {
+        guard let targetEmail else { return nil }
+        var components = URLComponents()
+        components.scheme = "mailto"
+        components.path = targetEmail
+        components.queryItems = [
+            URLQueryItem(name: "subject", value: editableSubject),
+            URLQueryItem(name: "body", value: editableBody)
+        ]
+        return components.url
+    }
+
+    @MainActor
+    func generate() async {
+        var (provider, model) = settingsViewModel.aiModel(for: .referralRequestDraft)
+
+        guard !model.isEmpty else {
+            error = "No AI model configured. Please check Settings."
+            return
+        }
+
+        let requestStartedAt = Date()
+        isLoading = true
+        error = nil
+        result = nil
+        defer { isLoading = false }
+
+        let notes = referralNotesContext()
+        let resumeJSON = (try? ResumeStoreService.currentMasterRevision(in: modelContext))?.rawJSON
+
+        do {
+            let draftResult = try await settingsViewModel.withAI(for: .referralRequestDraft) { route in
+                (provider, model) = (route.provider, route.model)
+                return try await ReferralRequestDrafterService.generateDraft(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
+                    company: application.companyName,
+                    role: application.role,
+                    contactName: displayName,
+                    contactCompany: importedConnection.companyName,
+                    relationship: relationship,
+                    resumeJSON: resumeJSON,
+                    notes: notes
+                )
+            }
+
+            result = draftResult
+            editableSubject = draftResult.subject
+            editableBody = draftResult.body
+            recordUsage(
+                feature: .referralRequestDraft,
+                provider: provider,
+                model: model,
+                usage: draftResult.usage,
+                status: .succeeded,
+                startedAt: requestStartedAt,
+                errorMessage: nil
+            )
+        } catch let keyError as SettingsViewModel.APIKeyValidationError {
+            error = keyError.localizedDescription
+            recordUsage(
+                feature: .referralRequestDraft,
+                provider: provider,
+                model: model,
+                usage: nil,
+                status: .failed,
+                startedAt: requestStartedAt,
+                errorMessage: keyError.localizedDescription
+            )
+        } catch let aiError as AIServiceError {
+            error = aiError.localizedDescription
+            recordUsage(
+                feature: .referralRequestDraft,
+                provider: provider,
+                model: model,
+                usage: nil,
+                status: .failed,
+                startedAt: requestStartedAt,
+                errorMessage: aiError.localizedDescription
+            )
+        } catch {
+            let message = "Failed to draft referral request: \(error.localizedDescription)"
+            self.error = message
+            recordUsage(
+                feature: .referralRequestDraft,
+                provider: provider,
+                model: model,
+                usage: nil,
+                status: .failed,
+                startedAt: requestStartedAt,
+                errorMessage: message
+            )
+        }
+    }
+
+    func copyToClipboard() {
+        let text = "Subject: \(editableSubject)\n\n\(editableBody)"
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
+    }
+
+    @MainActor
+    @discardableResult
+    func logSentReferral(at occurredAt: Date = Date()) throws -> ReferralAttempt {
+        let activityViewModel = ApplicationDetailViewModel()
+        let contact = importedConnection.linkedContact
+
+        try activityViewModel.saveActivity(
+            nil,
+            kind: .email,
+            occurredAt: occurredAt,
+            notes: "Referral outreach to \(displayName)",
+            contact: contact,
+            interviewStage: nil,
+            scheduledDurationMinutes: nil,
+            rating: nil,
+            emailSubject: normalized(editableSubject),
+            emailBodySnapshot: normalized(editableBody),
+            for: application,
+            context: modelContext
+        )
+
+        let activity = application.sortedActivities.first(where: {
+            $0.kind == .email &&
+            $0.occurredAt == occurredAt &&
+            $0.emailSubject == normalized(editableSubject)
+        })
+
+        return try ReferralAttemptService.createAttempt(
+            for: application,
+            importedConnection: importedConnection,
+            contact: contact,
+            subject: normalized(editableSubject),
+            body: normalized(editableBody),
+            status: .asked,
+            askedAt: occurredAt,
+            sentEmailActivity: activity,
+            in: modelContext
+        )
+    }
+
+    private func referralNotesContext() -> String {
+        var sections: [String] = []
+
+        if let relationship = importedConnection.linkedContact?.relationship,
+           !relationship.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            sections.append("Relationship Context:\n\(relationship)")
+        }
+
+        if let overview = application.overviewMarkdown?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !overview.isEmpty {
+            sections.append("Application Notes:\n\(overview)")
+        }
+
+        if let latestEmail = application.sortedActivities.first(where: { $0.kind == .email }),
+           let body = latestEmail.emailBodySnapshot ?? latestEmail.notes {
+            sections.append("Recent Outreach Notes:\n\(body)")
+        }
+
+        return sections.joined(separator: "\n\n")
+    }
+
+    private func recordUsage(
+        feature: AIUsageFeature,
+        provider: AIProvider,
+        model: String,
+        usage: AIUsageMetrics?,
+        status: AIUsageRequestStatus,
+        startedAt: Date,
+        errorMessage: String?
+    ) {
+        _ = try? AIUsageLedgerService.record(
+            feature: feature,
+            provider: provider,
+            model: model,
+            usage: usage,
+            status: status,
+            applicationID: application.id,
+            startedAt: startedAt,
+            finishedAt: Date(),
+            errorMessage: errorMessage,
+            in: modelContext
+        )
+    }
+
+    private func normalized(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
 }
 
 private struct CoverLetterGenerationContext {
-    let provider: AIProvider
-    let model: String
+    var provider: AIProvider
+    var model: String
     let jobDescription: String
     let notes: String
     let resumeSource: ResumeSourceSelection?
@@ -258,6 +528,8 @@ final class CoverLetterEditorViewModel {
     var editableClosingParagraph: String = ""
     var lastAutosavedAt: Date?
     var regeneratingTargets = Set<CoverLetterRegenerationTarget>()
+    /// The text was changed by hand, or came from an earlier visit and may have been.
+    private(set) var hasEdits = false
     #if os(macOS)
     var isExportingPDF = false
     #endif
@@ -322,22 +594,26 @@ final class CoverLetterEditorViewModel {
 
     func updateGreeting(_ text: String) {
         editableGreeting = text
+        hasEdits = true
         scheduleAutosave()
     }
 
     func updateHookParagraph(_ text: String) {
         editableHookParagraph = text
+        hasEdits = true
         scheduleAutosave()
     }
 
     func updateBodyParagraph(_ text: String, at index: Int) {
         guard editableBodyParagraphs.indices.contains(index) else { return }
         editableBodyParagraphs[index] = text
+        hasEdits = true
         scheduleAutosave()
     }
 
     func updateClosingParagraph(_ text: String) {
         editableClosingParagraph = text
+        hasEdits = true
         scheduleAutosave()
     }
 
@@ -347,7 +623,7 @@ final class CoverLetterEditorViewModel {
 
     @MainActor
     func generate() async {
-        guard let context = preflightContext(requireResumeSource: true) else { return }
+        guard var context = preflightContext(requireResumeSource: true) else { return }
 
         autosaveTask?.cancel()
         let requestStartedAt = Date()
@@ -357,11 +633,12 @@ final class CoverLetterEditorViewModel {
         defer { isLoading = false }
 
         do {
-            let result = try await settingsViewModel.withAPIKeyWaterfall(for: context.provider) { apiKey in
-                try await CoverLetterGenerationService.generateCoverLetter(
-                    provider: context.provider,
-                    apiKey: apiKey,
-                    model: context.model,
+            let result = try await settingsViewModel.withAI(for: .coverLetterDraft) { route in
+                (context.provider, context.model) = (route.provider, route.model)
+                return try await CoverLetterGenerationService.generateCoverLetter(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     tone: editableTone,
                     company: application.companyName,
                     role: application.role,
@@ -427,7 +704,7 @@ final class CoverLetterEditorViewModel {
 
     @MainActor
     func regenerateSection(_ target: CoverLetterRegenerationTarget) async {
-        guard let context = preflightContext(requireResumeSource: true),
+        guard var context = preflightContext(requireResumeSource: true),
               let currentDraft = currentDraftResult(for: target)
         else {
             return
@@ -458,11 +735,12 @@ final class CoverLetterEditorViewModel {
         }
 
         do {
-            let result = try await settingsViewModel.withAPIKeyWaterfall(for: context.provider) { apiKey in
-                try await CoverLetterGenerationService.regenerateSection(
-                    provider: context.provider,
-                    apiKey: apiKey,
-                    model: context.model,
+            let result = try await settingsViewModel.withAI(for: .coverLetterDraft) { route in
+                (context.provider, context.model) = (route.provider, route.model)
+                return try await CoverLetterGenerationService.regenerateSection(
+                    provider: route.provider,
+                    apiKey: route.apiKey,
+                    model: route.model,
                     tone: editableTone,
                     section: section,
                     paragraphIndex: paragraphIndex,
@@ -632,6 +910,7 @@ final class CoverLetterEditorViewModel {
         editableHookParagraph = result.hookParagraph
         editableBodyParagraphs = result.bodyParagraphs
         editableClosingParagraph = result.closingParagraph
+        hasEdits = false
     }
 
     private func applyRegeneratedSection(_ result: CoverLetterSectionRegenerationResult) {
@@ -655,6 +934,7 @@ final class CoverLetterEditorViewModel {
         editableHookParagraph = draft.hookParagraph
         editableBodyParagraphs = draft.bodyParagraphs
         editableClosingParagraph = draft.closingParagraph
+        hasEdits = hasResult
     }
 
     private func scheduleAutosave() {
@@ -751,15 +1031,14 @@ final class CoverLetterEditorViewModel {
             return nil
         }
 
-        let provider = settingsViewModel.selectedAIProvider
-        let model = settingsViewModel.preferredModel(for: provider)
+        let (provider, model) = settingsViewModel.aiModel(for: .coverLetterDraft)
         guard !model.isEmpty else {
             error = "No AI model configured. Please check Settings."
             return nil
         }
 
         do {
-            let keys = try settingsViewModel.apiKeys(for: provider)
+            let keys = try settingsViewModel.aiRoutes(for: .coverLetterDraft)
             guard !keys.isEmpty else {
                 error = "API key not configured for \(provider.rawValue). Please check Settings."
                 return nil

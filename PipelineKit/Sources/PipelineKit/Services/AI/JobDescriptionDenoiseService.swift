@@ -11,6 +11,9 @@ public struct JobDescriptionDenoiseResult: Sendable, Equatable {
 }
 
 public enum JobDescriptionDenoiseService {
+    /// The reply replaces the saved description, so a longer text is refused rather than cut short.
+    static let maxDescriptionLength = Constants.Limits.maxJobDescriptionLength
+
     public static func denoiseDescription(
         provider: AIProvider,
         apiKey: String,
@@ -21,6 +24,9 @@ public enum JobDescriptionDenoiseService {
         guard !trimmedDescription.isEmpty else {
             throw AIServiceError.parsingError("Job description is empty.")
         }
+        guard trimmedDescription.count <= maxDescriptionLength else {
+            throw AIServiceError.apiError("This description is too long to clean up in one go. Delete the parts you don't need, then try again.")
+        }
 
         let response = try await AICompletionClient.completeWithUsage(
             provider: provider,
@@ -28,7 +34,7 @@ public enum JobDescriptionDenoiseService {
             model: model,
             systemPrompt: AIServicePrompts.jobDescriptionDenoisePrompt,
             userPrompt: AIServicePrompts.jobDescriptionDenoiseUserPrompt(
-                description: String(trimmedDescription.prefix(8_000))
+                description: trimmedDescription
             )
         )
 

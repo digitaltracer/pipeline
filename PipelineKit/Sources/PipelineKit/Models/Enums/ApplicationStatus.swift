@@ -61,11 +61,11 @@ public enum ApplicationStatus: Codable, CaseIterable, Identifiable, Hashable, Se
     #if canImport(SwiftUI)
     public var color: Color {
         switch self {
-        case .saved: return .gray
-        case .applied: return .blue
-        case .interviewing: return .orange
-        case .offered: return .green
-        case .rejected: return .red
+        case .saved: return Color(red: 0.580, green: 0.639, blue: 0.722)        // #94A3B8
+        case .applied: return Color(red: 0.231, green: 0.510, blue: 0.965)      // #3B82F6
+        case .interviewing: return Color(red: 0.961, green: 0.620, blue: 0.043) // #F59E0B
+        case .offered: return Color(red: 0.133, green: 0.773, blue: 0.369)      // #22C55E
+        case .rejected: return Color(red: 0.937, green: 0.267, blue: 0.267)     // #EF4444
         case .archived: return .secondary
         case .custom: return .purple
         }

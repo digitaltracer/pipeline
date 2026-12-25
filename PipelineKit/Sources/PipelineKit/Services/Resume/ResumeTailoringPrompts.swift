@@ -31,6 +31,11 @@ public enum ResumeTailoringPrompts {
     - Summary must be at most 80 words.
     - Each responsibility/project bullet must be at most 32 words.
     - Do not produce long paragraphs; prefer compact phrasing.
+    - Preserve and emphasize quantified achievements (numbers, percentages, dollar amounts) from the original resume.
+    - Prioritize tailoring to "required" qualifications over "preferred" or "nice-to-have" ones.
+    - Start each responsibility or project bullet with a strong action verb (Led, Designed, Reduced, Scaled, Implemented, Delivered, Optimized, Architected).
+    - When rewriting experience bullets, preserve the original achievement and reframe the context to match the target role's language.
+    - Integrate target-role keywords naturally into achievement bullets rather than appending them to a skills list.
     - Use valid JSON pointer paths.
     - Output raw JSON only. No markdown, no prose.
     """
@@ -62,6 +67,7 @@ public enum ResumeTailoringPrompts {
     - Keep each reason under 12 words.
     - Summary must be at most 80 words.
     - Each responsibility/project bullet must be at most 32 words.
+    - Start each bullet with a strong action verb. Preserve quantified achievements.
     - Do not copy long original text into beforeValue. Use null if original value is long (>120 chars).
     - Keep sectionGaps to at most 5 short items.
     - Output raw JSON only. No markdown, no prose.
@@ -210,6 +216,48 @@ public enum ResumeTailoringPrompts {
         Resume JSON:
         \(resumeJSON)
         """
+    }
+
+    // MARK: - Skill Bullet Drafting
+
+    public static let skillBulletDraftSystemPrompt = """
+    You are a resume writing assistant. Write exactly one resume responsibility bullet point.
+    Rules:
+    - Match the length, tone, and style of the existing responsibilities provided. If existing bullets average 20 words, write ~20 words. If they average 30 words, write ~30 words.
+    - Start with a strong action verb (Led, Designed, Built, Implemented, Optimized, Delivered, Scaled, Architected, Developed, Integrated, Deployed, Automated, Migrated, Configured).
+    - Integrate the target skill naturally into an achievement statement.
+    - Include a quantified result if plausible (percentage, count, dollar amount).
+    - Output only the bullet text. No quotes, no markdown, no explanation, no leading dash or bullet marker.
+    """
+
+    public static func skillBulletDraftUserPrompt(
+        skillName: String,
+        jobTitle: String,
+        company: String,
+        existingResponsibilities: [String],
+        jobDescription: String? = nil
+    ) -> String {
+        var prompt = """
+        Skill to evidence: \(skillName)
+        Role: \(jobTitle) at \(company)
+        """
+
+        if !existingResponsibilities.isEmpty {
+            let bullets = existingResponsibilities
+                .prefix(6)
+                .map { "- \($0)" }
+                .joined(separator: "\n")
+            prompt += "\n\nExisting responsibilities for context and tone matching:\n\(bullets)"
+        }
+
+        if let jobDescription,
+           !jobDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let truncated = String(jobDescription.prefix(2000))
+            prompt += "\n\nTarget job description:\n\(truncated)"
+        }
+
+        prompt += "\n\nWrite one responsibility bullet that demonstrates the skill above within this role."
+        return prompt
     }
 
     private static func encodedPatch(_ patch: ResumePatch) -> String {

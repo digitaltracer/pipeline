@@ -10,15 +10,24 @@ struct MainView: View {
     @Query private var applications: [JobApplication]
     @Query private var contacts: [Contact]
     @Query(sort: \ResumeMasterRevision.createdAt, order: .reverse) private var resumeRevisions: [ResumeMasterRevision]
+    @Query(filter: #Predicate<CompanyProfile> { $0.isWatched == true }) private var watchedCompanies: [CompanyProfile]
     @Environment(\.colorScheme) private var colorScheme
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettingsWindow
+    #endif
 
     @Binding var selectedDestination: MainDestination
     @Binding var selectedApplication: JobApplication?
     @Binding var selectedContact: Contact?
     @Binding var showingAddApplication: Bool
     @Binding var showingAddContact: Bool
+    @Binding var showingSettings: Bool
+    @Binding var settingsEntryPoint: SettingsEntryPoint
     @Binding var searchText: String
     @Bindable var settingsViewModel: SettingsViewModel
+    let onboardingStore: OnboardingStore
+    let onboardingProgress: OnboardingProgress
+    let onOnboardingAction: (OnboardingAction) -> Void
     var pendingNotificationOpenRequest: NotificationOpenRequest? = nil
     var onHandledNotificationOpenRequest: (() -> Void)? = nil
 
@@ -35,14 +44,17 @@ struct MainView: View {
     }
 
     @State private var viewModel = ApplicationListViewModel()
+    @State private var openMenu: PipelineMenu?
     @State private var contactsViewModel = ContactsListViewModel()
-    @State private var showingSettings = false
     @State private var viewMode: ViewMode = .grid
+    /// Whether the window is too narrow for the sidebar's names beside the other columns.
+    @State private var usesRail = false
+    @State private var windowWidth: CGFloat = 0
 #if os(macOS)
     @State private var escapeKeyMonitor: Any?
 #endif
 
-    private var currentApplicationFilter: SidebarFilter {
+    private var currentApplicationFilter: PipelineFilter {
         selectedDestination.applicationFilter ?? .all
     }
 
@@ -63,15 +75,6 @@ struct MainView: View {
             return settingsViewModel.shouldIncludeInAllApplications
         }
         return { _ in true }
-    }
-
-    private var filteredCount: Int {
-        viewModel.filterApplications(
-            applications,
-            currentResumeRevisionID: currentResumeRevision?.id,
-            matchPreferences: settingsViewModel.jobMatchPreferences,
-            includeInAllApplications: allApplicationsInclusionRule
-        ).count
     }
 
     private var filteredApplications: [JobApplication] {
@@ -100,32 +103,43 @@ struct MainView: View {
         }.count
     }
 
-    private var jobMatchRefreshToken: String {
-        let applicationToken = applications.map { application in
-            let assessmentUpdatedAt = application.matchAssessment?.updatedAt.timeIntervalSinceReferenceDate ?? 0
-            return "\(application.id.uuidString)-\(application.updatedAt.timeIntervalSinceReferenceDate)-\(assessmentUpdatedAt)"
-        }.joined(separator: "|")
-        return "\(currentResumeRevision?.id.uuidString ?? "none")|\(settingsViewModel.jobMatchPreferences.fingerprint)|\(applicationToken)"
-    }
-
-    private var filteredContacts: [Contact] {
+    private var filteredContactRows: [ContactRow] {
         contactsViewModel.filterContacts(contacts)
     }
 
-    private var upcomingItems: [UpcomingItem] {
-        UpcomingItem.build(from: applications, searchText: searchText)
+    /// Changes when a save, a job URL (including extension saves) or a watchlist edit could change the Discover badge.
+    private var discoverBadgeToken: String {
+        let savedKeys = applications.compactMap(\.discoverySourceKey).sorted().joined(separator: ",")
+        let watchedKeys = watchedCompanies.compactMap { $0.jobBoardReference?.key }.sorted().joined(separator: ",")
+        let jobURLs = Set(applications.compactMap(\.jobURL)).hashValue
+        return "\(DiscoveryCoordinator.shared.inboxRevision)|\(savedKeys)|\(watchedKeys)|\(jobURLs)"
     }
 
-    private var pendingDueItemCount: Int {
-        UpcomingItem.build(from: applications).count
+    private var offeredApplications: [JobApplication] {
+        applications.filter { $0.status == .offered }
+    }
+
+    /// Things to do now, the count beside Today in the sidebar.
+    private var todayCount: Int {
+        TodayAgenda(
+            applications: applications,
+            searchText: "",
+            dailyTarget: settingsViewModel.applyQueueDailyTarget,
+            currentResumeRevisionID: currentResumeRevision?.id,
+            matchPreferences: settingsViewModel.jobMatchPreferences
+        ).doNow.count
     }
 
     private var shouldShowApplicationDetail: Bool {
-        (isApplicationsDestination || selectedDestination == .upcoming) && selectedApplication != nil
+        (isApplicationsDestination || selectedDestination == .today) && selectedApplication != nil
     }
 
     private var shouldShowContactDetail: Bool {
         selectedDestination == .contacts && selectedContact != nil
+    }
+
+    private func updateRail() {
+        usesRail = windowWidth < 200 + 520 + (shouldShowDetailColumn ? Constants.Detail.minWidth : 0)
     }
 
     private var shouldShowDetailColumn: Bool {
@@ -135,28 +149,38 @@ struct MainView: View {
     @ViewBuilder
     private var contentColumn: some View {
         switch selectedDestination {
-        case .dashboard:
-            DashboardView(settingsViewModel: settingsViewModel)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        case .weeklyDigest:
-            WeeklyDigestView(
+        case .today:
+            todayColumn
+        case .insights(let tab):
+            InsightsView(tab: Binding(get: { tab }, set: { selectedDestination = .insights($0) })) { tab, page in
+                insightsContent(tab, page: page)
+            }
+        case .discover:
+            DiscoverView(
                 settingsViewModel: settingsViewModel,
                 onOpenApplication: { application in
                     selectedDestination = .applications(.all)
                     selectedApplication = application
                 },
-                highlightedDigestID: pendingNotificationOpenRequest?.weeklyDigestSnapshotID,
-                onHandledNotificationOpenRequest: onHandledNotificationOpenRequest
+                onOpenSettings: {
+                    settingsEntryPoint = .searchProfile
+                    showingSettings = true
+                }
             )
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        case .upcoming:
-            upcomingColumn
+        case .offerComparison:
+            OfferComparisonWorkspaceView(settingsViewModel: settingsViewModel)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        case .resume:
-            ResumeWorkspaceView()
+        case .resume, .toolkit:
+            ResumeWorkspaceView(
+                onboardingProgress: onboardingProgress,
+                onOnboardingAction: onOnboardingAction,
+                onHideOnboardingGuidance: {
+                    onboardingStore.muteGuidance()
+                }
+            )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        case .costCenter:
-            CostCenterView()
+        case .prep:
+            PrepWorkspaceView(settingsViewModel: settingsViewModel)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         case .contacts:
             contactsColumn
@@ -165,133 +189,241 @@ struct MainView: View {
         }
     }
 
-    private var applicationsColumn: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(currentApplicationFilter.displayName)
-                    .font(.title2)
-                    .fontWeight(.semibold)
-
-                Text("\(filteredCount) application\(filteredCount == 1 ? "" : "s")")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-
-                Spacer()
-
-                if staleMatchCount > 0 {
-                    Button("Refresh \(staleMatchCount) Stale Score\(staleMatchCount == 1 ? "" : "s")") {
-                        Task {
-                            await JobMatchScoringCoordinator.shared.refreshAllStaleApplications(
-                                applications,
-                                modelContext: modelContext,
-                                settingsViewModel: settingsViewModel
-                            )
-                        }
-                    }
-                    .buttonStyle(.bordered)
+    @ViewBuilder
+    private func insightsContent(_ tab: InsightsTab, page: InsightsPageContext) -> some View {
+        switch tab {
+        case .search:
+            InsightsSearchView(
+                settingsViewModel: settingsViewModel,
+                context: page,
+                onboardingProgress: onboardingProgress,
+                onOnboardingAction: onOnboardingAction,
+                onHideOnboardingGuidance: {
+                    onboardingStore.muteGuidance()
                 }
-            }
-            .padding(.horizontal)
-            .padding(.top, 20)
-            .padding(.bottom, 12)
-
-            StatsBarView(
-                stats: viewModel.calculateStats(from: applications),
-                isDetailPanelOpen: selectedApplication != nil
             )
-            .padding(.horizontal)
-            .padding(.bottom, 12)
+        case .thisWeek:
+            WeeklyDigestView(
+                settingsViewModel: settingsViewModel,
+                onOpenApplication: { application in
+                    selectedDestination = .applications(.all)
+                    selectedApplication = application
+                },
+                onOpenNotificationSettings: {
+                    settingsEntryPoint = .notifications
+                    showingSettings = true
+                },
+                highlightedDigestID: pendingNotificationOpenRequest?.weeklyDigestSnapshotID,
+                onHandledNotificationOpenRequest: onHandledNotificationOpenRequest
+            )
+        }
+    }
 
-            SearchBar(text: $searchText, placeholder: "Search by company, role, or location...")
-                .padding(.horizontal)
-                .padding(.bottom, 12)
-
-            Divider()
-                .overlay(DesignSystem.Colors.divider(colorScheme))
+    private var applicationsColumn: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            pipelineHeader
+                .padding(.horizontal, 28)
+                .padding(.top, 26)
+                .padding(.bottom, viewMode == .kanban ? DesignSystem.Spacing.md : 0)
 
             switch viewMode {
             case .grid:
                 ApplicationListView(
-                    applications: filteredApplications,
+                    sections: viewModel.sections(
+                        for: filteredApplications,
+                        currentResumeRevisionID: currentResumeRevision?.id,
+                        preferences: settingsViewModel.jobMatchPreferences
+                    ),
+                    listViewModel: viewModel,
                     selectedApplication: $selectedApplication,
                     searchText: $searchText,
                     currentResumeRevisionID: currentResumeRevision?.id,
-                    matchPreferences: settingsViewModel.jobMatchPreferences
+                    matchPreferences: settingsViewModel.jobMatchPreferences,
+                    onboardingProgress: onboardingProgress,
+                    onOnboardingAction: onOnboardingAction,
+                    onHideOnboardingGuidance: {
+                        onboardingStore.muteGuidance()
+                    },
+                    onScore: { applications in
+                        for application in applications {
+                            await JobMatchScoringCoordinator.shared.refresh(
+                                application: application,
+                                modelContext: modelContext,
+                                settingsViewModel: settingsViewModel,
+                                force: true
+                            )
+                        }
+                    }
                 )
             case .kanban:
                 KanbanBoardView(
                     applications: filteredApplications,
                     selectedApplication: $selectedApplication,
                     currentResumeRevisionID: currentResumeRevision?.id,
-                    matchPreferences: settingsViewModel.jobMatchPreferences
+                    matchPreferences: settingsViewModel.jobMatchPreferences,
+                    onboardingProgress: onboardingProgress,
+                    onOnboardingAction: onOnboardingAction,
+                    onHideOnboardingGuidance: {
+                        onboardingStore.muteGuidance()
+                    }
                 )
+                .padding(.horizontal, 12)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(DesignSystem.Colors.contentBackground(colorScheme))
+        .background(DesignSystem.Colors.surface)
+        .popMenu($openMenu, items: { pipelineMenus.items(for: $0) })
+        .onChange(of: viewMode) { openMenu = nil }
+        .onDisappear { openMenu = nil }
+    }
+
+    private var pipelineTabs: PipelineTabs.Model {
+        PipelineTabs.Model(
+            selection: currentApplicationFilter,
+            counts: viewModel.statusCounts(from: applications, includeInAllApplications: allApplicationsInclusionRule),
+            extraStatuses: viewModel.extraStatuses(in: applications),
+            onSelect: { selectedDestination = .applications($0) }
+        )
+    }
+
+    private var pipelineMenus: PipelineMenus {
+        PipelineMenus(
+            listViewModel: viewModel,
+            settingsViewModel: settingsViewModel,
+            tabs: pipelineTabs,
+            scoreCounts: {
+                viewModel.scoreCounts(
+                    in: applications,
+                    currentResumeRevisionID: currentResumeRevision?.id,
+                    matchPreferences: settingsViewModel.jobMatchPreferences,
+                    includeInAllApplications: allApplicationsInclusionRule
+                )
+            },
+            staleCount: staleMatchCount,
+            onRefreshStale: {
+                Task {
+                    await JobMatchScoringCoordinator.shared.refreshAllStaleApplications(
+                        applications,
+                        modelContext: modelContext,
+                        settingsViewModel: settingsViewModel
+                    )
+                }
+            },
+            open: $openMenu
+        )
+    }
+
+    private var pipelineHeader: some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+            HStack(spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("Pipeline").typography(.title).foregroundStyle(DesignSystem.Colors.ink)
+                    if viewMode == .kanban {
+                        Text("Drag a card to change its stage").typography(.footnote).foregroundStyle(DesignSystem.Colors.ink2).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: DesignSystem.Spacing.sm)
+                if viewMode == .kanban {
+                    PipelineMenuButtons(listViewModel: viewModel, open: $openMenu, showsGroup: false)
+                }
+                InsetField(icon: .search, prompt: "Search", text: $searchText)
+                    .frame(minWidth: 120, maxWidth: 230)
+                    .help("Search company, role or place")
+                SegmentedControl(
+                    selection: Binding(
+                        get: { viewMode },
+                        set: { mode in
+                            if mode == .kanban, !isKanbanAvailable { selectedDestination = .applications(.all) }
+                            viewMode = mode
+                        }
+                    ),
+                    options: [(ViewMode.grid, "List"), (ViewMode.kanban, "Board")]
+                )
+                .frame(width: 132)
+            }
+            if viewMode == .grid {
+                HStack(spacing: DesignSystem.Spacing.md) {
+                    PipelineTabs(model: pipelineTabs, open: $openMenu)
+                    PipelineMenuButtons(listViewModel: viewModel, open: $openMenu)
+                        .padding(.trailing, -10)
+                }
+                .overlay(alignment: .bottom) { Hairline() }
+            }
+        }
     }
 
     private var contactsColumn: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Contacts")
-                    .font(.title2)
-                    .fontWeight(.semibold)
-
-                Text("\(filteredContacts.count) contact\(filteredContacts.count == 1 ? "" : "s")")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-
-                Spacer()
+            VStack(alignment: .leading, spacing: 12) {
+                MacPageHeader(title: "Contacts", detail: ContactsFormat.countLine(
+                    total: filteredContactRows.count,
+                    live: filteredContactRows.filter { ContactsFormat.isLive($0.contact) }.count
+                )) {
+                    Button { showingAddContact = true } label: {
+                        HStack(spacing: 6) {
+                            Icon(.addContact, size: 14)
+                            Text("New contact")
+                        }
+                    }
+                    .buttonStyle(.quiet)
+                    .help("New contact")
+                }
+                InsetField(icon: .search, prompt: "Search name, company or role", text: $searchText)
             }
-            .padding(.horizontal)
-            .padding(.top, 20)
-            .padding(.bottom, 12)
-
-            SearchBar(text: $searchText, placeholder: "Search by name, company, or email...")
-                .padding(.horizontal)
-                .padding(.bottom, 12)
-
-            Divider()
-                .overlay(DesignSystem.Colors.divider(colorScheme))
+            .padding(.horizontal, MacPage.margin)
+            .padding(.top, MacPage.top)
+            .padding(.bottom, 8)
 
             ContactsListView(
-                contacts: filteredContacts,
+                rows: filteredContactRows,
                 selectedContact: $selectedContact,
                 searchText: $searchText,
                 onAddContact: {
                     showingAddContact = true
                 }
             )
+            .task(id: contactsViewModel.searchText) {
+                try? await Task.sleep(for: .milliseconds(150))
+                if !Task.isCancelled {
+                    contactsViewModel.debouncedSearchText = contactsViewModel.searchText
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(DesignSystem.Colors.contentBackground(colorScheme))
+        .background(DesignSystem.Colors.surface)
     }
 
-    private var upcomingColumn: some View {
-        UpcomingView(
-            items: upcomingItems,
+    private var todayColumn: some View {
+        TodayView(
+            applications: applications,
             selectedApplication: $selectedApplication,
-            searchText: $searchText
+            searchText: $searchText,
+            settingsViewModel: settingsViewModel,
+            currentResumeRevisionID: currentResumeRevision?.id,
+            highlightApplyQueue: pendingNotificationOpenRequest?.kind == .applyQueue,
+            onOpenThisWeek: { selectedDestination = .insights(.thisWeek) },
+            onAddApplication: { showingAddApplication = true },
+            onOpenDiscover: { selectedDestination = .discover }
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(DesignSystem.Colors.contentBackground(colorScheme))
     }
 
     private var sidebarColumn: some View {
         SidebarView(
             selectedDestination: $selectedDestination,
             showingAddApplication: $showingAddApplication,
-            showingAddContact: $showingAddContact,
             showingSettings: $showingSettings,
-            statusCounts: viewModel.statusCounts(
+            settingsEntryPoint: $settingsEntryPoint,
+            pipelineCount: viewModel.statusCounts(
                 from: applications,
                 includeInAllApplications: allApplicationsInclusionRule
-            ),
-            upcomingCount: pendingDueItemCount,
-            settingsViewModel: settingsViewModel
+            )[.all] ?? 0,
+            todayCount: todayCount,
+            discoverCount: DiscoveryCoordinator.shared.newPostingCount,
+            offeredCount: offeredApplications.count
         )
-        .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
+        .toolbar(removing: onboardingStore.isPresentingIntro || usesRail ? .sidebarToggle : nil)
+        .navigationSplitViewColumnWidth(min: usesRail ? SidebarMetrics.railWidth : 200, ideal: usesRail ? SidebarMetrics.railWidth : 232, max: usesRail ? SidebarMetrics.railWidth : 280)
     }
 
     @ViewBuilder
@@ -310,8 +442,10 @@ struct MainView: View {
                 pendingNotificationOpenRequest: pendingNotificationOpenRequest,
                 onHandledNotificationOpenRequest: onHandledNotificationOpenRequest
             )
-            .navigationSplitViewColumnWidth(min: 360, ideal: 460)
-            .background(DesignSystem.Colors.contentBackground(colorScheme))
+            .navigationSplitViewColumnWidth(min: Constants.Detail.minWidth, ideal: Constants.Detail.idealWidth)
+            .background {
+                DesignSystem.Colors.ground.ignoresSafeArea()
+            }
         } else if shouldShowContactDetail, let contact = selectedContact {
             ContactDetailView(
                 contact: contact,
@@ -324,8 +458,10 @@ struct MainView: View {
                     selectedContact = nil
                 }
             )
-            .navigationSplitViewColumnWidth(min: 360, ideal: 460)
-            .background(DesignSystem.Colors.contentBackground(colorScheme))
+            .navigationSplitViewColumnWidth(min: Constants.Detail.minWidth, ideal: Constants.Detail.idealWidth)
+            .background {
+                DesignSystem.Colors.ground.ignoresSafeArea()
+            }
         }
     }
 
@@ -333,7 +469,6 @@ struct MainView: View {
         contentColumn
             .navigationSplitViewColumnWidth(min: 520, ideal: 720)
             .navigationTitle("")
-            .toolbar { mainToolbarContent }
     }
 
     var body: some View {
@@ -354,6 +489,8 @@ struct MainView: View {
                 }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0; updateRail() }
+        .onChange(of: shouldShowDetailColumn) { updateRail() }
         .sheet(isPresented: $showingAddApplication) {
             AddApplicationView(
                 settingsViewModel: settingsViewModel,
@@ -361,16 +498,17 @@ struct MainView: View {
                     showingAddApplication = false
                     Task {
                         try? await Task.sleep(for: .milliseconds(250))
+                        settingsEntryPoint = .aiProvider
                         showingSettings = true
                     }
+                },
+                onReplayOnboarding: {
+                    onOnboardingAction(.replayTour)
                 }
             )
         }
         .sheet(isPresented: $showingAddContact) {
             ContactEditorView()
-        }
-        .sheet(isPresented: $showingSettings) {
-            SettingsView(viewModel: settingsViewModel, isPresentedInSheet: true)
         }
         .onChange(of: searchText) { _, newValue in
             viewModel.searchText = newValue
@@ -381,7 +519,7 @@ struct MainView: View {
                 viewModel.selectedFilter = filter
             }
             enforceViewModeAvailability()
-            if newValue.applicationFilter == nil && newValue != .upcoming {
+            if newValue.applicationFilter == nil && newValue != .today {
                 closeSelectedApplication()
             }
             if newValue != .contacts {
@@ -393,6 +531,15 @@ struct MainView: View {
             guard selectedApplication != nil else { return }
             closeSelectedApplication()
         }
+        .onChange(of: showingSettings) { _, isShowing in
+            guard isShowing else { return }
+            if let pane = settingsEntryPoint.pane { SettingsRouter.shared.pane = pane }
+            #if os(macOS)
+            openSettingsWindow()
+            #endif
+            showingSettings = false
+            settingsEntryPoint = .root
+        }
         .onAppear {
             viewModel.searchText = searchText
             viewModel.selectedFilter = currentApplicationFilter
@@ -402,12 +549,8 @@ struct MainView: View {
             installEscapeKeyMonitor()
 #endif
         }
-        .task(id: jobMatchRefreshToken) {
-            await JobMatchScoringCoordinator.shared.processEligibleApplications(
-                applications,
-                modelContext: modelContext,
-                settingsViewModel: settingsViewModel
-            )
+        .task(id: discoverBadgeToken) {
+            _ = DiscoveryCoordinator.shared.reloadInbox(sharedContext: modelContext)
         }
 #if os(macOS)
         .onDisappear {
@@ -416,77 +559,19 @@ struct MainView: View {
 #endif
     }
 
-    @ToolbarContentBuilder
-    private var mainToolbarContent: some ToolbarContent {
-#if os(macOS)
-        ToolbarItem(placement: .navigation) {
-            Button {
-                withAnimation {
-                    cycleTheme()
-                }
-            } label: {
-                Image(systemName: settingsViewModel.appearanceMode.icon)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.secondary)
-                    .frame(minWidth: 32)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-            }
-            .buttonStyle(.plain)
-            .toolbarHandCursor()
-            .help("Change appearance")
-        }
-#endif
-        if isApplicationsDestination {
-            ToolbarItem(placement: .automatic) {
-                Picker("View", selection: $viewMode) {
-                    ForEach(availableViewModes, id: \.self) { mode in
-                        Label(mode.rawValue, systemImage: mode.icon).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .toolbarHandCursor()
-            }
-            ToolbarItem(placement: .automatic) {
-                Picker("Sort", selection: $viewModel.sortOrder) {
-                    ForEach(ApplicationListViewModel.SortOrder.allCases, id: \.self) { order in
-                        Text(order.rawValue).tag(order)
-                    }
-                }
-                .pickerStyle(.menu)
-                .toolbarHandCursor()
-                .padding(.horizontal, 6)
-            }
-            ToolbarItem(placement: .automatic) {
-                Picker("Score Filter", selection: $viewModel.matchScoreFilter) {
-                    ForEach(ApplicationListViewModel.MatchScoreFilter.allCases, id: \.self) { filter in
-                        Text(filter.rawValue).tag(filter)
-                    }
-                }
-                .pickerStyle(.menu)
-                .toolbarHandCursor()
-            }
-        }
-        ToolbarItem(placement: .primaryAction) {
-            Button {
-                if selectedDestination == .contacts {
-                    showingAddContact = true
-                } else if isApplicationsDestination {
-                    showingAddApplication = true
-                }
-            } label: {
-                Image(systemName: selectedDestination == .contacts ? "person.badge.plus" : "plus")
-            }
-            .disabled(!(selectedDestination == .contacts || isApplicationsDestination))
-        }
-    }
-
 #if os(macOS)
     private func installEscapeKeyMonitor() {
         guard escapeKeyMonitor == nil else { return }
         escapeKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.keyCode == 53 else { return event }
+            // An open menu handles its own Escape.
+            guard event.keyCode == 53, openMenu == nil else { return event }
+            if onboardingStore.isPresentingIntro {
+                onboardingStore.skipIntro()
+                return nil
+            }
             guard !showingAddApplication, !showingAddContact, !showingSettings else { return event }
+            // Any sheet in front, such as the import review, handles its own Escape.
+            if let window = event.window, window.sheetParent != nil || window.attachedSheet != nil { return event }
 
             if selectedApplication != nil {
                 closeSelectedApplication()
@@ -509,17 +594,6 @@ struct MainView: View {
     }
 #endif
 
-    private func cycleTheme() {
-        switch settingsViewModel.appearanceMode {
-        case .system:
-            settingsViewModel.appearanceMode = .light
-        case .light:
-            settingsViewModel.appearanceMode = .dark
-        case .dark:
-            settingsViewModel.appearanceMode = .system
-        }
-    }
-
     private func closeSelectedApplication() {
         selectedApplication = nil
     }
@@ -532,235 +606,6 @@ struct MainView: View {
         if viewMode == .kanban && !isKanbanAvailable {
             viewMode = .grid
         }
-    }
-}
-
-struct UpcomingView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Environment(\.colorScheme) private var colorScheme
-
-    let items: [UpcomingItem]
-    @Binding var selectedApplication: JobApplication?
-    @Binding var searchText: String
-
-    @State private var editingTask: ApplicationTask?
-    @State private var actionErrorMessage: String?
-
-    private let viewModel = ApplicationDetailViewModel()
-
-    private var sections: [UpcomingSection] {
-        UpcomingSection.allCases.compactMap { section in
-            let sectionItems = items.filter { $0.section == section }
-            return sectionItems.isEmpty ? nil : section
-        }
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Upcoming")
-                    .font(.title2)
-                    .fontWeight(.semibold)
-
-                Text("\(items.count) due item\(items.count == 1 ? "" : "s")")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-
-                Spacer()
-            }
-            .padding(.horizontal)
-            .padding(.top, 20)
-            .padding(.bottom, 12)
-
-            SearchBar(text: $searchText, placeholder: "Search tasks, companies, or roles...")
-                .padding(.horizontal)
-                .padding(.bottom, 12)
-
-            Divider()
-                .overlay(DesignSystem.Colors.divider(colorScheme))
-
-            if items.isEmpty {
-                ContentUnavailableView {
-                    Label("Nothing upcoming", systemImage: "calendar.badge.checkmark")
-                } description: {
-                    Text(searchText.isEmpty ? "Pending tasks with due dates and follow-ups will show up here." : "No matching upcoming items.")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 20) {
-                        ForEach(sections, id: \.self) { section in
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text(section.title)
-                                    .font(.headline)
-
-                                ForEach(items.filter { $0.section == section }) { item in
-                                    UpcomingItemRow(
-                                        item: item,
-                                        onOpen: {
-                                            selectedApplication = item.application
-                                        },
-                                        onCompleteTask: item.task.map { task in
-                                            {
-                                                do {
-                                                    try viewModel.setTaskCompletion(true, for: task, in: item.application, context: modelContext)
-                                                } catch {
-                                                    actionErrorMessage = error.localizedDescription
-                                                }
-                                            }
-                                        },
-                                        onEditTask: item.task.map { task in
-                                            { editingTask = task }
-                                        },
-                                        onDeleteTask: item.task.map { task in
-                                            {
-                                                do {
-                                                    try viewModel.deleteTask(task, from: item.application, context: modelContext)
-                                                } catch {
-                                                    actionErrorMessage = error.localizedDescription
-                                                }
-                                            }
-                                        },
-                                        onClearFollowUp: item.kind == .followUp ? {
-                                            do {
-                                                try viewModel.clearFollowUp(for: item.application, context: modelContext)
-                                            } catch {
-                                                actionErrorMessage = error.localizedDescription
-                                            }
-                                        } : nil
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 16)
-                }
-            }
-        }
-        .sheet(item: $editingTask) { task in
-            if let application = task.application {
-                ApplicationTaskEditorView(application: application, taskToEdit: task)
-            }
-        }
-        .alert("Action Failed", isPresented: Binding(
-            get: { actionErrorMessage != nil },
-            set: { if !$0 { actionErrorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(actionErrorMessage ?? "An unknown error occurred.")
-        }
-    }
-}
-
-private struct UpcomingItemRow: View {
-    let item: UpcomingItem
-    var onOpen: () -> Void
-    var onCompleteTask: (() -> Void)? = nil
-    var onEditTask: (() -> Void)? = nil
-    var onDeleteTask: (() -> Void)? = nil
-    var onClearFollowUp: (() -> Void)? = nil
-
-    @State private var showingDeleteConfirmation = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(item.tintColor)
-                    .frame(width: 18, height: 18)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Text(item.title)
-                            .font(.subheadline.weight(.semibold))
-
-                        PriorityFlag(priority: item.priority)
-                    }
-
-                    Text("\(item.application.companyName) • \(item.application.role)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    if let notes = item.notes {
-                        Text(notes)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .lineLimit(2)
-                    }
-                }
-
-                Spacer()
-
-                Text(item.dueDateLabel)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(item.dueTintColor)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(item.dueTintColor.opacity(0.12))
-                    .clipShape(Capsule())
-            }
-
-            HStack(spacing: 12) {
-                Button("Open") {
-                    onOpen()
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(DesignSystem.Colors.accent)
-
-                if let onCompleteTask {
-                    Button("Complete") {
-                        onCompleteTask()
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(.green)
-                }
-
-                if let onClearFollowUp {
-                    Button("Done") {
-                        onClearFollowUp()
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(.green)
-                }
-
-                if let onEditTask {
-                    Button("Edit") {
-                        onEditTask()
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(DesignSystem.Colors.accent)
-                }
-
-                if let onDeleteTask {
-                    Button(role: .destructive) {
-                        showingDeleteConfirmation = true
-                    } label: {
-                        Text("Delete")
-                    }
-                    .buttonStyle(.plain)
-                    .confirmationDialog(
-                        "Delete Task",
-                        isPresented: $showingDeleteConfirmation,
-                        titleVisibility: .visible
-                    ) {
-                        Button("Delete", role: .destructive) {
-                            onDeleteTask()
-                        }
-                        Button("Cancel", role: .cancel) {}
-                    } message: {
-                        Text("Are you sure you want to delete this task?")
-                    }
-                }
-
-                Spacer()
-            }
-            .font(.caption)
-        }
-        .padding(14)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
     }
 }
 
@@ -794,6 +639,7 @@ struct UpcomingItem: Identifiable {
     let kind: Kind
     let application: JobApplication
     let task: ApplicationTask?
+    let followUpStep: FollowUpStep?
     let title: String
     let notes: String?
     let dueDate: Date
@@ -853,6 +699,17 @@ struct UpcomingItem: Identifiable {
         }
     }
 
+    var snoozeDays: Int {
+        switch followUpStep?.kind {
+        case .archiveSuggestion:
+            return 7
+        case .none:
+            return 3
+        default:
+            return 3
+        }
+    }
+
     static func build(from applications: [JobApplication], searchText: String = "") -> [UpcomingItem] {
         let lowercasedSearch = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
@@ -861,13 +718,30 @@ struct UpcomingItem: Identifiable {
             .flatMap { application -> [UpcomingItem] in
                 var applicationItems: [UpcomingItem] = []
 
-                if let followUpDate = application.nextFollowUpDate {
+                if !application.activeFollowUpSteps.isEmpty {
+                    applicationItems.append(
+                        contentsOf: application.activeFollowUpSteps.map { step in
+                            UpcomingItem(
+                                id: "followup-\(step.id.uuidString)",
+                                kind: .followUp,
+                                application: application,
+                                task: nil,
+                                followUpStep: step,
+                                title: step.kind.displayName,
+                                notes: step.kind.rationaleText,
+                                dueDate: step.dueDate,
+                                priority: application.priority
+                            )
+                        }
+                    )
+                } else if let followUpDate = application.nextFollowUpDate {
                     applicationItems.append(
                         UpcomingItem(
                             id: "followup-\(application.id.uuidString)",
                             kind: .followUp,
                             application: application,
                             task: nil,
+                            followUpStep: nil,
                             title: "Follow up with \(application.companyName)",
                             notes: nil,
                             dueDate: followUpDate,
@@ -884,6 +758,7 @@ struct UpcomingItem: Identifiable {
                         kind: .task,
                         application: application,
                         task: task,
+                        followUpStep: nil,
                         title: task.displayTitle,
                         notes: task.normalizedNotes,
                         dueDate: dueDate,
@@ -912,6 +787,14 @@ struct UpcomingItem: Identifiable {
                 return lhs.dueDate < rhs.dueDate
             }
 
+            if lhs.kind != rhs.kind {
+                return lhs.kind == .followUp && rhs.kind == .task
+            }
+
+            if lhs.followUpStep?.sequenceIndex != rhs.followUpStep?.sequenceIndex {
+                return (lhs.followUpStep?.sequenceIndex ?? Int.max) < (rhs.followUpStep?.sequenceIndex ?? Int.max)
+            }
+
             if lhs.priority.sortOrder != rhs.priority.sortOrder {
                 return lhs.priority.sortOrder < rhs.priority.sortOrder
             }
@@ -925,20 +808,3 @@ struct UpcomingItem: Identifiable {
     }
 }
 
-#if os(macOS)
-private extension View {
-    func toolbarHandCursor() -> some View {
-        onHover { isHovering in
-            if isHovering {
-                NSCursor.pointingHand.set()
-            } else {
-                NSCursor.arrow.set()
-            }
-        }
-    }
-}
-#else
-private extension View {
-    func toolbarHandCursor() -> some View { self }
-}
-#endif

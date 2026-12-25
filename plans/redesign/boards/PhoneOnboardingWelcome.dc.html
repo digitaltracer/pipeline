@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone tour, welcome</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 844px; position: relative; overflow: hidden">
+  <div style="padding: 62px 20px 0; display: flex; flex-direction: column; gap: 32px">
+
+    <header class="rise" style="display: flex; flex-direction: column; gap: 18px; padding-top: 30px">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <span style="width: 44px; height: 44px; border-radius: 13px; background: var(--ink); color: var(--on-ink); display: grid; place-items: center; flex: none"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true" style="width: 24px; height: 24px"><path d="M160,56v96a8,8,0,0,1-8,8H112a8,8,0,0,1-8-8V56a8,8,0,0,1,8-8h40A8,8,0,0,1,160,56Zm64-8H184a8,8,0,0,0-8,8v52a4,4,0,0,0,4,4h48a4,4,0,0,0,4-4V56A8,8,0,0,0,224,48Zm4,80H180a4,4,0,0,0-4,4v44a16,16,0,0,0,16,16h24a16,16,0,0,0,16-16V132A4,4,0,0,0,228,128ZM80,48H40a8,8,0,0,0-8,8v52a4,4,0,0,0,4,4H84a4,4,0,0,0,4-4V56A8,8,0,0,0,80,48Zm4,80H36a4,4,0,0,0-4,4v76a16,16,0,0,0,16,16H72a16,16,0,0,0,16-16V132A4,4,0,0,0,84,128Z"></path></svg></span>
+        <span class="t-m">Pipeline</span>
+      </div>
+      <h1 class="t-l" style="text-wrap: pretty">Every application, what it needs next, and how the search is going.</h1>
+    </header>
+
+    <section class="rise d1" style="display: flex; flex-direction: column; gap: 10px">
+      <h2 class="sec">One application and where it stands</h2>
+      <div class="card" style="padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <div class="av">N</div>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+            <span class="t-b b6 clip">Senior Backend Engineer</span>
+            <span class="t-s clip">Northwind · Remote</span>
+          </div>
+        </div>
+        <div class="track" role="img" aria-label="Stage: interviewing, third of four">
+          <div class="on s-saved"><i><b></b></i>Saved</div>
+          <div class="on s-applied"><i><b></b></i>Applied</div>
+          <div class="now s-interview"><i><b style="transform: scaleX(.6)"></b></i>Interviewing</div>
+          <div class="s-offer"><i><b></b></i>Offered</div>
+        </div>
+        <hr class="hair">
+        <div style="display: flex; align-items: baseline; gap: 10px">
+          <span class="t-c">Next</span>
+          <span class="t-s b6 clip" style="color: var(--ink)">Tech round 2 on Thursday, 10:30</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="rise d2" style="display: flex; flex-direction: column; gap: 12px">
+      <h2 class="sec">The whole search at a glance</h2>
+      <div class="flow" aria-hidden="true">
+        <span class="s-saved" style="flex: 6 1 0"></span>
+        <span class="s-applied" style="flex: 9 1 0"></span>
+        <span class="s-interview" style="flex: 3 1 0"></span>
+        <span class="s-offer" style="flex: 1 1 0"></span>
+        <span class="s-reject" style="flex: 4 1 0"></span>
+      </div>
+      <div style="display: flex; justify-content: space-between">
+        <div style="display: flex; flex-direction: column; gap: 1px"><span style="display: flex; align-items: center; gap: 6px"><span class="dot s-saved"></span><span class="t-m num">6</span></span><span class="t-c">Saved</span></div>
+        <div style="display: flex; flex-direction: column; gap: 1px"><span style="display: flex; align-items: center; gap: 6px"><span class="dot s-applied"></span><span class="t-m num">9</span></span><span class="t-c">Applied</span></div>
+        <div style="display: flex; flex-direction: column; gap: 1px"><span style="display: flex; align-items: center; gap: 6px"><span class="dot s-interview"></span><span class="t-m num">3</span></span><span class="t-c">Interviewing</span></div>
+        <div style="display: flex; flex-direction: column; gap: 1px"><span style="display: flex; align-items: center; gap: 6px"><span class="dot s-offer"></span><span class="t-m num">1</span></span><span class="t-c">Offered</span></div>
+        <div style="display: flex; flex-direction: column; gap: 1px"><span style="display: flex; align-items: center; gap: 6px"><span class="dot s-reject"></span><span class="t-m num">4</span></span><span class="t-c">Rejected</span></div>
+      </div>
+    </section>
+  </div>
+
+  <div style="position: absolute; left: 20px; right: 20px; bottom: 14px; display: flex; flex-direction: column; align-items: center">
+    <div role="img" aria-label="Step 1 of 7" style="display: flex; gap: 5px; margin-bottom: 18px">
+      <span style="width: 22px; height: 4px; border-radius: 2px; background: var(--ink)"></span>
+      <span style="width: 22px; height: 4px; border-radius: 2px; background: var(--line2)"></span>
+      <span style="width: 22px; height: 4px; border-radius: 2px; background: var(--line2)"></span>
+      <span style="width: 22px; height: 4px; border-radius: 2px; background: var(--line2)"></span>
+      <span style="width: 22px; height: 4px; border-radius: 2px; background: var(--line2)"></span>
+      <span style="width: 22px; height: 4px; border-radius: 2px; background: var(--line2)"></span>
+      <span style="width: 22px; height: 4px; border-radius: 2px; background: var(--line2)"></span>
+    </div>
+    <a class="btn ink" href="PhoneOnboardingSteps.dc.html" style="width: 100%; min-height: 52px; border-radius: 18px">Next</a>
+    <a class="btn ghost" href="Main.dc.html" style="color: var(--ink2); margin-top: 4px">Skip tour</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return { theme: this.props.dark ? 'dark' : '' }; }
+}
+</script>
+</body>
+</html>

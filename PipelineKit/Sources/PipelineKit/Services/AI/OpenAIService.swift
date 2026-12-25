@@ -3,20 +3,32 @@ import Foundation
 public final class OpenAIService: AIServiceProtocol {
     private let apiKey: String
     private let contentProvider: WebContentProvider
-    private let baseURL = "https://api.openai.com/v1/chat/completions"
+    private let baseURL: String
 
-    public init(apiKey: String, contentProvider: WebContentProvider = BasicWebContentProvider(serviceName: "OpenAIService")) {
+    public static let defaultChatCompletionsURL = "https://api.openai.com/v1/chat/completions"
+
+    /// Pass another `chatCompletionsURL` to parse through an OpenAI-compatible service.
+    public init(
+        apiKey: String,
+        contentProvider: WebContentProvider = BasicWebContentProvider(serviceName: "OpenAIService"),
+        chatCompletionsURL: String = OpenAIService.defaultChatCompletionsURL
+    ) {
         self.apiKey = apiKey
         self.contentProvider = contentProvider
+        self.baseURL = chatCompletionsURL
     }
 
     public func parseJobPosting(from url: String, model: String) async throws -> ParsedJobData {
+        try await parseJobPosting(input: .url(url), model: model)
+    }
+
+    public func parseJobPosting(input: JobParseInput, model: String) async throws -> ParsedJobData {
         AIParseDebugLogger.info(
-            "OpenAIService: parse start url=\(AIParseDebugLogger.summarizedURL(url)) model=\(model)."
+            "OpenAIService: parse start url=\(AIParseDebugLogger.summarizedURL(input.displayURL)) model=\(model)."
         )
 
-        let webContent = try await contentProvider.fetchText(from: url)
-        AIParseDebugLogger.info("OpenAIService: fetched webpage text (\(webContent.count) chars).")
+        let webContent = try await webContent(for: input)
+        AIParseDebugLogger.info("OpenAIService: prepared webpage text (\(webContent.count) chars).")
 
         guard !webContent.isEmpty else {
             AIParseDebugLogger.warning("OpenAIService: webpage content is empty after HTML stripping.")
@@ -25,7 +37,7 @@ public final class OpenAIService: AIServiceProtocol {
 
         let messages: [[String: Any]] = [
             ["role": "system", "content": AIServicePrompts.jobParsingPrompt],
-            ["role": "user", "content": AIServicePrompts.jobParsingUserPrompt(webContent: webContent)]
+            ["role": "user", "content": userMessageContent(text: webContent, input: input)]
         ]
 
         let requestBody: [String: Any] = [
@@ -35,60 +47,16 @@ public final class OpenAIService: AIServiceProtocol {
             "max_tokens": 2000
         ]
 
-        guard let requestURL = URL(string: baseURL) else {
-            throw AIServiceError.invalidURL
-        }
-
-        var request = URLRequest(url: requestURL)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
-
-        let (data, response): (Data, URLResponse)
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch {
-            AIParseDebugLogger.error("OpenAIService: network error during OpenAI call: \(error.localizedDescription).")
-            throw AIServiceError.networkError(error)
-        }
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            AIParseDebugLogger.error("OpenAIService: missing HTTP response from OpenAI.")
-            throw AIServiceError.invalidResponse
-        }
-
-        AIParseDebugLogger.info(
-            "OpenAIService: OpenAI response status=\(httpResponse.statusCode) bytes=\(data.count)."
+        let json = try await AIRequestSender.send(
+            url: baseURL,
+            headers: ["Authorization": "Bearer \(apiKey)"],
+            body: requestBody,
+            format: .chatCompletions,
+            model: model,
+            serviceName: "OpenAIService"
         )
 
-        switch httpResponse.statusCode {
-        case 200:
-            break
-        case 401:
-            throw AIServiceError.unauthorized
-        case 429:
-            throw AIServiceError.rateLimited
-        default:
-            if let errorJson = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let error = errorJson["error"] as? [String: Any],
-               let message = error["message"] as? String {
-                AIParseDebugLogger.error("OpenAIService: API error status=\(httpResponse.statusCode) message=\(message).")
-                throw AIServiceError.apiError(message)
-            }
-            AIParseDebugLogger.error("OpenAIService: API error status=\(httpResponse.statusCode).")
-            throw AIServiceError.apiError("HTTP \(httpResponse.statusCode)")
-        }
-
-        let jsonObject: Any
-        do {
-            jsonObject = try JSONSerialization.jsonObject(with: data)
-        } catch {
-            throw AIServiceError.parsingError("Unable to decode OpenAI response.")
-        }
-
-        guard let json = jsonObject as? [String: Any],
-              let choices = json["choices"] as? [[String: Any]],
+        guard let choices = json["choices"] as? [[String: Any]],
               let firstChoice = choices.first,
               let message = firstChoice["message"] as? [String: Any] else {
             AIParseDebugLogger.error("OpenAIService: response JSON missing expected fields.")
@@ -127,9 +95,51 @@ public final class OpenAIService: AIServiceProtocol {
         }
 
         AIParseDebugLogger.info("OpenAIService: model output chars=\(contentText.count).")
-        var parsed = try AIResponseParser.parseJobData(from: contentText)
+        var parsed = try AIResponseParser.parseJobData(
+            from: contentText,
+            sourceText: webContent,
+            hasAttachments: input.hasMultimodalAttachments
+        )
         parsed.usage = usageMetrics
         return parsed
+    }
+
+    private func webContent(for input: JobParseInput) async throws -> String {
+        switch input {
+        case .url(let url):
+            return try await contentProvider.fetchText(from: url)
+        case .capturedPage(let page):
+            let text = page.parseText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else {
+                throw AIServiceError.parsingError("Captured browser content was empty.")
+            }
+            return String(text.prefix(Constants.Limits.webContentMaxLength))
+        }
+    }
+
+    private func userMessageContent(text: String, input: JobParseInput) -> Any {
+        let promptText = AIServicePrompts.jobParsingUserPrompt(webContent: text)
+        guard case .capturedPage(let page) = input else {
+            return promptText
+        }
+
+        let imageAttachments = page.attachments.filter { $0.multimodalKind == .image }
+        guard !imageAttachments.isEmpty else {
+            return promptText
+        }
+
+        var parts: [[String: Any]] = [["type": "text", "text": promptText]]
+        for attachment in imageAttachments {
+            let dataURI = "data:\(attachment.resolvedMediaType);base64,\(attachment.base64Data)"
+            parts.append([
+                "type": "image_url",
+                "image_url": ["url": dataURI]
+            ])
+            AIParseDebugLogger.info(
+                "OpenAIService: attaching image_url block for \(attachment.filename)."
+            )
+        }
+        return parts
     }
 
     private func intValue(_ value: Any?) -> Int? {

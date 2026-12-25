@@ -8,108 +8,10 @@ import AppKit
 // MARK: - Color Extensions
 
 extension Color {
-    static let pipelineBlue = Color(red: 0.2, green: 0.4, blue: 0.9)
-    static let pipelineGreen = Color(red: 0.2, green: 0.8, blue: 0.4)
-    static let pipelineOrange = Color(red: 1.0, green: 0.6, blue: 0.2)
-    static let pipelineRed = Color(red: 0.9, green: 0.3, blue: 0.3)
-}
-
-// MARK: - Design System
-
-enum DesignSystem {
-    enum Radius {
-        static let card: CGFloat = 16
-        static let cardSmall: CGFloat = 12
-        static let input: CGFloat = 12
-        static let pill: CGFloat = 999
-    }
-
-    enum Spacing {
-        static let xs: CGFloat = 6
-        static let sm: CGFloat = 10
-        static let md: CGFloat = 16
-        static let lg: CGFloat = 24
-    }
-
-    enum Colors {
-        static let accent = Color.pipelineBlue
-
-        static func windowGradient(_ scheme: ColorScheme) -> LinearGradient {
-            if scheme == .dark {
-                return LinearGradient(
-                    colors: [
-                        Color(red: 0.06, green: 0.07, blue: 0.09),
-                        Color(red: 0.05, green: 0.06, blue: 0.07)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            }
-
-            return LinearGradient(
-                colors: [
-                    Color(red: 0.96, green: 0.97, blue: 0.99),
-                    Color(red: 0.94, green: 0.95, blue: 0.97)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-
-        static func sidebarBackground(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color(red: 0.06, green: 0.07, blue: 0.09)
-                : Color(red: 0.98, green: 0.98, blue: 0.99)
-        }
-
-        static func contentBackground(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color(red: 0.05, green: 0.06, blue: 0.07)
-                : Color(red: 0.95, green: 0.96, blue: 0.98)
-        }
-
-        static func surface(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color(red: 0.10, green: 0.12, blue: 0.15)
-                : .white
-        }
-
-        static func surfaceElevated(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color(red: 0.12, green: 0.14, blue: 0.18)
-                : Color(red: 0.99, green: 0.99, blue: 1.0)
-        }
-
-        static func inputBackground(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color(red: 0.10, green: 0.12, blue: 0.15).opacity(0.8)
-                : Color(red: 0.95, green: 0.96, blue: 0.98)
-        }
-
-        static func stroke(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color.white.opacity(0.06)
-                : Color.black.opacity(0.08)
-        }
-
-        static func divider(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color.white.opacity(0.08)
-                : Color.black.opacity(0.08)
-        }
-
-        static func shadow(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color.black.opacity(0.45)
-                : Color.black.opacity(0.12)
-        }
-
-        static func placeholder(_ scheme: ColorScheme) -> Color {
-            scheme == .dark
-                ? Color.white.opacity(0.35)
-                : Color.black.opacity(0.35)
-        }
-    }
+    static let pipelineBlue = Color(red: 0.15, green: 0.383, blue: 0.85)      // HSL(220, 70%, 50%)
+    static let pipelineGreen = Color(red: 0.131, green: 0.77, blue: 0.365)    // HSL(142, 71%, 45%)
+    static let pipelineOrange = Color(red: 0.96, green: 0.622, blue: 0.04)    // HSL(38, 92%, 50%)
+    static let pipelineRed = Color(red: 0.863, green: 0.157, blue: 0.157)     // HSL(0, 72%, 51%)
 }
 
 // MARK: - UI Constants (kept here for SwiftUI views)
@@ -138,8 +40,8 @@ extension Constants {
 
         // Animation durations
         static let animationFast: Double = 0.15
-        static let animationNormal: Double = 0.25
-        static let animationSlow: Double = 0.4
+        static let animationNormal: Double = 0.2
+        static let animationSlow: Double = 0.3
     }
 
     // MARK: - Sidebar
@@ -157,58 +59,153 @@ extension Constants {
         static let idealWidth: CGFloat = 500
         static let maxWidth: CGFloat = 700
     }
+
+    // MARK: - Detail Column
+
+    enum Detail {
+        static let minWidth: CGFloat = 432
+        static let idealWidth: CGFloat = 552
+    }
 }
 
 // MARK: - View Styles
 
 private struct WindowBackgroundModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-
     func body(content: Content) -> some View {
         content
-            .background(DesignSystem.Colors.windowGradient(colorScheme).ignoresSafeArea())
+            .background(DesignSystem.Colors.ground.ignoresSafeArea())
     }
 }
 
+/// Card on surface, or an inset panel when elevated. The shadow is iPhone-only; Mac cards keep just the hairline.
 private struct AppCardModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
     let cornerRadius: CGFloat
     let elevated: Bool
     let showShadow: Bool
+    let showStroke: Bool
 
     func body(content: Content) -> some View {
         content
             .background(
+                // On the shape, not the card, or the shadow falls on the text inside too.
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(elevated ? DesignSystem.Colors.surfaceElevated(colorScheme) : DesignSystem.Colors.surface(colorScheme))
+                    .fill(elevated ? DesignSystem.Colors.inset : DesignSystem.Colors.surface)
+                    .shadow(color: hasShadow ? DesignSystem.Colors.shadowNear : .clear, radius: hasShadow ? 1 : 0, y: hasShadow ? 1 : 0)
+                    .shadow(color: hasShadow ? DesignSystem.Colors.shadow.opacity(0.6) : .clear, radius: hasShadow ? 14 : 0, y: hasShadow ? 10 : 0)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
+                    .stroke(showStroke ? DesignSystem.Colors.line : .clear, lineWidth: showStroke ? 1 : 0)
             )
-            .shadow(
-                color: showShadow ? DesignSystem.Colors.shadow(colorScheme) : .clear,
-                radius: showShadow ? 16 : 0,
-                y: showShadow ? 8 : 0
-            )
+    }
+
+    private var hasShadow: Bool {
+        DesignSystem.dense(showShadow, mac: false)
+    }
+}
+
+struct FullWidthDisclosureStyle: DisclosureGroupStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    configuration.isExpanded.toggle()
+                }
+            } label: {
+                HStack {
+                    configuration.label
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
+                        .animation(.easeInOut(duration: 0.2), value: configuration.isExpanded)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if configuration.isExpanded {
+                configuration.content
+            }
+        }
     }
 }
 
 private struct AppInputModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                    .fill(DesignSystem.Colors.inputBackground(colorScheme))
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.field, style: .continuous)
+                    .fill(DesignSystem.Colors.inset)
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.input, style: .continuous)
-                    .stroke(DesignSystem.Colors.stroke(colorScheme), lineWidth: 1)
-            )
+    }
+}
+
+private struct AppGlassModifier: ViewModifier {
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(DesignSystem.Colors.glass)
+            }
+            .overlay(shape.stroke(DesignSystem.Colors.line, lineWidth: 1))
+            .shadow(color: DesignSystem.Colors.shadow.opacity(0.7), radius: 16, y: 10)
+    }
+}
+
+private struct FastTooltipModifier: ViewModifier {
+    let text: String
+    let delay: Double
+
+    @State private var isHovering = false
+    @State private var showTooltip = false
+    @State private var hoverTask: Task<Void, Never>?
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { hovering in
+                isHovering = hovering
+                hoverTask?.cancel()
+                if hovering {
+                    hoverTask = Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(delay))
+                        guard !Task.isCancelled else { return }
+                        withAnimation(.easeIn(duration: 0.15)) {
+                            showTooltip = true
+                        }
+                    }
+                } else {
+                    withAnimation(.easeOut(duration: 0.1)) {
+                        showTooltip = false
+                    }
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if showTooltip {
+                    Text(text)
+                        .font(.caption)
+                        .foregroundColor(.primary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(.regularMaterial)
+                                .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+                        )
+                        .fixedSize()
+                        .offset(y: 32)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                        .zIndex(999)
+                }
+            }
+            .accessibilityLabel(text)
     }
 }
 
@@ -217,19 +214,55 @@ extension View {
         modifier(WindowBackgroundModifier())
     }
 
-    func appCard(cornerRadius: CGFloat = DesignSystem.Radius.cardSmall, elevated: Bool = false, shadow: Bool = false) -> some View {
-        modifier(AppCardModifier(cornerRadius: cornerRadius, elevated: elevated, showShadow: shadow))
+    func appCard(cornerRadius: CGFloat = DesignSystem.Radius.card, elevated: Bool = false, shadow: Bool = false, stroke: Bool = true) -> some View {
+        modifier(AppCardModifier(cornerRadius: cornerRadius, elevated: elevated, showShadow: shadow, showStroke: stroke))
     }
 
     func appInput() -> some View {
         modifier(AppInputModifier())
     }
+
+    func appGlass(cornerRadius: CGFloat = DesignSystem.Radius.card) -> some View {
+        modifier(AppGlassModifier(cornerRadius: cornerRadius))
+    }
+
+    /// Fast tooltip that appears after a short delay (default 0.4s) instead of the system ~2s delay.
+    func fastTooltip(_ text: String, delay: Double = 0.4) -> some View {
+        modifier(FastTooltipModifier(text: text, delay: delay))
+    }
+
+#if os(macOS)
+    func interactiveHandCursor() -> some View {
+        onContinuousHover { phase in
+            switch phase {
+            case .active:
+                NSCursor.pointingHand.set()
+            case .ended:
+                NSCursor.arrow.set()
+            }
+        }
+    }
+#else
+    func interactiveHandCursor() -> some View { self }
+#endif
 }
 
 #if os(macOS)
 @MainActor
 final class CursorCoordinator {
     static let shared = CursorCoordinator()
+
+    private static let interactiveAccessibilityRoles: Set<NSAccessibility.Role> = [
+        .button,
+        .link,
+        .menuButton,
+        .disclosureTriangle,
+        .popUpButton,
+        .radioButton,
+        .checkBox,
+        .tabGroup,
+        .menuItem
+    ]
 
     private var monitor: Any?
     private var lastCursorKind: CursorKind = .arrow
@@ -365,6 +398,10 @@ final class CursorCoordinator {
                 return true
             }
 
+            if hasInteractiveAccessibilityRole(candidate) {
+                return true
+            }
+
             let className = NSStringFromClass(type(of: candidate))
             if className.contains("Button")
                 || className.contains("ToolbarItem")
@@ -385,6 +422,11 @@ final class CursorCoordinator {
         return false
     }
 
+    private func hasInteractiveAccessibilityRole(_ view: NSView) -> Bool {
+        guard let role = view.accessibilityRole() else { return false }
+        return Self.interactiveAccessibilityRoles.contains(role)
+    }
+
     private func setCursorIfNeeded(_ kind: CursorKind) {
         guard kind != lastCursorKind else { return }
         kind.cursor.set()
@@ -402,9 +444,9 @@ private extension NSView {
 // MARK: - Custom Values
 
 enum CustomValuesStore {
-    private static let customStatusKey = "customApplicationStatuses"
-    private static let customSourceKey = "customSources"
-    private static let customInterviewStageKey = "customInterviewStages"
+    private static let customStatusKey = Constants.UserDefaultsKeys.customApplicationStatuses
+    private static let customSourceKey = Constants.UserDefaultsKeys.customSources
+    private static let customInterviewStageKey = Constants.UserDefaultsKeys.customInterviewStages
 
     static func customStatuses() -> [String] {
         UserDefaults.standard.stringArray(forKey: customStatusKey) ?? []
@@ -442,7 +484,7 @@ enum CustomValuesStore {
         guard !existingSet.contains(normalized.lowercased()) else { return }
 
         existing.insert(normalized, at: 0)
-        UserDefaults.standard.set(existing, forKey: key)
+        SettingsSyncCoordinator.shared.setSyncable(existing, forKey: key)
     }
 
     private static func normalize(_ value: String) -> String {

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone Pipeline</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 844px; position: relative; overflow: hidden">
+  <div style="padding: 62px 20px 0; display: flex; flex-direction: column; gap: 16px">
+
+    <header style="display: flex; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span class="t-c">{{ countLine }}</span>
+        <h1 class="t-xl">Pipeline</h1>
+      </div>
+      <a class="icon-btn" href="PhoneFilter.dc.html" aria-label="Sort and filter">
+        <svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M40,88H73a32,32,0,0,0,62,0h81a8,8,0,0,0,0-16H135a32,32,0,0,0-62,0H40a8,8,0,0,0,0,16Zm64-24A16,16,0,1,1,88,80,16,16,0,0,1,104,64ZM216,168H199a32,32,0,0,0-62,0H40a8,8,0,0,0,0,16h97a32,32,0,0,0,62,0h17a8,8,0,0,0,0-16Zm-48,24a16,16,0,1,1,16-16A16,16,0,0,1,168,192Z"></path></svg>
+      </a>
+    </header>
+
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <div class="flow" role="img" aria-label="6 saved, 9 applied, 3 interviewing, 1 offered, 4 rejected">
+        <sc-for list="{{ flow }}" as="f" hint-placeholder-count="5">
+          <span class="{{ f.cls }}" style="flex: {{ f.n }} 1 0"></span>
+        </sc-for>
+      </div>
+      <div style="display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 0 20px; scrollbar-width: none">
+        <sc-for list="{{ chips }}" as="c" hint-placeholder-count="6">
+          <button class="chip {{ c.cls }}" onClick="{{ c.pick }}"><span class="dot {{ c.dot }}" style="display: {{ c.dotDisplay }}"></span>{{ c.name }} <span class="num" style="opacity: .7">{{ c.n }}</span></button>
+        </sc-for>
+      </div>
+    </div>
+
+    <label class="field"><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M232.49,215.51,185,168a92.12,92.12,0,1,0-17,17l47.53,47.54a12,12,0,0,0,17-17ZM44,112a68,68,0,1,1,68,68A68.07,68.07,0,0,1,44,112Z"></path></svg><input type="text" placeholder="Search company, role or place" aria-label="Search applications"></label>
+
+    <div class="card" style="overflow: hidden">
+      <sc-for list="{{ apps }}" as="a" hint-placeholder-count="6">
+        <a class="row rise {{ a.delay }}" href="PhoneDetail.dc.html" style="align-items: flex-start">
+          <div class="av">{{ a.initial }}</div>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+            <span class="t-b b6 clip">{{ a.role }}</span>
+            <span class="t-s clip">{{ a.company }} · {{ a.place }}</span>
+            <span class="t-s" style="display: flex; align-items: center; gap: 8px; margin-top: 4px">
+              <span class="rail {{ a.stage }}"><span class="{{ a.r1 }}"></span><span class="{{ a.r2 }}"></span><span class="{{ a.r3 }}"></span><span class="{{ a.r4 }}"></span></span>
+              <span class="stage clip {{ a.stage }}">{{ a.label }}</span>
+            </span>
+          </div>
+          <sc-if value="{{ a.scored }}" hint-placeholder-val="{{ true }}">
+            <div class="score" role="img" aria-label="{{ a.scoreAria }}"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="bg" cx="18" cy="18" r="15"></circle><circle class="fg" cx="18" cy="18" r="15" pathLength="100" style="stroke-dasharray: {{ a.dash }}"></circle></svg>{{ a.score }}</div>
+          </sc-if>
+          <sc-if value="{{ a.unscored }}" hint-placeholder-val="{{ false }}">
+            <span class="chip" style="height: 28px; padding: 0 10px; font-size: 12px">Score</span>
+          </sc-if>
+        </a>
+      </sc-for>
+    </div>
+  </div>
+
+  <nav class="tabbar" aria-label="Sections">
+    <a class="tab" href="Main.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z"></path><text x="128" y="190">30</text></svg>Today</a>
+    <a class="tab on" href="PhonePipeline.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M160,56v96a8,8,0,0,1-8,8H112a8,8,0,0,1-8-8V56a8,8,0,0,1,8-8h40A8,8,0,0,1,160,56Zm64-8H184a8,8,0,0,0-8,8v52a4,4,0,0,0,4,4h48a4,4,0,0,0,4-4V56A8,8,0,0,0,224,48Zm4,80H180a4,4,0,0,0-4,4v44a16,16,0,0,0,16,16h24a16,16,0,0,0,16-16V132A4,4,0,0,0,228,128ZM80,48H40a8,8,0,0,0-8,8v52a4,4,0,0,0,4,4H84a4,4,0,0,0,4-4V56A8,8,0,0,0,80,48Zm4,80H36a4,4,0,0,0-4,4v76a16,16,0,0,0,16,16H72a16,16,0,0,0,16-16V132A4,4,0,0,0,84,128Z"></path></svg>Pipeline</a>
+    <a class="tab" href="PhoneDiscover.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M237.2,151.87v0a47.1,47.1,0,0,0-2.35-5.45L193.26,51.8a7.82,7.82,0,0,0-1.66-2.44,32,32,0,0,0-45.26,0A8,8,0,0,0,144,55V80H112V55a8,8,0,0,0-2.34-5.66,32,32,0,0,0-45.26,0,7.82,7.82,0,0,0-1.66,2.44L21.15,146.4a47.1,47.1,0,0,0-2.35,5.45v0A48,48,0,1,0,112,168V96h32v72a48,48,0,1,0,93.2-16.13ZM76.71,59.75a16,16,0,0,1,19.29-1v73.51a47.9,47.9,0,0,0-46.79-9.92ZM64,200a32,32,0,1,1,32-32A32,32,0,0,1,64,200ZM160,58.74a16,16,0,0,1,19.29,1l27.5,62.58A47.9,47.9,0,0,0,160,132.25ZM192,200a32,32,0,1,1,32-32A32,32,0,0,1,192,200Z"></path></svg>Discover</a>
+    <a class="tab" href="PhoneInsights.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"></path></svg>Insights</a>
+    <a class="tab" href="PhoneToolkit.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,64H176V56a24,24,0,0,0-24-24H104A24,24,0,0,0,80,56v8H32A16,16,0,0,0,16,80V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V80A16,16,0,0,0,224,64ZM96,56a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96ZM224,80v32H192v-8a8,8,0,0,0-16,0v8H80v-8a8,8,0,0,0-16,0v8H32V80Zm0,112H32V128H64v8a8,8,0,0,0,16,0v-8h96v8a8,8,0,0,0,16,0v-8h32v64Z"></path></svg>Toolkit</a>
+  </nav>
+  <a class="fab" href="PhoneAdd.dc.html" aria-label="New application"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"></path></svg></a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const filter = (this.state && this.state.filter) || 'all';
+    const stages = [
+      { key: 'saved', name: 'Saved', n: 6 },
+      { key: 'applied', name: 'Applied', n: 9 },
+      { key: 'interview', name: 'Interviewing', n: 3 },
+      { key: 'offer', name: 'Offered', n: 1 },
+      { key: 'reject', name: 'Rejected', n: 4 }
+    ];
+    const all = [
+      { initial: 'N', role: 'Senior Backend Engineer', company: 'Northwind', place: 'Remote', key: 'interview', reach: 3, label: 'Tech 2 on Thu', score: 86 },
+      { initial: 'U', role: 'Principal Engineer', company: 'Umbra Labs', place: 'Remote', key: 'offer', reach: 4, label: 'Offer · reply by 9 Dec', score: 90 },
+      { initial: 'C', role: 'Staff Platform Engineer', company: 'Contoso', place: 'Bengaluru', key: 'applied', reach: 2, label: 'Follow up today', score: 78 },
+      { initial: 'T', role: 'Backend Lead', company: 'Tailspin', place: 'Austin', key: 'interview', reach: 3, label: 'Tech 1 on Mon', score: 79 },
+      { initial: 'F', role: 'Backend Engineer, Payments', company: 'Fabrikam', place: 'London', key: 'applied', reach: 2, label: 'Applied yesterday', score: 81 },
+      { initial: 'G', role: 'Senior Software Engineer', company: 'Globex', place: 'Remote', key: 'saved', reach: 1, label: 'Apply by Fri', score: 72 },
+      { initial: 'I', role: 'Platform Engineer', company: 'Initech', place: 'Berlin', key: 'saved', reach: 1, label: 'Saved on Sat', score: null },
+      { initial: 'W', role: 'Senior SRE', company: 'Wingtip', place: 'Remote', key: 'reject', reach: 2, label: 'Rejected after applying', score: 64 }
+    ];
+    const shown = all.filter((a) => filter === 'all' || a.key === filter);
+    const total = stages.reduce((s, x) => s + x.n, 0);
+    const current = stages.find((s) => s.key === filter);
+    return {
+      theme: this.props.dark ? 'dark' : '',
+      countLine: current ? current.n + ' ' + current.name.toLowerCase() : total + ' applications',
+      flow: stages.map((s) => ({ n: s.n, cls: 's-' + s.key + (filter !== 'all' && filter !== s.key ? ' dim' : '') })),
+      chips: [{ key: 'all', name: 'All', n: total }].concat(stages).map((s) => ({
+        name: s.name, n: s.n,
+        cls: s.key === filter ? 'on' : '',
+        dot: 's-' + s.key,
+        dotDisplay: s.key === 'all' ? 'none' : 'inline-block',
+        pick: () => this.setState({ filter: s.key })
+      })),
+      apps: shown.map((a, i) => ({
+        ...a,
+        stage: 's-' + a.key,
+        delay: 'd' + Math.min(i + 1, 8),
+        r1: a.reach >= 1 ? 'on' : '', r2: a.reach >= 2 ? 'on' : '', r3: a.reach >= 3 ? 'on' : '', r4: a.reach >= 4 ? 'on' : '',
+        scored: a.score !== null, unscored: a.score === null,
+        dash: (a.score || 0) + ' 100',
+        scoreAria: 'Match ' + a.score + ' percent'
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

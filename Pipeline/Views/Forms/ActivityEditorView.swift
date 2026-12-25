@@ -5,6 +5,7 @@ import PipelineKit
 struct ActivityEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.colorScheme) private var colorScheme
     @Query(sort: \Contact.fullName) private var contacts: [Contact]
 
     let application: JobApplication
@@ -16,7 +17,7 @@ struct ActivityEditorView: View {
     @State private var selectedContactID: UUID?
     @State private var interviewStage: InterviewStage
     @State private var scheduledDurationMinutes: Int
-    @State private var rating: Int
+    @State private var rating: Int?
     @State private var emailSubject: String
     @State private var emailBodySnapshot: String
     @State private var notes: String
@@ -37,94 +38,43 @@ struct ActivityEditorView: View {
         _selectedContactID = State(initialValue: activityToEdit?.contact?.id)
         _interviewStage = State(initialValue: activityToEdit?.interviewStage ?? .phoneScreen)
         _scheduledDurationMinutes = State(initialValue: activityToEdit?.scheduledDurationMinutes ?? 60)
-        _rating = State(initialValue: activityToEdit?.rating ?? 3)
+        _rating = State(initialValue: activityToEdit?.rating)
         _emailSubject = State(initialValue: activityToEdit?.emailSubject ?? "")
         _emailBodySnapshot = State(initialValue: activityToEdit?.emailBodySnapshot ?? "")
         _notes = State(initialValue: activityToEdit?.notes ?? "")
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Type") {
-                    Picker("Activity Type", selection: $selectedKind) {
-                        ForEach(ApplicationActivityKind.manualCases) { kind in
-                            Label(kind.displayName, systemImage: kind.icon)
-                                .tag(kind)
-                        }
-                    }
-
-                    DatePicker(selectedKind == .interview ? "Interview Start" : "Occurred At", selection: $occurredAt)
-
-                    Picker("Contact", selection: $selectedContactID) {
-                        Text("No Contact").tag(nil as UUID?)
-                        ForEach(suggestedContacts) { contact in
-                            Text(contact.fullName).tag(Optional(contact.id))
-                        }
-                    }
-                }
-
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                #if os(iOS)
+                Text(applicationContextLine)
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+                    .frame(maxWidth: .infinity)
+                #endif
+                kindPicker
+                whenCard
                 if selectedKind == .interview {
-                    Section("Interview") {
-                        Picker("Stage", selection: $interviewStage) {
-                            ForEach(InterviewStage.allCases) { stage in
-                                Text(stage.displayName).tag(stage)
-                            }
-                        }
-
-                        Stepper(value: $scheduledDurationMinutes, in: 15 ... 240, step: 15) {
-                            HStack {
-                                Text("Duration")
-                                Spacer()
-                                Text("\(scheduledDurationMinutes) min")
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-
-                        Stepper(value: $rating, in: 1 ... 5) {
-                            HStack {
-                                Text("Rating")
-                                Spacer()
-                                Text("\(rating)/5")
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-
-                        Text(interviewTimingHelperText)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
+                    interviewCard
+                    if hasHappened { ratingCard }
                 }
-
-                if selectedKind == .email {
-                    Section("Email") {
-                        TextField("Subject", text: $emailSubject)
-                        TextEditor(text: $emailBodySnapshot)
-                            .frame(minHeight: 140)
-                    }
-                }
-
-                Section(selectedKind == .email ? "Notes" : "Details") {
-                    TextEditor(text: $notes)
-                        .frame(minHeight: 140)
-                }
+                if selectedKind == .email { emailCard }
+                notesCard
             }
-            .navigationTitle(activityToEdit == nil ? "New Activity" : "Edit Activity")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(activityToEdit == nil ? "Save" : "Update") {
-                        saveActivity()
-                    }
-                }
-            }
-            #if os(macOS)
-            .frame(minWidth: 620, idealWidth: 680, minHeight: 560, idealHeight: 620)
-            #endif
+            .padding(.horizontal, FormMetrics.margin)
+            .padding(.top, DesignSystem.dense(DesignSystem.Spacing.sm, mac: 4))
+            .padding(.bottom, DesignSystem.Spacing.lg)
         }
+        .sheetFrame(
+            navigationTitle,
+            detail: applicationContextLine,
+            note: footerMessage,
+            action: SheetAction(title: primaryActionTitle, run: saveActivity)
+        )
+        #if os(macOS)
+        .frame(minWidth: 560, idealWidth: 600, minHeight: 640, idealHeight: 720)
+        #endif
         .alert("Unable to Save Activity", isPresented: Binding(
             get: { saveErrorMessage != nil },
             set: { if !$0 { saveErrorMessage = nil } }
@@ -135,12 +85,200 @@ struct ActivityEditorView: View {
         }
     }
 
+    /// Interview, Email, Call, Text or Note as five tiles; the chosen one is ink.
+    private var kindPicker: some View {
+        HStack(spacing: DesignSystem.Spacing.sm) {
+            ForEach(ApplicationActivityKind.manualCases) { kind in
+                let isOn = kind == selectedKind
+                Button {
+                    selectedKind = kind
+                } label: {
+                    VStack(spacing: 6) {
+                        Icon(kind.appIcon, size: 22)
+                        Text(kind.displayName)
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .foregroundStyle(isOn ? DesignSystem.Colors.onInk : DesignSystem.Colors.ink2)
+                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .background(isOn ? DesignSystem.Colors.ink : DesignSystem.Colors.inset, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(kind.displayName)
+                .accessibilityIdentifier(kind.displayName)
+                .accessibilityAddTraits(isOn ? [.isSelected] : [])
+            }
+        }
+    }
+
+    private var whenCard: some View {
+        VStack(spacing: 0) {
+            formRow("When") {
+                DateField("When", date: $occurredAt, kind: .dateTime)
+            }
+            Hairline()
+            formRow("Contact") {
+                Menu {
+                    Picker("Contact", selection: $selectedContactID) {
+                        Text("No contact").tag(nil as UUID?)
+                        ForEach(suggestedContacts) { contact in
+                            Text(contact.fullName).tag(Optional(contact.id))
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(suggestedContacts.first { $0.id == selectedContactID }?.fullName ?? "No contact")
+                            .typography(.body)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(selectedContactID == nil ? DesignSystem.Colors.ink2 : DesignSystem.Colors.ink)
+                        Icon(.expand, size: 14).foregroundStyle(DesignSystem.Colors.ink3)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                #if os(macOS)
+                .menuStyle(.button).buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                #endif
+                .accessibilityLabel("Contact")
+            }
+        }
+        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
+    }
+
+    private var interviewCard: some View {
+        VStack(spacing: 0) {
+            formRow("Stage") {
+                ChipMenu(title: interviewStage.displayName, accessibilityLabel: "Stage: \(interviewStage.displayName)") {
+                    Picker("Stage", selection: $interviewStage) {
+                        ForEach(InterviewStage.allCases) { stage in
+                            Text(stage.displayName).tag(stage)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                }
+            }
+            Hairline()
+            formRow("Duration") {
+                HStack(spacing: 0) {
+                    stepButton(.remove, label: "Shorter") { stepDuration(by: -1) }
+                    Text("\(scheduledDurationMinutes) min")
+                        .typography(.body)
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                        .foregroundStyle(DesignSystem.Colors.ink)
+                        .frame(minWidth: 72)
+                    stepButton(.add, label: "Longer") { stepDuration(by: 1) }
+                }
+                .background(DesignSystem.Colors.inset, in: Capsule())
+                .accessibilityElement(children: .contain)
+                .accessibilityValue("\(scheduledDurationMinutes) minutes")
+            }
+        }
+        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
+    }
+
+    private var hasHappened: Bool { occurredAt <= Date() }
+
+    private var ratingCard: some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.ms) {
+            HStack {
+                Text("How did it go?").typography(.body).foregroundStyle(DesignSystem.Colors.ink)
+                Spacer()
+                Text("Optional").typography(.footnote).foregroundStyle(DesignSystem.Colors.ink3)
+            }
+            RatingButtons(rating: $rating)
+        }
+        .padding(DesignSystem.Spacing.md)
+        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
+    }
+
+    private var emailCard: some View {
+        FormCard {
+            FormField(label: "Subject", prompt: "Subject line", text: $emailSubject)
+            Hairline()
+            FormTextArea(label: "Message", prompt: "Paste the message, or the parts worth keeping", text: $emailBodySnapshot, lines: 5...24)
+        }
+    }
+
+    private var notesCard: some View {
+        FormCard {
+            FormTextArea(label: selectedKind == .email ? "Private notes" : "Notes", prompt: notesPlaceholder, text: $notes, lines: 4...24)
+        }
+    }
+
+    private func formRow<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: DesignSystem.Spacing.ms) {
+            Text(label).typography(.body).foregroundStyle(DesignSystem.Colors.ink)
+            Spacer(minLength: DesignSystem.Spacing.sm)
+            content()
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, DesignSystem.Spacing.md)
+        .frame(minHeight: 54)
+    }
+
+    private func stepButton(_ icon: AppIcon, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Icon(icon, size: 18).foregroundStyle(DesignSystem.Colors.ink).frame(width: 44, height: 40).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func stepDuration(by step: Int) {
+        let options = durationOptions
+        let index = options.firstIndex(of: scheduledDurationMinutes) ?? options.firstIndex { $0 > scheduledDurationMinutes } ?? 0
+        scheduledDurationMinutes = options[min(max(index + step, 0), options.count - 1)]
+    }
+
     private var suggestedContacts: [Contact] {
         let linkedContacts = application.sortedContactLinks.compactMap(\.contact)
         let unlinkedContacts = contacts.filter { contact in
             !linkedContacts.contains(where: { $0.id == contact.id })
         }
         return linkedContacts + unlinkedContacts
+    }
+
+    private var navigationTitle: String {
+        activityToEdit == nil ? "Log activity" : "Edit activity"
+    }
+
+    private var primaryActionTitle: String {
+        activityToEdit == nil ? "Save activity" : "Update activity"
+    }
+
+    private var applicationContextLine: String {
+        "\(application.companyName) · \(application.role)"
+    }
+
+    private var notesPlaceholder: String {
+        switch selectedKind {
+        case .interview:
+            return "Summarize what happened, who attended, how it went, and what happens next."
+        case .email:
+            return "Add private notes, decisions, or follow-up context that should not live in the email snapshot."
+        case .call, .text:
+            return "Capture the key points, commitments, blockers, and any next step from the conversation."
+        case .note:
+            return "Write down anything important you want to preserve on the application timeline."
+        case .statusChange, .followUp:
+            return "Add supporting detail for this timeline entry."
+        }
+    }
+
+    private var footerMessage: String {
+        selectedKind == .interview
+            ? interviewTimingHelperText
+            : "Saved to this application's timeline."
+    }
+
+    private var durationOptions: [Int] {
+        [15, 30, 45, 60, 90, 120, 180, 240]
     }
 
     private func saveActivity() {
@@ -155,7 +293,7 @@ struct ActivityEditorView: View {
                 },
                 interviewStage: selectedKind == .interview ? interviewStage : nil,
                 scheduledDurationMinutes: selectedKind == .interview ? scheduledDurationMinutes : nil,
-                rating: selectedKind == .interview ? rating : nil,
+                rating: selectedKind == .interview && hasHappened ? rating : nil,
                 emailSubject: selectedKind == .email ? normalized(emailSubject) : nil,
                 emailBodySnapshot: selectedKind == .email ? normalized(emailBodySnapshot) : nil,
                 for: application,
@@ -179,9 +317,9 @@ struct ActivityEditorView: View {
                 value: scheduledDurationMinutes,
                 to: occurredAt
             ) ?? occurredAt
-            return "This interview is scheduled. Pipeline will remind you to debrief 30 minutes after \(endDate.formatted(date: .omitted, time: .shortened))."
+            return "This interview is still ahead. You will get a reminder to debrief and rate it 30 minutes after \(endDate.formatted(date: .omitted, time: .shortened))."
         }
 
-        return "If you schedule interviews here in advance, Pipeline can send a debrief reminder after they end."
+        return "If you log interviews in advance here, Pipeline can schedule the debrief reminder after they end."
     }
 }

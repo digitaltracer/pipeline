@@ -14,7 +14,7 @@ struct SearchBar: View {
             TextField(
                 "",
                 text: $text,
-                prompt: Text(placeholder).foregroundColor(DesignSystem.Colors.placeholder(colorScheme))
+                prompt: Text(placeholder).foregroundColor(DesignSystem.Colors.ink3)
             )
                 .textFieldStyle(.plain)
 

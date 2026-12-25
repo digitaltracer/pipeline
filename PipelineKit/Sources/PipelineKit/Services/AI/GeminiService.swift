@@ -11,12 +11,16 @@ public final class GeminiService: AIServiceProtocol {
     }
 
     public func parseJobPosting(from url: String, model: String) async throws -> ParsedJobData {
+        try await parseJobPosting(input: .url(url), model: model)
+    }
+
+    public func parseJobPosting(input: JobParseInput, model: String) async throws -> ParsedJobData {
         AIParseDebugLogger.info(
-            "GeminiService: parse start url=\(AIParseDebugLogger.summarizedURL(url)) model=\(model)."
+            "GeminiService: parse start url=\(AIParseDebugLogger.summarizedURL(input.displayURL)) model=\(model)."
         )
 
-        let webContent = try await contentProvider.fetchText(from: url)
-        AIParseDebugLogger.info("GeminiService: fetched webpage text (\(webContent.count) chars).")
+        let webContent = try await webContent(for: input)
+        AIParseDebugLogger.info("GeminiService: prepared webpage text (\(webContent.count) chars).")
 
         guard !webContent.isEmpty else {
             AIParseDebugLogger.warning("GeminiService: webpage content is empty after HTML stripping.")
@@ -28,9 +32,7 @@ public final class GeminiService: AIServiceProtocol {
         let requestBody: [String: Any] = [
             "contents": [
                 [
-                    "parts": [
-                        ["text": prompt]
-                    ]
+                    "parts": userMessageParts(text: prompt, input: input)
                 ]
             ],
             "generationConfig": [
@@ -40,62 +42,16 @@ public final class GeminiService: AIServiceProtocol {
             ]
         ]
 
-        guard let requestURL = URL(string: "\(baseURL)/\(model):generateContent") else {
-            throw AIServiceError.invalidURL
-        }
-
-        var request = URLRequest(url: requestURL)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
-        request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
-
-        let (data, response): (Data, URLResponse)
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch {
-            AIParseDebugLogger.error("GeminiService: network error during Gemini call: \(error.localizedDescription).")
-            throw AIServiceError.networkError(error)
-        }
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            AIParseDebugLogger.error("GeminiService: missing HTTP response from Gemini.")
-            throw AIServiceError.invalidResponse
-        }
-
-        AIParseDebugLogger.info(
-            "GeminiService: Gemini response status=\(httpResponse.statusCode) bytes=\(data.count)."
+        let json = try await AIRequestSender.send(
+            url: "\(baseURL)/\(model):generateContent",
+            headers: ["x-goog-api-key": apiKey],
+            body: requestBody,
+            format: .gemini,
+            model: model,
+            serviceName: "GeminiService"
         )
 
-        switch httpResponse.statusCode {
-        case 200:
-            break
-        case 401, 403:
-            throw AIServiceError.unauthorized
-        case 429:
-            throw AIServiceError.rateLimited
-        default:
-            if let errorJson = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let error = errorJson["error"] as? [String: Any],
-               let message = error["message"] as? String {
-                AIParseDebugLogger.error(
-                    "GeminiService: API error status=\(httpResponse.statusCode) message=\(message)."
-                )
-                throw AIServiceError.apiError(message)
-            }
-            AIParseDebugLogger.error("GeminiService: API error status=\(httpResponse.statusCode).")
-            throw AIServiceError.apiError("HTTP \(httpResponse.statusCode)")
-        }
-
-        let jsonObject: Any
-        do {
-            jsonObject = try JSONSerialization.jsonObject(with: data)
-        } catch {
-            throw AIServiceError.parsingError("Unable to decode Gemini response.")
-        }
-
-        guard let json = jsonObject as? [String: Any],
-              let candidates = json["candidates"] as? [[String: Any]],
+        guard let candidates = json["candidates"] as? [[String: Any]],
               !candidates.isEmpty else {
             AIParseDebugLogger.error("GeminiService: response JSON missing expected fields.")
             throw AIServiceError.invalidResponse
@@ -127,7 +83,11 @@ public final class GeminiService: AIServiceProtocol {
             )
 
             do {
-                var parsed = try AIResponseParser.parseJobData(from: text)
+                var parsed = try AIResponseParser.parseJobData(
+                    from: text,
+                    sourceText: webContent,
+                    hasAttachments: input.hasMultimodalAttachments
+                )
                 parsed.usage = usageMetrics
                 return parsed
             } catch {
@@ -144,6 +104,39 @@ public final class GeminiService: AIServiceProtocol {
 
         AIParseDebugLogger.error("GeminiService: no candidate contained parseable text output.")
         throw AIServiceError.invalidResponse
+    }
+
+    private func webContent(for input: JobParseInput) async throws -> String {
+        switch input {
+        case .url(let url):
+            return try await contentProvider.fetchText(from: url)
+        case .capturedPage(let page):
+            let text = page.parseText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else {
+                throw AIServiceError.parsingError("Captured browser content was empty.")
+            }
+            return String(text.prefix(Constants.Limits.webContentMaxLength))
+        }
+    }
+
+    private func userMessageParts(text: String, input: JobParseInput) -> [[String: Any]] {
+        var parts: [[String: Any]] = [["text": text]]
+        guard case .capturedPage(let page) = input else {
+            return parts
+        }
+
+        for attachment in page.attachments where attachment.multimodalKind != nil {
+            parts.append([
+                "inlineData": [
+                    "mimeType": attachment.resolvedMediaType,
+                    "data": attachment.base64Data
+                ]
+            ])
+            AIParseDebugLogger.info(
+                "GeminiService: attaching inlineData (\(attachment.resolvedMediaType)) for \(attachment.filename)."
+            )
+        }
+        return parts
     }
 
     private func intValue(_ value: Any?) -> Int? {

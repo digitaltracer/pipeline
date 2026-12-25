@@ -28,6 +28,15 @@ public enum JobSearchCycleMigrationService {
         let uncategorized = applications.filter { $0.cycle == nil }
         guard !uncategorized.isEmpty else { return nil }
 
+        // A second active cycle would split goals and Insights, so the active one takes them.
+        if let active = try activeCycle(in: context) {
+            for application in uncategorized {
+                application.assignCycle(active)
+            }
+            try context.save()
+            return active
+        }
+
         let descriptor = FetchDescriptor<JobSearchCycle>(
             predicate: #Predicate<JobSearchCycle> { $0.name == "Imported Search" }
         )

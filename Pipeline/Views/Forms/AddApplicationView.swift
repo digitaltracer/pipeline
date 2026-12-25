@@ -8,126 +8,56 @@ struct AddApplicationView: View {
 
     @State private var viewModel = AddEditApplicationViewModel()
     @State private var aiViewModel: AIParsingViewModel
-    @State private var selectedTab: AddTab = .manual
+    @State private var readFields: Set<NewApplicationField> = []
     @State private var saveErrorMessage: String?
-    @Environment(\.colorScheme) private var colorScheme
+    @State private var rejectionPromptActivity: ApplicationActivity?
+    @State private var dismissAfterRejectionPrompt = false
+    @State private var showingCaptureDismissChoice = false
+    @State private var saveResultAwaitingSkipNotice: AddEditApplicationViewModel.SaveResult?
+    @State private var skippedAttachmentCount = 0
+    let settingsViewModel: SettingsViewModel
     let onOpenSettings: (() -> Void)?
-
-    enum AddTab: String, CaseIterable {
-        case manual = "Manual Entry"
-        case aiParse = "AI Parse"
-
-        var icon: String {
-            switch self {
-            case .manual: return "square.and.pencil"
-            case .aiParse: return "wand.and.stars"
-            }
-        }
-    }
+    let onReplayOnboarding: (() -> Void)?
 
     init(
         settingsViewModel: SettingsViewModel = SettingsViewModel(),
-        onOpenSettings: (() -> Void)? = nil
+        onOpenSettings: (() -> Void)? = nil,
+        onReplayOnboarding: (() -> Void)? = nil
     ) {
+        self.settingsViewModel = settingsViewModel
         _aiViewModel = State(initialValue: AIParsingViewModel(settingsViewModel: settingsViewModel))
         self.onOpenSettings = onOpenSettings
+        self.onReplayOnboarding = onReplayOnboarding
     }
 
     var body: some View {
-        Group {
-            #if os(macOS)
-            VStack(spacing: 0) {
-                header
-
-                Divider().overlay(DesignSystem.Colors.divider(colorScheme))
-
-                tabBar
-
-                Divider().overlay(DesignSystem.Colors.divider(colorScheme))
-
-                ScrollView {
-                    Group {
-                        switch selectedTab {
-                        case .manual:
-                            ManualEntryFormView(viewModel: viewModel)
-                        case .aiParse:
-                            AIParseFormView(
-                                aiViewModel: aiViewModel,
-                                formViewModel: viewModel,
-                                onApplyParsedData: { selectedTab = .manual },
-                                onOpenSettings: onOpenSettings
-                            )
-                        }
-                    }
-                    .padding(24)
-                }
-
-                Divider().overlay(DesignSystem.Colors.divider(colorScheme))
-
-                footer
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                AIParseFormView(
+                    aiViewModel: aiViewModel,
+                    onOpenSettings: onOpenSettings,
+                    onReplayOnboarding: onReplayOnboarding
+                )
+                NewApplicationFields(viewModel: viewModel, readFields: readFields, isReading: aiViewModel.isLoading)
+                NewApplicationStageCard(viewModel: viewModel)
+                #if os(iOS)
+                PasteImportRow()
+                #endif
             }
-            .frame(width: 760, height: 620)
-            .background(DesignSystem.Colors.contentBackground(colorScheme))
-            #else
-            NavigationStack {
-                VStack(spacing: 0) {
-                    // Underlined Tab Bar
-                    HStack(spacing: 0) {
-                        ForEach(AddTab.allCases, id: \.self) { tab in
-                            TabButton(
-                                title: tab.rawValue,
-                                icon: tab.icon,
-                                isSelected: selectedTab == tab
-                            ) {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    selectedTab = tab
-                                }
-                            }
-                        }
-                    }
-                    .padding(.horizontal)
-                    .padding(.top, 8)
-
-                    Divider()
-
-                    TabView(selection: $selectedTab) {
-                        ManualEntryFormView(viewModel: viewModel)
-                            .tag(AddTab.manual)
-
-                        AIParseFormView(
-                            aiViewModel: aiViewModel,
-                            formViewModel: viewModel,
-                            onApplyParsedData: {
-                                selectedTab = .manual
-                            },
-                            onOpenSettings: onOpenSettings
-                        )
-                        .tag(AddTab.aiParse)
-                    }
-                    .tabViewStyle(.automatic)
-                }
-                .navigationTitle("Add Application")
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }
-                    }
-
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
-                            do {
-                                try viewModel.save(context: modelContext)
-                                dismiss()
-                            } catch {
-                                saveErrorMessage = error.localizedDescription
-                            }
-                        }
-                        .disabled(!viewModel.isValid || selectedTab == .aiParse)
-                    }
-                }
-                .frame(minWidth: 500, minHeight: 600)
-            }
-            #endif
+            .padding(.horizontal, FormMetrics.margin)
+            .padding(.top, DesignSystem.dense(DesignSystem.Spacing.ms, mac: 4))
+            .padding(.bottom, DesignSystem.Spacing.lg)
         }
+        .sheetFrame(
+            "New application",
+            note: footerMessage,
+            action: SheetAction(title: "Add to pipeline", isEnabled: viewModel.isValid, run: saveApplication),
+            onDismiss: requestCancel
+        )
+        #if os(macOS)
+        .frame(width: 620, height: 720)
+        #endif
+        .onChange(of: parsedKey) { _, _ in applyParsedData() }
         .alert("Unable to Save", isPresented: Binding(
             get: { saveErrorMessage != nil },
             set: { if !$0 { saveErrorMessage = nil } }
@@ -136,105 +66,141 @@ struct AddApplicationView: View {
         } message: {
             Text(saveErrorMessage ?? "An unknown error occurred.")
         }
+        .sheet(item: $rejectionPromptActivity, onDismiss: {
+            if dismissAfterRejectionPrompt {
+                dismiss()
+            }
+        }) { activity in
+            RejectionLogSheet(
+                viewModel: RejectionLogEditorViewModel(
+                    activity: activity,
+                    application: activity.application ?? JobApplication(
+                        companyName: viewModel.companyName,
+                        role: viewModel.role,
+                        location: viewModel.location
+                    ),
+                    modelContext: modelContext,
+                    settingsViewModel: settingsViewModel
+                ),
+                onSaved: {
+                    dismiss()
+                }
+            )
+        }
+        .alert("Some Attachments Were Not Saved", isPresented: Binding(
+            get: { saveResultAwaitingSkipNotice != nil },
+            set: { if !$0 { saveResultAwaitingSkipNotice = nil } }
+        )) {
+            Button("OK") {
+                if let result = saveResultAwaitingSkipNotice {
+                    saveResultAwaitingSkipNotice = nil
+                    completeSave(result)
+                }
+            }
+        } message: {
+            Text("\(skippedAttachmentCount) captured attachment\(skippedAttachmentCount == 1 ? " was" : "s were") skipped because \(skippedAttachmentCount == 1 ? "it was" : "they were") unreadable or larger than 8 MB.")
+        }
+        .confirmationDialog(
+            "Keep this browser capture?",
+            isPresented: $showingCaptureDismissChoice,
+            titleVisibility: .visible
+        ) {
+            Button("Keep Capture for Later") {
+                aiViewModel.keepActiveImportForLater()
+                dismiss()
+            }
+            Button("Discard Capture", role: .destructive) {
+                aiViewModel.removeActiveImport()
+                dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("A kept capture stays on this form until you save or discard it.")
+        }
+        .interactiveDismissDisabled(aiViewModel.activeImportID != nil)
         .onAppear {
             aiViewModel.modelContext = modelContext
         }
-    }
-
-    #if os(macOS)
-    private var header: some View {
-        HStack {
-            Text("Add New Application")
-                .font(.title3)
-                .fontWeight(.semibold)
-
-            Spacer()
-
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 28, height: 28)
-                    .foregroundColor(.secondary)
-                    .background(DesignSystem.Colors.surfaceElevated(colorScheme))
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
+        .onDisappear {
+            aiViewModel.keepActiveImportForLater()
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
     }
 
-    private var tabBar: some View {
-        HStack(spacing: 0) {
-            ForEach(AddTab.allCases, id: \.self) { tab in
-                TabButton(
-                    title: tab.rawValue,
-                    icon: tab.icon,
-                    isSelected: selectedTab == tab
-                ) {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        selectedTab = tab
-                    }
-                }
-            }
+    private func saveApplication() {
+        let pasted = aiViewModel.jobURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        if viewModel.jobURL.isEmpty, !pasted.isEmpty, !pasted.contains("\n") {
+            viewModel.jobURL = pasted
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 10)
-    }
-
-    private var footer: some View {
-        HStack(spacing: 12) {
-            Spacer()
-
-            Button("Cancel") { dismiss() }
-                .buttonStyle(.bordered)
-
-            Button("Add Application") {
-                do {
-                    try viewModel.save(context: modelContext)
-                    dismiss()
-                } catch {
-                    saveErrorMessage = error.localizedDescription
-                }
+        do {
+            if !viewModel.isEditing, let existing = aiViewModel.previouslySavedApplication() {
+                viewModel.isEditing = true
+                viewModel.editingApplication = existing
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DesignSystem.Colors.accent)
-            .disabled(!viewModel.isValid || selectedTab == .aiParse)
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-        .background(DesignSystem.Colors.surfaceElevated(colorScheme))
-    }
-    #endif
-    }
+            let result = try viewModel.save(context: modelContext)
+            // Retries in this session update the same application.
+            viewModel.isEditing = true
+            viewModel.editingApplication = result.application
 
-struct TabButton: View {
-    let title: String
-    let icon: String
-    let isSelected: Bool
-    let action: () -> Void
+            try aiViewModel.recordSavedApplication(result.application)
+            let skippedCount = try aiViewModel.saveCapturedAttachments(for: result.application)
+            aiViewModel.removeActiveImport()
 
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: icon)
-                        .font(.system(size: 14))
-                    Text(title)
-                        .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
-                }
-                .foregroundColor(isSelected ? .blue : .secondary)
-
-                Rectangle()
-                    .fill(isSelected ? Color.blue : Color.clear)
-                    .frame(height: 2)
+            if skippedCount > 0 {
+                skippedAttachmentCount = skippedCount
+                saveResultAwaitingSkipNotice = result
+            } else {
+                completeSave(result)
             }
+        } catch {
+            saveErrorMessage = error.localizedDescription
         }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity)
     }
+
+    private func completeSave(_ result: AddEditApplicationViewModel.SaveResult) {
+        if let activityID = result.rejectionStatusActivityID,
+           let activity = result.application.sortedActivities.first(where: { $0.id == activityID }) {
+            dismissAfterRejectionPrompt = true
+            rejectionPromptActivity = activity
+        } else {
+            dismiss()
+        }
+    }
+
+    private func requestCancel() {
+        if aiViewModel.activeImportID != nil {
+            showingCaptureDismissChoice = true
+        } else {
+            dismiss()
+        }
+    }
+
+    /// Changes when a parse finishes or a batch result is picked.
+    private var parsedKey: String {
+        guard let data = aiViewModel.parsedData else { return "" }
+        return [data.companyName, data.role, data.location, String(data.jobDescription.count)].joined(separator: "|")
+    }
+
+    /// Copies a finished read into the form and notes which of the five fields it filled.
+    private func applyParsedData() {
+        guard aiViewModel.parsedData != nil else { return }
+        aiViewModel.applyToViewModel(viewModel)
+        var filled: Set<NewApplicationField> = []
+        if !viewModel.companyName.isEmpty { filled.insert(.company) }
+        if !viewModel.role.isEmpty { filled.insert(.role) }
+        if !viewModel.location.isEmpty { filled.insert(.location) }
+        if !viewModel.salaryMinString.isEmpty || !viewModel.salaryMaxString.isEmpty { filled.insert(.pay) }
+        if !viewModel.jobDescription.isEmpty { filled.insert(.description) }
+        readFields = filled
+    }
+
+    private var footerMessage: String {
+        if aiViewModel.isLoading { return "Reading the page. The fields fill in as soon as it is done." }
+        if !readFields.isEmpty {
+            return "\(readFields.count) of 5 fields read. Check them before you save."
+        }
+        return viewModel.validationErrors.first ?? "Check the details, then add it to your pipeline."
+    }
+
 }
 
 #Preview {
@@ -250,17 +216,21 @@ struct TabButton: View {
                 CompanyResearchSource.self,
                 CompanySalarySnapshot.self,
                 Contact.self,
-                ApplicationContactLink.self,
-                ApplicationActivity.self,
-                InterviewDebrief.self,
-                InterviewQuestionEntry.self,
-                InterviewLearningSnapshot.self,
-                ApplicationTask.self,
-                ApplicationChecklistSuggestion.self,
+            ApplicationContactLink.self,
+            ApplicationActivity.self,
+            InterviewDebrief.self,
+            RejectionLog.self,
+            InterviewQuestionEntry.self,
+            InterviewLearningSnapshot.self,
+            RejectionLearningSnapshot.self,
+            ApplicationTask.self,
+            FollowUpStep.self,
+            ApplicationChecklistSuggestion.self,
                 ApplicationAttachment.self,
                 CoverLetterDraft.self,
                 JobMatchAssessment.self,
-                ATSCompatibilityAssessment.self
+                ATSCompatibilityAssessment.self,
+                ATSCompatibilityScanRun.self
             ],
             inMemory: true
         )

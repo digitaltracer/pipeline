@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone Insights</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 1520px; position: relative; overflow: hidden">
+  <div style="padding: 62px 20px 0; display: flex; flex-direction: column; gap: 16px">
+
+    <header style="display: flex; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span class="t-c">Q4 2026 search</span>
+        <h1 class="t-xl">Insights</h1>
+      </div>
+      <button class="icon-btn" aria-label="Cycles and goals"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M221.87,83.16A104.1,104.1,0,1,1,195.67,49l22.67-22.68a8,8,0,0,1,11.32,11.32l-96,96a8,8,0,0,1-11.32-11.32l27.72-27.72a40,40,0,1,0,17.87,31.09,8,8,0,1,1,16-.9,56,56,0,1,1-22.38-41.65L184.3,60.39a87.88,87.88,0,1,0,23.13,29.67,8,8,0,0,1,14.44-6.9Z"></path></svg></button>
+    </header>
+
+    <div class="seg" role="tablist" aria-label="Insights sections">
+      <button class="on" role="tab" aria-selected="true">Search</button>
+      <a href="PhoneDigest.dc.html">This week</a>
+      <a href="PhoneSpend.dc.html">AI spend</a>
+    </div>
+
+    <div style="display: flex; gap: 8px">
+      <sc-for list="{{ windows }}" as="w" hint-placeholder-count="3">
+        <button class="chip {{ w.cls }}" onClick="{{ w.pick }}">{{ w.name }}</button>
+      </sc-for>
+    </div>
+
+    <section style="display: flex; flex-direction: column; gap: 8px; padding-top: 6px">
+      <span class="num" style="font-size: 96px; line-height: 92px; font-weight: 700; letter-spacing: -.045em; display: flex">
+        <sc-for list="{{ rateDigits }}" as="d" hint-placeholder-count="2">
+          <span class="roll"><span style="transform: {{ d.y }}"><b>0</b><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b></span></span>
+        </sc-for>
+        <span>%</span>
+      </span>
+      <span class="t-b"><span class="b6">of applications got a reply.</span> <span class="ink3">{{ delta }}</span></span>
+    </section>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line)">
+      <div style="padding: 12px 0; display: flex; flex-direction: column; gap: 1px"><span class="t-l num">{{ submitted }}</span><span class="t-c">Submitted</span></div>
+      <div style="padding: 12px 0 12px 16px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 1px"><span class="t-l num">{{ interviews }}</span><span class="t-c">Interviews</span></div>
+      <div style="padding: 12px 0 12px 16px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 1px"><span class="t-l num">{{ offers }}</span><span class="t-c">Offers</span></div>
+    </div>
+
+    <section style="display: flex; flex-direction: column; gap: 12px; padding-top: 12px">
+      <h2 class="t-m">Where applications stand</h2>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div class="s-saved" style="display: flex; align-items: center; gap: 10px"><span class="t-s" style="width: 86px">Saved</span><div style="flex: 1"><div style="width: 67%; height: 14px; border-radius: 5px; background: var(--f)"></div></div><span class="t-s num b6" style="width: 18px; text-align: right; color: var(--ink)">6</span></div>
+        <div class="s-applied" style="display: flex; align-items: center; gap: 10px"><span class="t-s" style="width: 86px">Applied</span><div style="flex: 1"><div style="width: 100%; height: 14px; border-radius: 5px; background: var(--f)"></div></div><span class="t-s num b6" style="width: 18px; text-align: right; color: var(--ink)">9</span></div>
+        <div class="s-interview" style="display: flex; align-items: center; gap: 10px"><span class="t-s" style="width: 86px">Interviewing</span><div style="flex: 1"><div style="width: 33%; height: 14px; border-radius: 5px; background: var(--f)"></div></div><span class="t-s num b6" style="width: 18px; text-align: right; color: var(--ink)">3</span></div>
+        <div class="s-offer" style="display: flex; align-items: center; gap: 10px"><span class="t-s" style="width: 86px">Offered</span><div style="flex: 1"><div style="width: 11%; height: 14px; border-radius: 5px; background: var(--f)"></div></div><span class="t-s num b6" style="width: 18px; text-align: right; color: var(--ink)">1</span></div>
+        <div class="s-reject" style="display: flex; align-items: center; gap: 10px"><span class="t-s" style="width: 86px">Rejected</span><div style="flex: 1"><div style="width: 44%; height: 14px; border-radius: 5px; background: var(--f)"></div></div><span class="t-s num b6" style="width: 18px; text-align: right; color: var(--ink)">4</span></div>
+      </div>
+      <p class="t-s">Reply 36% · to interview 21% · to offer 7%</p>
+    </section>
+
+    <hr class="hair">
+
+    <section style="display: flex; flex-direction: column; gap: 12px">
+      <h2 class="t-m">Goals this week</h2>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; justify-content: space-between"><span class="t-b">Applications</span><span class="t-b num b6">7 of 10</span></div>
+        <div class="bar"><b style="width: 70%"></b></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; justify-content: space-between"><span class="t-b">Interviews</span><span class="t-b num b6">1 of 2</span></div>
+        <div class="bar"><b style="width: 50%"></b></div>
+      </div>
+    </section>
+
+    <hr class="hair">
+
+    <section style="display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; align-items: baseline; justify-content: space-between">
+        <h2 class="t-m">When you applied</h2>
+        <span class="t-c">Last 12 weeks</span>
+      </div>
+      <div role="img" aria-label="Applications per day over the last 12 weeks, busiest in the last three" style="display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 15px); grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px">
+        <sc-for list="{{ cells }}" as="c" hint-placeholder-count="84">
+          <span style="border-radius: 4px; background: var(--ink); opacity: {{ c.o }}"></span>
+        </sc-for>
+      </div>
+      <div style="display: flex; justify-content: space-between"><span class="t-c">7 Sep</span><span class="t-c">This week</span></div>
+    </section>
+
+    <hr class="hair">
+
+    <section style="display: flex; flex-direction: column; gap: 12px">
+      <h2 class="t-m">Average time in a stage</h2>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div class="s-applied" style="display: flex; align-items: center; gap: 10px"><span class="t-s" style="width: 86px">Applied</span><div style="flex: 1"><div style="width: 55%; height: 6px; border-radius: 3px; background: var(--f)"></div></div><span class="t-s num b6" style="color: var(--ink)">6 days</span></div>
+        <div class="s-interview" style="display: flex; align-items: center; gap: 10px"><span class="t-s" style="width: 86px">Interviewing</span><div style="flex: 1"><div style="width: 100%; height: 6px; border-radius: 3px; background: var(--f)"></div></div><span class="t-s num b6" style="color: var(--ink)">11 days</span></div>
+        <div class="s-offer" style="display: flex; align-items: center; gap: 10px"><span class="t-s" style="width: 86px">Offered</span><div style="flex: 1"><div style="width: 36%; height: 6px; border-radius: 3px; background: var(--f)"></div></div><span class="t-s num b6" style="color: var(--ink)">4 days</span></div>
+      </div>
+    </section>
+
+    <div class="inverse" style="padding: 18px; display: flex; flex-direction: column; gap: 12px; margin-top: 8px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; line-height: 16px; font-weight: 600; opacity: .7">This week's read</span>
+        <span class="t-m" style="text-wrap: pretty">Referrals are doing the work: 2 of your 3 interviews came through one.</span>
+      </div>
+      <button class="btn ink" style="align-self: flex-start">See referral openings</button>
+    </div>
+  </div>
+
+  <nav class="tabbar" aria-label="Sections">
+    <a class="tab" href="Main.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z"></path><text x="128" y="190">30</text></svg>Today</a>
+    <a class="tab" href="PhonePipeline.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,48H40a8,8,0,0,0-8,8V208a16,16,0,0,0,16,16H88a16,16,0,0,0,16-16V160h48v16a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V56A8,8,0,0,0,216,48ZM88,208H48V128H88Zm0-96H48V64H88Zm64,32H104V64h48Zm56,32H168V128h40Zm0-64H168V64h40Z"></path></svg>Pipeline</a>
+    <a class="tab" href="PhoneDiscover.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M237.2,151.87v0a47.1,47.1,0,0,0-2.35-5.45L193.26,51.8a7.82,7.82,0,0,0-1.66-2.44,32,32,0,0,0-45.26,0A8,8,0,0,0,144,55V80H112V55a8,8,0,0,0-2.34-5.66,32,32,0,0,0-45.26,0,7.82,7.82,0,0,0-1.66,2.44L21.15,146.4a47.1,47.1,0,0,0-2.35,5.45v0A48,48,0,1,0,112,168V96h32v72a48,48,0,1,0,93.2-16.13ZM76.71,59.75a16,16,0,0,1,19.29-1v73.51a47.9,47.9,0,0,0-46.79-9.92ZM64,200a32,32,0,1,1,32-32A32,32,0,0,1,64,200ZM160,58.74a16,16,0,0,1,19.29,1l27.5,62.58A47.9,47.9,0,0,0,160,132.25ZM192,200a32,32,0,1,1,32-32A32,32,0,0,1,192,200Z"></path></svg>Discover</a>
+    <a class="tab on" href="PhoneInsights.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM200,192H56a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v76.69l34.34-34.35a8,8,0,0,1,11.32,0L128,132.69,172.69,88H144a8,8,0,0,1,0-16h48a8,8,0,0,1,8,8v48a8,8,0,0,1-16,0V99.31l-50.34,50.35a8,8,0,0,1-11.32,0L104,131.31l-40,40V176H200a8,8,0,0,1,0,16Z"></path></svg>Insights</a>
+    <a class="tab" href="PhoneToolkit.dc.html"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,64H176V56a24,24,0,0,0-24-24H104A24,24,0,0,0,80,56v8H32A16,16,0,0,0,16,80V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V80A16,16,0,0,0,224,64ZM96,56a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96ZM224,80v32H192v-8a8,8,0,0,0-16,0v8H80v-8a8,8,0,0,0-16,0v8H32V80Zm0,112H32V128H64v8a8,8,0,0,0,16,0v-8h96v8a8,8,0,0,0,16,0v-8h32v64Z"></path></svg>Toolkit</a>
+  </nav>
+  <a class="fab" href="PhoneAdd.dc.html" aria-label="New application"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"></path></svg></a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1520}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const win = (this.state && this.state.win) ?? 1;
+    const windows = [
+      { name: 'This week', rate: 25, delta: 'Down 4 points on last week.', submitted: 4, interviews: 1, offers: 0 },
+      { name: 'This month', rate: 33, delta: 'Up 8 points on last month.', submitted: 14, interviews: 3, offers: 1 },
+      { name: 'This cycle', rate: 36, delta: 'Since 1 October.', submitted: 38, interviews: 7, offers: 1 }
+    ];
+    const w = windows[win];
+    const levels = [0.08, 0.08, 0.22, 0.45, 0.85];
+    const cells = [];
+    for (let week = 0; week < 12; week++) {
+      for (let day = 0; day < 7; day++) {
+        const weekend = day > 4;
+        const seed = (week * 7 + day) * 37 % 11;
+        const busy = week > 8 ? 1 : 0;
+        const level = weekend ? 0 : Math.min(4, (seed % 4) + busy);
+        cells.push({ o: levels[level] });
+      }
+    }
+    return {
+      theme: this.props.dark ? 'dark' : '',
+      windows: windows.map((x, i) => ({ name: x.name, cls: i === win ? 'on' : '', pick: () => this.setState({ win: i }) })),
+      rateDigits: String(w.rate).padStart(2, '0').split('').map((d) => ({ y: 'translateY(-' + d + 'em)' })),
+      delta: w.delta, submitted: w.submitted, interviews: w.interviews, offers: w.offers,
+      cells
+    };
+  }
+}
+</script>
+</body>
+</html>

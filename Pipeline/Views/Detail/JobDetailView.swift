@@ -13,8 +13,15 @@ private enum CompanyWorkspaceTab: String, CaseIterable, Identifiable {
 struct JobDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var allApplications: [JobApplication]
+    @Query private var allSalarySnapshots: [CompanySalarySnapshot]
+    @Query(sort: \ImportedNetworkConnection.updatedAt, order: .reverse)
+    private var importedConnections: [ImportedNetworkConnection]
+    @Query(sort: \CompanyAlias.updatedAt, order: .reverse)
+    private var companyAliases: [CompanyAlias]
     @Query(sort: \InterviewLearningSnapshot.generatedAt, order: .reverse)
     private var interviewLearningSnapshots: [InterviewLearningSnapshot]
+    @Query(sort: \RejectionLearningSnapshot.generatedAt, order: .reverse)
+    private var rejectionLearningSnapshots: [RejectionLearningSnapshot]
     @Bindable var application: JobApplication
     var onClose: (() -> Void)? = nil
     var onSelectContact: ((Contact) -> Void)? = nil
@@ -32,17 +39,33 @@ struct JobDetailView: View {
     @State private var showingDeleteAlert = false
     @State private var showingInterviewPrep = false
     @State private var showingInterviewLearnings = false
+    @State private var selectedRejectionActivityForLog: ApplicationActivity?
     @State private var showingFollowUpDrafter = false
+    @State private var draftingFollowUpStep: FollowUpStep?
     @State private var showingCoverLetterEditor = false
+    @State private var selectedReferralConnection: ImportedNetworkConnection?
     @State private var showingTailorResume = false
     @State private var resumeTailoringMode: ResumeTailoringMode = .standard
+    @State private var resumeSeededPatches: [ResumePatch] = []
     @State private var showingCompanyWorkspace = false
     @State private var companyWorkspaceTab: CompanyWorkspaceTab = .overview
     @State private var actionErrorMessage: String?
     @State private var descriptionDenoiseViewModel: JobDescriptionDenoiseViewModel
     @State private var checklistSuggestionsViewModel: ChecklistSuggestionsViewModel
+    @State private var marketDataViewModel: ApplicationMarketDataViewModel
     @State private var selectedInterviewActivityForDebrief: ApplicationActivity?
+    @State private var rejectionLearningsViewModel: RejectionLearningsViewModel?
+    @State private var settingsViewModel = SettingsViewModel()
+    @State private var showingSkillAddition = false
+    @State private var showingPrepPlan = false
+    @State private var skillAdditionPrefilledSkill = ""
+    @State private var showAllSections = false
+    @State private var selectedTab: ApplicationTab = .overview
+    /// True once the tab control has scrolled under the top bar; it then pins and the header collapses.
+    @State private var tabsPinned = false
+    @State private var showsMoreDetails = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dismiss) private var dismiss
 
     init(
         application: JobApplication,
@@ -68,190 +91,122 @@ struct JobDetailView: View {
                 settingsViewModel: SettingsViewModel()
             )
         )
+        _marketDataViewModel = State(
+            initialValue: ApplicationMarketDataViewModel(
+                settingsViewModel: SettingsViewModel()
+            )
+        )
+    }
+
+    private var referralSuggestions: [NetworkReferralSuggestion] {
+        (try? NetworkReferralMatchingService.suggestions(
+            for: application,
+            connections: importedConnections,
+            aliases: companyAliases
+        )) ?? []
+    }
+
+    private var referralSectionShouldShow: Bool {
+        !referralSuggestions.isEmpty || !application.sortedReferralAttempts.isEmpty
+    }
+
+    // MARK: - Section Visibility
+
+    private enum DetailSection {
+        case interviewProgress, timeline, jobMatch, atsCompatibility
+        case contacts, referralTracker, resumePanel, tasks, smartFollowUp
+        case rejectionAnalysis, interviewLearnings, marketData
+    }
+
+    private func shouldShow(_ section: DetailSection) -> Bool {
+        if showAllSections { return true }
+        let status = application.status
+        switch section {
+        case .interviewProgress:
+            return status == .interviewing || status == .offered || status == .rejected
+        case .timeline:
+            return status != .saved || !application.sortedActivities.isEmpty
+        case .jobMatch:
+            return status == .saved || status == .applied || status == .interviewing
+        case .atsCompatibility:
+            return status == .saved || status == .applied
+        case .contacts:
+            return !application.sortedContactLinks.isEmpty || (status != .saved && status != .rejected)
+        case .referralTracker:
+            return status == .saved || status == .applied
+        case .resumePanel:
+            return status != .rejected
+        case .tasks:
+            return status != .rejected
+        case .smartFollowUp:
+            return status != .saved && status != .rejected
+        case .rejectionAnalysis:
+            return status == .rejected || application.latestRejectionLog != nil
+        case .interviewLearnings:
+            return status == .interviewing || status == .offered || status == .rejected
+        case .marketData:
+            return status != .saved
+        }
+    }
+
+    private var marketDataBaseCurrency: Currency {
+        settingsViewModel.analyticsBaseCurrency
+    }
+
+    private var marketDataRefreshKey: String {
+        let applicationMaxUpdated = allApplications.map(\.updatedAt).max()?.timeIntervalSinceReferenceDate ?? 0
+        let snapshotMaxUpdated = allSalarySnapshots.map(\.updatedAt).max()?.timeIntervalSinceReferenceDate ?? 0
+        return [
+            application.id.uuidString,
+            String(application.updatedAt.timeIntervalSinceReferenceDate),
+            String(allApplications.count),
+            String(applicationMaxUpdated),
+            String(allSalarySnapshots.count),
+            String(snapshotMaxUpdated),
+            marketDataBaseCurrency.rawValue
+        ].joined(separator: "|")
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            JobDetailHeaderView(
-                application: application,
-                onClose: onClose,
-                onDelete: { showingDeleteAlert = true },
-                onStatusChange: { status in
-                    do {
-                        try viewModel.updateStatus(status, for: application, context: modelContext)
-                    } catch {
-                        actionErrorMessage = error.localizedDescription
-                    }
-                },
-                onPriorityChange: { priority in
-                    do {
-                        try viewModel.updatePriority(priority, for: application, context: modelContext)
-                    } catch {
-                        actionErrorMessage = error.localizedDescription
-                    }
-                }
-            )
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            .padding(.bottom, 14)
-
+            topBar
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    JobDetailFieldsView(application: application)
-
-                    ApplicationCompanySection(
-                        application: application,
-                        onOpenWorkspace: { tab in
-                            openCompanyWorkspace(tab)
-                        }
-                    )
-
-                    if let urlString = application.jobURL, !urlString.isEmpty {
-                        JobPostingSection(urlString: urlString)
+                VStack(alignment: .leading, spacing: 18) {
+                    if selectedTab == .overview {
+                        overviewHeader
                     }
-
-                    if application.status == .interviewing {
-                        InterviewStageIndicator(
-                            currentStage: application.interviewStage,
-                            onStageChange: { newStage in
-                                do {
-                                    try viewModel.updateInterviewStage(newStage, for: application, context: modelContext)
-                                } catch {
-                                    actionErrorMessage = error.localizedDescription
-                                }
-                            }
-                        )
-                        .padding(.horizontal, 6)
-                    }
-
-                    if let description = application.jobDescription, !description.isEmpty {
-                        JobDescriptionView(
-                            description: description,
-                            isDenoising: descriptionDenoiseViewModel.isLoading,
-                            onDenoise: {
-                                Task {
-                                    await descriptionDenoiseViewModel.generateProposal()
-                                }
-                            }
-                        )
-                    }
-
-                    JobMatchSection(
-                        application: application,
-                        settingsViewModel: SettingsViewModel(),
-                        onRefresh: {
-                            Task {
-                                await JobMatchScoringCoordinator.shared.refresh(
-                                    application: application,
-                                    modelContext: modelContext,
-                                    settingsViewModel: SettingsViewModel(),
-                                    force: true
-                                )
-                            }
+                    tabControl
+                        .opacity(tabsPinned ? 0 : 1)
+                        .accessibilityHidden(tabsPinned)
+                        .onGeometryChange(for: Bool.self) { proxy in
+                            proxy.frame(in: .named("applicationScroll")).minY < 0
+                        } action: { pinned in
+                            if pinned != tabsPinned { tabsPinned = pinned }
                         }
-                    )
-
-                    ATSCompatibilitySection(
-                        application: application,
-                        onGenerateFixes: { assessment in
-                            resumeTailoringMode = .atsFixes(ATSFixContext(assessment: assessment))
-                            showingTailorResume = true
-                        }
-                    )
-
-                    ApplicationContactsSection(
-                        application: application,
-                        onManageContacts: {
-                            showingManageContacts = true
-                        },
-                        onSelectContact: onSelectContact
-                    )
-
-                    JobResumePanel(application: application)
-
-                    ApplicationOverviewNotesSection(
-                        application: application,
-                        viewModel: viewModel
-                    )
-
-                    if !application.sortedInterviewActivities.isEmpty {
-                        InterviewLearningsSection(
-                            application: application,
-                            applications: allApplications,
-                            latestSnapshot: interviewLearningSnapshots.first,
-                            onDebriefLatest: {
-                                if let latestInterviewNeedingDebrief {
-                                    openDebrief(for: latestInterviewNeedingDebrief)
-                                } else if let latestInterviewActivity {
-                                    openDebrief(for: latestInterviewActivity)
-                                }
-                            },
-                            onViewLearnings: {
-                                showingInterviewLearnings = true
-                            }
-                        )
-                    }
-
-                    ApplicationChecklistSection(
-                        application: application,
-                        viewModel: viewModel,
-                        onEditTask: { task in
-                            editingTask = task
-                        },
-                        onOpenTaskAction: { task in
-                            openChecklistAction(for: task)
-                        },
-                        onError: { message in
-                            actionErrorMessage = message
-                        }
-                    )
-
-                    ApplicationChecklistSuggestionsSection(
-                        viewModel: checklistSuggestionsViewModel
-                    )
-
-                    ApplicationTasksSection(
-                        application: application,
-                        viewModel: viewModel,
-                        onAddTask: {
-                            showingTaskEditor = true
-                        },
-                        onEditTask: { task in
-                            editingTask = task
-                        },
-                        onError: { message in
-                            actionErrorMessage = message
-                        }
-                    )
-
-                    ApplicationTimelineView(
-                        activities: application.sortedActivities,
-                        onAddActivity: { kind in
-                            draftActivityKind = kind
-                            showingActivityEditor = true
-                        },
-                        onEditActivity: { activity in
-                            editingActivity = activity
-                        },
-                        onDeleteActivity: { activity in
-                            do {
-                                try viewModel.deleteActivity(activity, from: application, context: modelContext)
-                            } catch {
-                                actionErrorMessage = error.localizedDescription
-                            }
-                        },
-                        onDebrief: { activity in
-                            openDebrief(for: activity)
-                        }
-                    )
+                    tabContent
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                .padding(.horizontal, DesignSystem.dense(20, mac: 24))
+                .padding(.top, DesignSystem.Spacing.sm)
+                .padding(.bottom, DesignSystem.Spacing.lg)
             }
-
-            Divider().overlay(DesignSystem.Colors.divider(colorScheme))
-            bottomActionBar
+            .coordinateSpace(name: "applicationScroll")
+            .overlay(alignment: .top) {
+                if tabsPinned {
+                    tabControl
+                        .padding(.horizontal, DesignSystem.dense(20, mac: 24))
+                        .padding(.bottom, DesignSystem.Spacing.sm)
+                        .background(DesignSystem.dense(DesignSystem.Colors.ground, mac: DesignSystem.Colors.surface))
+                }
+            }
+            #if os(macOS)
+            macActionBar
+            #endif
         }
+        .background(DesignSystem.dense(DesignSystem.Colors.ground, mac: DesignSystem.Colors.surface).ignoresSafeArea())
+        #if os(iOS)
+        .safeAreaInset(edge: .bottom, spacing: 0) { phoneActionBar }
+        .toolbar(.hidden, for: .navigationBar)
+        #endif
         .navigationTitle("")
         .sheet(isPresented: $showingEditSheet) {
             EditApplicationView(application: application)
@@ -277,8 +232,29 @@ struct JobDetailView: View {
         .sheet(isPresented: $showingTailorResume) {
             ResumeTailoringView(
                 application: application,
-                mode: resumeTailoringMode
+                mode: resumeTailoringMode,
+                seededPatches: resumeSeededPatches
             )
+        }
+        .sheet(isPresented: $showingSkillAddition) {
+            if let masterRevision = try? ResumeStoreService.currentMasterRevision(in: modelContext) {
+                SkillAdditionSheet(
+                    resumeJSON: masterRevision.rawJSON,
+                    application: application,
+                    settingsViewModel: settingsViewModel,
+                    prefilledSkill: skillAdditionPrefilledSkill,
+                    missingSkills: application.matchAssessment?.missingSkills ?? []
+                ) { patches, scope in
+                    if scope == .jobOnly, !patches.isEmpty {
+                        resumeTailoringMode = .skillAddition
+                        resumeSeededPatches = patches
+                        showingTailorResume = true
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showingPrepPlan) {
+            PrepPlanSheet(application: application, settingsViewModel: settingsViewModel)
         }
         .sheet(isPresented: $showingInterviewPrep) {
             InterviewPrepView(
@@ -298,6 +274,19 @@ struct JobDetailView: View {
                 )
             )
         }
+        .sheet(item: $selectedRejectionActivityForLog) { activity in
+            RejectionLogSheet(
+                viewModel: RejectionLogEditorViewModel(
+                    activity: activity,
+                    application: application,
+                    modelContext: modelContext,
+                    settingsViewModel: SettingsViewModel()
+                ),
+                onSaved: {
+                    rejectionLearningsViewModel?.load()
+                }
+            )
+        }
         .sheet(isPresented: $showingInterviewLearnings) {
             InterviewLearningsView(
                 viewModel: InterviewLearningsViewModel(
@@ -306,10 +295,23 @@ struct JobDetailView: View {
                 )
             )
         }
-        .sheet(isPresented: $showingFollowUpDrafter) {
+        .sheet(isPresented: $showingFollowUpDrafter, onDismiss: {
+            draftingFollowUpStep = nil
+        }) {
             FollowUpDrafterView(
                 viewModel: FollowUpDrafterViewModel(
                     application: application,
+                    settingsViewModel: SettingsViewModel(),
+                    modelContext: modelContext,
+                    followUpStep: draftingFollowUpStep
+                )
+            )
+        }
+        .sheet(item: $selectedReferralConnection) { connection in
+            ReferralRequestDraftView(
+                viewModel: ReferralRequestViewModel(
+                    application: application,
+                    importedConnection: connection,
                     settingsViewModel: SettingsViewModel(),
                     modelContext: modelContext
                 )
@@ -363,7 +365,7 @@ struct JobDetailView: View {
                 }
             )
         }
-        .alert("Delete Application", isPresented: $showingDeleteAlert) {
+        .alert("Delete application", isPresented: $showingDeleteAlert) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) {
                 do {
@@ -376,7 +378,7 @@ struct JobDetailView: View {
         } message: {
             Text("Are you sure you want to delete this application? This action cannot be undone.")
         }
-        .alert("Action Failed", isPresented: Binding(
+        .alert("Action failed", isPresented: Binding(
             get: { actionErrorMessage != nil },
             set: { if !$0 { actionErrorMessage = nil } }
         )) {
@@ -395,6 +397,11 @@ struct JobDetailView: View {
             checklistSuggestionsViewModel.clearError()
         }
         .task(id: application.id) {
+            rejectionLearningsViewModel = RejectionLearningsViewModel(
+                settingsViewModel: SettingsViewModel(),
+                modelContext: modelContext
+            )
+            rejectionLearningsViewModel?.load()
             descriptionDenoiseViewModel.setModelContext(modelContext)
             checklistSuggestionsViewModel.setModelContext(modelContext)
             if application.company == nil {
@@ -414,6 +421,18 @@ struct JobDetailView: View {
                 actionErrorMessage = error.localizedDescription
             }
             handlePendingOpenRequestIfNeeded()
+        }
+        .task(id: marketDataRefreshKey) {
+            await marketDataViewModel.refresh(
+                for: application,
+                applications: allApplications,
+                salarySnapshots: allSalarySnapshots,
+                baseCurrency: marketDataBaseCurrency
+            )
+            if let error = marketDataViewModel.error {
+                actionErrorMessage = error
+                marketDataViewModel.error = nil
+            }
         }
         .onChange(of: pendingNotificationOpenRequest) { _, _ in
             handlePendingOpenRequestIfNeeded()
@@ -435,6 +454,7 @@ struct JobDetailView: View {
         case .none:
             break
         case .resumeTailoring:
+            resumeSeededPatches = []
             resumeTailoringMode = .standard
             showingTailorResume = true
         case .coverLetter:
@@ -452,6 +472,125 @@ struct JobDetailView: View {
         }
     }
 
+    private func openATSQuickFixes(for assessment: ATSCompatibilityAssessment) {
+        do {
+            guard let masterRevision = try ResumeStoreService.currentMasterRevision(
+                in: modelContext
+            ) else {
+                actionErrorMessage = ATSBlockedReason.missingResumeSource.message
+                return
+            }
+
+            let result = try ATSCompatibilityQuickFixService.makeSkillPromotionPatches(
+                assessment: assessment,
+                resumeJSON: masterRevision.rawJSON
+            )
+
+            guard !result.patches.isEmpty else {
+                actionErrorMessage = "No deterministic ATS quick fixes are available for this resume yet."
+                return
+            }
+
+            resumeSeededPatches = result.patches
+            resumeTailoringMode = .atsQuickFixes(
+                ATSQuickFixContext(
+                    assessment: assessment,
+                    unsupportedKeywords: result.unsupportedKeywords
+                )
+            )
+            showingTailorResume = true
+        } catch {
+            actionErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func promoteReferralSuggestion(_ suggestion: NetworkReferralSuggestion) {
+        do {
+            guard let connection = try NetworkReferralMatchingService.connection(
+                id: suggestion.connectionID,
+                in: modelContext
+            ) else {
+                return
+            }
+
+            _ = try NetworkReferralMatchingService.promote(connection: connection, in: modelContext)
+        } catch {
+            actionErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func linkReferralSuggestion(_ suggestion: NetworkReferralSuggestion) {
+        do {
+            guard let connection = try NetworkReferralMatchingService.connection(
+                id: suggestion.connectionID,
+                in: modelContext
+            ) else {
+                return
+            }
+
+            let contact = try NetworkReferralMatchingService.promote(connection: connection, in: modelContext)
+            try viewModel.linkContact(
+                contact,
+                to: application,
+                role: .referrer,
+                markPrimary: false,
+                context: modelContext
+            )
+        } catch {
+            actionErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func askReferralSuggestion(_ suggestion: NetworkReferralSuggestion) {
+        do {
+            selectedReferralConnection = try NetworkReferralMatchingService.connection(
+                id: suggestion.connectionID,
+                in: modelContext
+            )
+        } catch {
+            actionErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func dismissReferralSuggestion(_ suggestion: NetworkReferralSuggestion) {
+        do {
+            guard let connection = try NetworkReferralMatchingService.connection(
+                id: suggestion.connectionID,
+                in: modelContext
+            ) else {
+                return
+            }
+
+            try NetworkReferralMatchingService.setIgnored(true, for: connection, in: modelContext)
+        } catch {
+            actionErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func updateReferralAttempt(
+        _ attempt: ReferralAttempt,
+        status: ReferralAttemptStatus
+    ) {
+        do {
+            let followUpNeededAt: Date?
+            if status == .pending {
+                followUpNeededAt = application.nextFollowUpDate ??
+                    Calendar.current.date(byAdding: .day, value: 7, to: Date())
+            } else {
+                followUpNeededAt = nil
+            }
+
+            try ReferralAttemptService.updateStatus(
+                status,
+                for: attempt,
+                followUpNeededAt: followUpNeededAt,
+                in: modelContext
+            )
+        } catch {
+            actionErrorMessage = error.localizedDescription
+        }
+    }
+
     private var latestInterviewActivity: ApplicationActivity? {
         application.sortedInterviewActivities.first
     }
@@ -466,105 +605,669 @@ struct JobDetailView: View {
 
     private func handlePendingOpenRequestIfNeeded() {
         guard let pendingNotificationOpenRequest,
-              pendingNotificationOpenRequest.applicationID == application.id,
-              pendingNotificationOpenRequest.kind == .interviewDebrief else {
+              pendingNotificationOpenRequest.applicationID == application.id else {
             return
         }
 
-        if let activityID = pendingNotificationOpenRequest.interviewActivityID,
-           let activity = application.sortedInterviewActivities.first(where: { $0.id == activityID }) {
-            selectedInterviewActivityForDebrief = activity
-        } else if let latestInterviewNeedingDebrief {
-            selectedInterviewActivityForDebrief = latestInterviewNeedingDebrief
+        switch pendingNotificationOpenRequest.kind {
+        case .interviewDebrief:
+            if let activityID = pendingNotificationOpenRequest.interviewActivityID,
+               let activity = application.sortedInterviewActivities.first(where: { $0.id == activityID }) {
+                selectedInterviewActivityForDebrief = activity
+            } else if let latestInterviewNeedingDebrief {
+                selectedInterviewActivityForDebrief = latestInterviewNeedingDebrief
+            }
+        case .interviewPrepBrief:
+            if pendingNotificationOpenRequest.interviewActivityID != nil {
+                showingInterviewPrep = true
+            }
+        case .weeklyDigest:
+            break
+        case .applyQueue:
+            break
         }
 
         onHandledNotificationOpenRequest?()
     }
 
-    private var bottomActionBar: some View {
-        HStack(spacing: 12) {
-            Button {
-                showingEditSheet = true
-            } label: {
-                Label("Edit", systemImage: "pencil")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(DesignSystem.Colors.accent)
+    // MARK: - Header and bars
 
-            Menu {
-                ForEach(ApplicationActivityKind.manualCases) { kind in
-                    Button {
-                        draftActivityKind = kind
-                        showingActivityEditor = true
-                    } label: {
-                        Label(kind.displayName, systemImage: kind.icon)
-                    }
+    private func changeStatus(_ status: ApplicationStatus) {
+        do {
+            let result = try viewModel.updateStatus(status, for: application, context: modelContext)
+            if result.needsRejectionLogPrompt, let activityID = result.statusActivityID {
+                selectedRejectionActivityForLog = application.sortedActivities.first(where: { $0.id == activityID })
+            }
+        } catch {
+            actionErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func perform(_ work: () throws -> Void) {
+        do {
+            try work()
+        } catch {
+            actionErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
+    }
+
+    private var postingURL: URL? {
+        application.jobURL.flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+
+    @ViewBuilder
+    private var topBar: some View {
+        #if os(macOS)
+        HStack(spacing: 4) {
+            IconButton(icon: .edit, label: "Edit application", flat: true) { showingEditSheet = true }
+                .accessibilityIdentifier("edit-application")
+            if application.status != .archived {
+                IconButton(icon: .archive, label: "Archive", flat: true) {
+                    perform { try viewModel.archive(application, context: modelContext) }
                 }
-            } label: {
-                Label("Log", systemImage: "plus")
-                    .frame(width: 110)
             }
-            .buttonStyle(.bordered)
+            if let postingURL {
+                Link(destination: postingURL) {
+                    Icon(.openExternal, size: 17).foregroundStyle(DesignSystem.Colors.ink).frame(width: 30, height: 30)
+                }
+                .buttonStyle(.plain)
+                .help("Open the job posting")
+                .accessibilityLabel("Open the job posting")
+            }
+            Spacer()
+            moreMenu
+            IconButton(icon: .close, label: "Close details", flat: true) { close() }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .padding(.bottom, 4)
+        #else
+        HStack(spacing: DesignSystem.Spacing.ms) {
+            IconButton(icon: .back, label: "Back") { close() }
+            VStack(spacing: 1) {
+                if selectedTab != .overview || tabsPinned {
+                    Text(application.role)
+                        .typography(.headline)
+                        .foregroundStyle(DesignSystem.Colors.ink)
+                        .lineLimit(1)
+                    compactSubtitle
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .animation(.easeInOut(duration: 0.2), value: tabsPinned)
+            moreMenu
+        }
+        .padding(.horizontal, DesignSystem.Spacing.margin)
+        .padding(.top, DesignSystem.Spacing.ms)
+        .padding(.bottom, DesignSystem.Spacing.sm)
+        #endif
+    }
 
-            Menu {
-                if application.status == .interviewing {
-                    if let latestInterviewNeedingDebrief {
-                        Button {
-                            openDebrief(for: latestInterviewNeedingDebrief)
-                        } label: {
-                            Label("Debrief Latest", systemImage: "square.and.pencil")
+    private var tabControl: some View {
+        SegmentedControl(selection: $selectedTab, options: ApplicationTab.allCases.map { ($0, $0.title) })
+    }
+
+    private var compactSubtitle: some View {
+        (Text(application.companyName + " · ").foregroundColor(DesignSystem.Colors.ink2)
+            + Text(application.status.displayName)
+                .foregroundColor(DesignSystem.Stage(application.status)?.text ?? DesignSystem.Colors.ink2)
+                .fontWeight(.semibold))
+            .typography(.footnote)
+            .lineLimit(1)
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Menu("Priority") {
+                ForEach(Priority.allCases) { priority in
+                    Button {
+                        perform { try viewModel.updatePriority(priority, for: application, context: modelContext) }
+                    } label: {
+                        if priority == application.priority {
+                            Label(priority.displayName, systemImage: "checkmark")
+                        } else {
+                            Text(priority.displayName)
                         }
                     }
-
-                    Button {
-                        showingInterviewPrep = true
-                    } label: {
-                        Label("Interview Prep", systemImage: "sparkles")
-                    }
                 }
-
-                if !application.sortedInterviewActivities.isEmpty {
-                    Button {
-                        showingInterviewLearnings = true
-                    } label: {
-                        Label("Interview Learnings", systemImage: "brain")
-                    }
-                }
-
-                Button {
-                    showingFollowUpDrafter = true
-                } label: {
-                    Label("Follow Up", systemImage: "envelope.badge")
-                }
-
-                Button {
-                    showingCoverLetterEditor = true
-                } label: {
-                    Label("Cover Letter", systemImage: "doc.text")
-                }
-            } label: {
-                Label("AI", systemImage: "sparkles")
-                    .frame(width: 120)
             }
-            .buttonStyle(.bordered)
-
-            if application.status != .archived {
+            if application.status == .saved {
                 Button {
-                    do {
-                        try viewModel.archive(application, context: modelContext)
-                    } catch {
-                        actionErrorMessage = error.localizedDescription
-                    }
+                    perform { try viewModel.setApplyQueueMembership(!application.isQueuedForApplyLater, for: application, context: modelContext) }
                 } label: {
-                    Label("Archive", systemImage: "archivebox")
-                        .frame(width: 120)
+                    Label(
+                        application.isQueuedForApplyLater ? "Remove from apply queue" : "Add to apply queue",
+                        systemImage: application.isQueuedForApplyLater ? "bookmark.slash" : "bookmark"
+                    )
                 }
-                .buttonStyle(.bordered)
+            }
+            if let postingURL {
+                Link(destination: postingURL) { Label("Open the job posting", systemImage: "arrow.up.right") }
+            }
+            Divider()
+            Button {
+                showAllSections.toggle()
+            } label: {
+                Label(showAllSections ? "Show fewer sections" : "Show all sections", systemImage: "rectangle.stack")
+            }
+            Divider()
+            Button(role: .destructive) { showingDeleteAlert = true } label: {
+                Label("Delete application", systemImage: "trash")
+            }
+        } label: {
+            Icon(.more, size: DesignSystem.dense(22, mac: 17))
+                .foregroundStyle(DesignSystem.Colors.ink)
+                .frame(width: DesignSystem.dense(44, mac: 30), height: DesignSystem.dense(44, mac: 30))
+                .background {
+                    #if os(iOS)
+                    Circle().fill(.ultraThinMaterial)
+                    Circle().fill(DesignSystem.Colors.glass)
+                    #endif
+                }
+                .overlay {
+                    #if os(iOS)
+                    Circle().stroke(DesignSystem.Colors.line, lineWidth: 1)
+                    #endif
+                }
+                .contentShape(Circle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("More actions")
+        .accessibilityIdentifier("more-actions")
+    }
+
+    @ViewBuilder
+    private var overviewHeader: some View {
+        ApplicationTitleBlock(application: application)
+        ApplicationStageCard(
+            application: application,
+            onStatusChange: changeStatus,
+            onInterviewStageChange: { stage in
+                perform { try viewModel.updateInterviewStage(stage, for: application, context: modelContext) }
+            }
+        )
+        if application.needsDetails {
+            NeedsDetailsCard(application: application, settingsViewModel: settingsViewModel)
+        }
+        if let next = ApplicationNext(application) {
+            ApplicationNextPanel(
+                next: next,
+                onInterviewPrep: { showingInterviewPrep = true },
+                onDraftFollowUp: {
+                    draftingFollowUpStep = application.activeFollowUpSteps.first
+                    showingFollowUpDrafter = true
+                }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var aiToolsMenuItems: some View {
+        if application.status == .interviewing {
+            if let latestInterviewNeedingDebrief {
+                Button {
+                    openDebrief(for: latestInterviewNeedingDebrief)
+                } label: {
+                    Label("Debrief latest", systemImage: "square.and.pencil")
+                }
+            }
+            Button {
+                showingInterviewPrep = true
+            } label: {
+                Label("Interview prep", systemImage: "sparkles")
             }
         }
-        .padding(16)
-        .background(DesignSystem.Colors.surfaceElevated(colorScheme))
+        if !application.sortedInterviewActivities.isEmpty {
+            Button {
+                showingInterviewLearnings = true
+            } label: {
+                Label("Interview learnings", systemImage: "brain")
+            }
+        }
+        Button {
+            draftingFollowUpStep = nil
+            showingFollowUpDrafter = true
+        } label: {
+            Label("Follow up", systemImage: "envelope.badge")
+        }
+        Button {
+            showingCoverLetterEditor = true
+        } label: {
+            Label("Cover letter", systemImage: "doc.text")
+        }
+    }
+
+    #if os(iOS)
+    /// The floating bar: log activity, AI tools, edit and archive, each with its name.
+    private var phoneActionBar: some View {
+        HStack(spacing: 0) {
+            Button {
+                draftActivityKind = .interview
+                showingActivityEditor = true
+            } label: {
+                barItem(.add, "Log activity", isMain: true)
+            }
+            .accessibilityIdentifier("log-activity")
+            Menu { aiToolsMenuItems } label: { barItem(.ai, "AI tools") }
+                .accessibilityIdentifier("AI tools")
+            Button { showingEditSheet = true } label: { barItem(.edit, "Edit") }
+                .accessibilityLabel("Edit application")
+                .accessibilityIdentifier("edit-application")
+            if application.status != .archived {
+                Button {
+                    perform { try viewModel.archive(application, context: modelContext) }
+                } label: {
+                    barItem(.archive, "Archive")
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 10)
+        .frame(height: 62)
+        .background {
+            Capsule().fill(.ultraThinMaterial)
+            Capsule().fill(DesignSystem.Colors.glass)
+        }
+        .overlay(Capsule().stroke(DesignSystem.Colors.line, lineWidth: 1))
+        .shadow(color: Color(hex: 0x0E1116, alpha: 0.24), radius: 16, y: 12)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .padding(.horizontal, DesignSystem.Spacing.margin)
+        .padding(.bottom, DesignSystem.Spacing.sm)
+    }
+    #endif
+
+    #if os(iOS)
+    private func barItem(_ icon: AppIcon, _ title: String, isMain: Bool = false) -> some View {
+        VStack(spacing: 4) {
+            Icon(icon, size: 21).frame(height: 22)
+            Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(isMain ? DesignSystem.Colors.ink : DesignSystem.Colors.ink2)
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .contentShape(Rectangle())
+    }
+    #endif
+
+    #if os(macOS)
+    private var logActivityButton: some View {
+        Button {
+            draftActivityKind = .interview
+            showingActivityEditor = true
+        } label: {
+            HStack(spacing: DesignSystem.Spacing.sm) {
+                Icon(.add, size: 18)
+                Text("Log activity").fontWeight(.semibold)
+            }
+            .foregroundStyle(DesignSystem.Colors.ink)
+        }
+        .buttonStyle(.quiet)
+        .accessibilityIdentifier("log-activity")
+    }
+
+    private var macActionBar: some View {
+        HStack(spacing: DesignSystem.Spacing.sm) {
+            logActivityButton
+            Menu { aiToolsMenuItems } label: {
+                HStack(spacing: 6) {
+                    Icon(.ai, size: 16)
+                    Text("AI tools")
+                }
+            }
+            .menuStyle(.button)
+            .buttonStyle(.quiet)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityIdentifier("AI tools")
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 24)
+        .padding(.vertical, DesignSystem.Spacing.md)
+        .overlay(alignment: .top) { Hairline().padding(.horizontal, 24) }
+    }
+    #endif
+
+    // MARK: - Tabs
+
+    @ViewBuilder
+    private var tabContent: some View {
+        switch selectedTab {
+        case .overview: overviewTab
+        case .activity: activityTab
+        case .match: matchTab
+        case .people: peopleTab
+        case .docs: docsTab
+        }
+    }
+
+    @ViewBuilder
+    private var overviewTab: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ApplicationFactsGrid(application: application) { showingEditSheet = true }
+            Button {
+                showsMoreDetails.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(showsMoreDetails ? "Fewer details" : "More details")
+                    Icon(.forward, size: 12).rotationEffect(.degrees(showsMoreDetails ? 90 : 0))
+                }
+                .typography(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(DesignSystem.Colors.ink2)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("more-details")
+            if showsMoreDetails {
+                JobDetailFieldsView(application: application, showsSnapshot: false)
+            }
+        }
+
+        if let assessment = application.matchAssessment, assessment.status == .ready, assessment.overallScore != nil {
+            ApplicationMatchSummary(assessment: assessment) { selectedTab = .match }
+        }
+
+        if shouldShow(.timeline) {
+            ApplicationLatestActivity(activities: application.sortedActivities) { selectedTab = .activity }
+        }
+
+        if shouldShow(.tasks) {
+            VStack(alignment: .leading, spacing: 12) {
+                ApplicationSectionHeader(title: "Tasks") {
+                    Button { showingTaskEditor = true } label: {
+                        HStack(spacing: 5) {
+                            Icon(.add, size: 13)
+                            Text("Add").fontWeight(.semibold)
+                        }
+                        .typography(.body)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
+                        .frame(minHeight: DesignSystem.dense(44, mac: 28))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add task")
+                    .accessibilityIdentifier("Add Task")
+                    .interactiveHandCursor()
+                }
+                ApplicationTasksSection(
+                    application: application,
+                    viewModel: viewModel,
+                    onEditTask: { task in
+                        editingTask = task
+                    },
+                    onOpenTaskAction: { task in
+                        openChecklistAction(for: task)
+                    },
+                    onError: { message in
+                        actionErrorMessage = message
+                    }
+                )
+                ApplicationChecklistSuggestionsSection(
+                    viewModel: checklistSuggestionsViewModel
+                )
+            }
+        }
+
+        if let description = application.jobDescription?.trimmingCharacters(in: .whitespacesAndNewlines), !description.isEmpty {
+            ApplicationLinkRow(
+                icon: .resume,
+                title: "Job description",
+                subtitle: description.replacingOccurrences(of: "\n", with: " ")
+            ) {
+                selectedTab = .docs
+            }
+        }
+    }
+
+    private func emptyTab(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).typography(.body).fontWeight(.semibold).foregroundStyle(DesignSystem.Colors.ink)
+            Text(detail).typography(.body).foregroundStyle(DesignSystem.Colors.ink2).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var activityTab: some View {
+        if ![DetailSection.smartFollowUp, .timeline, .interviewLearnings, .rejectionAnalysis].contains(where: shouldShow) {
+            emptyTab("Nothing logged yet", "Interviews, emails and calls show up here.")
+        }
+
+        if shouldShow(.smartFollowUp) {
+            SmartFollowUpSection(
+                application: application,
+                viewModel: viewModel,
+                onGenerate: { step in
+                    draftingFollowUpStep = step
+                    showingFollowUpDrafter = true
+                },
+                onError: { message in
+                    actionErrorMessage = message
+                }
+            )
+        }
+
+        if shouldShow(.timeline) {
+            ApplicationTimelineView(
+                activities: application.sortedActivities,
+                onAddActivity: { kind in
+                    draftActivityKind = kind
+                    showingActivityEditor = true
+                },
+                onEditActivity: { activity in
+                    editingActivity = activity
+                },
+                onDeleteActivity: { activity in
+                    perform { try viewModel.deleteActivity(activity, from: application, context: modelContext) }
+                },
+                onDebrief: { activity in
+                    openDebrief(for: activity)
+                }
+            )
+        }
+
+        if shouldShow(.interviewLearnings) && !application.sortedInterviewActivities.isEmpty {
+            InterviewLearningsSection(
+                application: application,
+                applications: allApplications,
+                latestSnapshot: interviewLearningSnapshots.first,
+                onDebriefLatest: {
+                    if let latestInterviewNeedingDebrief {
+                        openDebrief(for: latestInterviewNeedingDebrief)
+                    } else if let latestInterviewActivity {
+                        openDebrief(for: latestInterviewActivity)
+                    }
+                },
+                onViewLearnings: {
+                    showingInterviewLearnings = true
+                }
+            )
+        }
+
+        if !shouldShow(.rejectionAnalysis) && shouldShow(.interviewLearnings) && !application.sortedInterviewActivities.isEmpty {
+            Text("If an application is rejected, its rejection log and analysis appear here.")
+                .typography(.caption)
+                .foregroundStyle(DesignSystem.Colors.ink3)
+                .padding(.horizontal, 4)
+        }
+
+        if shouldShow(.rejectionAnalysis) {
+            RejectionAnalysisSection(
+                application: application,
+                latestSnapshot: rejectionLearningSnapshots.first,
+                recoverySuggestions: RejectionRecoveryService.suggestions(
+                    for: application,
+                    among: allApplications
+                ),
+                hasConfiguredAI: rejectionLearningsViewModel?.hasConfiguredAI ?? false,
+                isAnalyzing: rejectionLearningsViewModel?.isAnalyzing ?? false,
+                onFillLog: {
+                    if let latestRejectionActivity = application.latestRejectionActivity {
+                        selectedRejectionActivityForLog = latestRejectionActivity
+                    }
+                },
+                onAnalyze: {
+                    Task {
+                        await rejectionLearningsViewModel?.refresh()
+                        if let error = rejectionLearningsViewModel?.error {
+                            actionErrorMessage = error
+                            rejectionLearningsViewModel?.error = nil
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var matchTab: some View {
+        if shouldShow(.jobMatch) {
+            JobMatchSection(
+                application: application,
+                settingsViewModel: SettingsViewModel(),
+                onAddMissingSkill: { skill in
+                    skillAdditionPrefilledSkill = skill
+                    showingSkillAddition = true
+                },
+                onOpenPrepPlan: {
+                    showingPrepPlan = true
+                }
+            )
+        }
+
+        if shouldShow(.atsCompatibility) {
+            if shouldShow(.jobMatch) { Hairline() }
+            ATSCompatibilitySection(
+                application: application,
+                settingsViewModel: settingsViewModel,
+                onGenerateFixes: { assessment in
+                    resumeSeededPatches = []
+                    resumeTailoringMode = .atsFixes(ATSFixContext(assessment: assessment))
+                    showingTailorResume = true
+                },
+                onGenerateQuickFixes: { assessment in
+                    openATSQuickFixes(for: assessment)
+                }
+            )
+        }
+
+        if shouldShow(.marketData) {
+            if shouldShow(.jobMatch) || shouldShow(.atsCompatibility) { Hairline() }
+            ApplicationMarketDataSection(
+                application: application,
+                viewModel: marketDataViewModel,
+                onSeniorityChange: { seniority in
+                    perform { try viewModel.updateSeniorityOverride(seniority, for: application, context: modelContext) }
+                },
+                onGenerateNegotiation: {
+                    Task {
+                        await marketDataViewModel.generateNegotiation(for: application)
+                        if let error = marketDataViewModel.error {
+                            actionErrorMessage = error
+                            marketDataViewModel.error = nil
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var peopleTab: some View {
+        if shouldShow(.contacts) {
+            ApplicationContactsSection(
+                application: application,
+                onManageContacts: {
+                    showingManageContacts = true
+                },
+                onSelectContact: onSelectContact
+            )
+        }
+
+        if shouldShow(.referralTracker) && referralSectionShouldShow {
+            ReferralTrackerSection(
+                suggestions: referralSuggestions,
+                attempts: application.sortedReferralAttempts,
+                onPromote: { suggestion in
+                    promoteReferralSuggestion(suggestion)
+                },
+                onLink: { suggestion in
+                    linkReferralSuggestion(suggestion)
+                },
+                onAsk: { suggestion in
+                    askReferralSuggestion(suggestion)
+                },
+                onDismiss: { suggestion in
+                    dismissReferralSuggestion(suggestion)
+                },
+                onStatusChange: { attempt, status in
+                    updateReferralAttempt(attempt, status: status)
+                }
+            )
+        }
+
+        ApplicationCompanySection(
+            application: application,
+            onOpenWorkspace: { tab in
+                openCompanyWorkspace(tab)
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var docsTab: some View {
+        if shouldShow(.resumePanel) {
+            JobResumePanel(application: application)
+        }
+
+        if shouldShow(.resumePanel) { Hairline() }
+
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.ms) {
+            ApplicationSectionHeader(title: "Cover letter")
+            ApplicationLinkRow(
+                icon: .ai,
+                title: application.coverLetterDraft == nil ? "Write a cover letter" : "Open the cover letter",
+                subtitle: "For \(application.companyName) · \(application.role)"
+            ) {
+                showingCoverLetterEditor = true
+            }
+            Text("Choose a tone: formal, conversational or enthusiastic. Any paragraph can be regenerated on its own.")
+                .typography(.caption)
+                .foregroundStyle(DesignSystem.Colors.ink3)
+                .padding(.horizontal, 4)
+        }
+
+        Hairline()
+
+        ApplicationOverviewNotesSection(
+            application: application,
+            viewModel: viewModel
+        )
+
+        if let description = application.jobDescription, !description.isEmpty {
+            Hairline()
+            JobDescriptionView(
+                description: description,
+                isDenoising: descriptionDenoiseViewModel.isLoading,
+                onDenoise: {
+                    Task {
+                        await descriptionDenoiseViewModel.generateProposal()
+                    }
+                }
+            )
+        }
+
+        if let urlString = application.jobURL, !urlString.isEmpty {
+            JobPostingSection(urlString: urlString)
+        }
     }
 }
 
@@ -579,97 +1282,78 @@ private struct ApplicationCompanySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 12) {
-                    Label("Company", systemImage: "building.2")
-                        .font(.headline)
-
-                    Spacer()
-
-                    actionButtons
-                }
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Label("Company", systemImage: "building.2")
-                        .font(.headline)
-
-                    actionButtons
-                }
-            }
-
+            ApplicationSectionHeader(title: "Company")
             if let company {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 12) {
-                        if let rating = company.userRating {
-                            HStack(spacing: 6) {
-                                StarRatingDisplay(rating: rating, size: 12)
-                                Text("\(rating)/5")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                HStack(spacing: 12) {
+                    Avatar(name: company.name)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(company.name)
+                            .typography(.body)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(DesignSystem.Colors.ink)
+                        HStack(spacing: 8) {
+                            if let rating = company.userRating {
+                                ratingBar(rating)
                             }
-                        }
-
-                        capsuleLabel("\(company.sortedApplications.count) application\(company.sortedApplications.count == 1 ? "" : "s")")
-
-                        if let industry = company.industry {
-                            capsuleLabel(industry)
-                        }
-
-                        if let sizeBand = company.sizeBand {
-                            capsuleLabel(sizeBand.title)
+                            Text(ratingLine(company))
+                                .typography(.footnote)
+                                .monospacedDigit()
+                                .foregroundStyle(DesignSystem.Colors.ink2)
                         }
                     }
-
-                    if let summary = preferredSummary(company) {
-                        Text(summary)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                            .lineLimit(4)
-                    } else {
-                        Text("No company summary yet. Run Research to gather a reusable company overview, source links, and salary signals.")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-
-                    HStack(spacing: 16) {
-                        if let headquarters = company.headquarters {
-                            Label(headquarters, systemImage: "mappin.and.ellipse")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-
-                        if let websiteURL = company.websiteURL,
-                           let domain = URLHelpers.extractDomain(from: websiteURL) {
-                            Label(domain, systemImage: "globe")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-
-                        if let lastResearchedAt = company.lastResearchedAt {
-                            Label(lastResearchedAt.formatted(date: .abbreviated, time: .omitted), systemImage: "clock")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .appCard(cornerRadius: 14, elevated: true, shadow: false)
+                .accessibilityElement(children: .combine)
+
+                Text(preferredSummary(company) ?? "No company summary yet. Run Research to gather a reusable company overview, source links, and salary signals.")
+                    .typography(.body)
+                    .foregroundStyle(preferredSummary(company) == nil ? DesignSystem.Colors.ink2 : DesignSystem.Colors.ink)
+                    .lineLimit(4)
+
+                if let facts = factsLine(company) {
+                    Text(facts)
+                        .typography(.caption)
+                        .foregroundStyle(DesignSystem.Colors.ink3)
+                }
             } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("No shared company profile yet")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                Text("No shared company profile yet. Pipeline will create one automatically so notes, ratings, research, and salary comparisons can be reused across multiple applications at the same company.")
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+            }
+            actionButtons
+        }
+    }
 
-                    Text("Pipeline will create one automatically so notes, ratings, research, and salary comparisons can be reused across multiple applications at the same company.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .appCard(cornerRadius: 14, elevated: true, shadow: false)
+    /// Five short dashes, ink up to the rating.
+    private func ratingBar(_ rating: Int) -> some View {
+        HStack(spacing: 3) {
+            ForEach(1...5, id: \.self) { index in
+                Capsule()
+                    .fill(index <= rating ? DesignSystem.Colors.ink : DesignSystem.Colors.line2)
+                    .frame(height: 4)
             }
         }
+        .frame(width: 56)
+        .accessibilityHidden(true)
+    }
+
+    private func ratingLine(_ company: CompanyProfile) -> String {
+        let count = company.sortedApplications.count
+        let applications = "\(count) application\(count == 1 ? "" : "s")"
+        if let rating = company.userRating { return "rated \(rating) of 5 · \(applications)" }
+        return applications
+    }
+
+    private func factsLine(_ company: CompanyProfile) -> String? {
+        var parts: [String] = []
+        if let industry = company.industry { parts.append(industry) }
+        if let sizeBand = company.sizeBand { parts.append(sizeBand.title) }
+        if let headquarters = company.headquarters { parts.append(headquarters) }
+        if let websiteURL = company.websiteURL, let domain = URLHelpers.extractDomain(from: websiteURL) { parts.append(domain) }
+        if let lastResearchedAt = company.lastResearchedAt {
+            parts.append("researched " + lastResearchedAt.formatted(.dateTime.day().month(.abbreviated)))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func preferredSummary(_ company: CompanyProfile) -> String? {
@@ -702,42 +1386,19 @@ private struct ApplicationCompanySection: View {
     }
 
     private var actionButtons: some View {
-        HStack(spacing: 10) {
-            Button {
-                onOpenWorkspace(.overview)
-            } label: {
-                Label("Edit", systemImage: "pencil")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-
+        HStack(spacing: 8) {
             Button {
                 onOpenWorkspace(.research)
             } label: {
-                Label("Research", systemImage: "sparkles")
+                HStack(spacing: 6) { Icon(.ai, size: 14); Text("Research") }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DesignSystem.Colors.accent)
-            .controlSize(.small)
-
-            Button {
-                openSources()
-            } label: {
-                Label("Open Sources", systemImage: "arrow.up.right.square")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            Button("Edit") { onOpenWorkspace(.overview) }
+                .accessibilityLabel("Edit company")
+            Button("Open sources") { openSources() }
         }
-        .labelStyle(.titleAndIcon)
-    }
-
-    private func capsuleLabel(_ text: String) -> some View {
-        Text(text)
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Color.secondary.opacity(0.12))
-            .clipShape(Capsule())
+        .buttonStyle(.quiet)
+        .controlSize(.small)
+        .interactiveHandCursor()
     }
 }
 
@@ -772,6 +1433,321 @@ private struct CompanyProfileDraft {
 
     var userRating: Int? {
         hasRating ? rating : nil
+    }
+}
+
+private struct ApplicationMarketDataSection: View {
+    @Environment(\.openURL) private var openURL
+
+    let application: JobApplication
+    let viewModel: ApplicationMarketDataViewModel
+    let onSeniorityChange: (SeniorityBand?) -> Void
+    let onGenerateNegotiation: () -> Void
+
+    private var lastRefreshText: String? {
+        if let refreshedAt = viewModel.benchmark?.lastRefreshedAt {
+            return refreshedAt.formatted(date: .abbreviated, time: .shortened)
+        }
+        if let refreshedAt = application.company?.lastSalaryResearchAt {
+            return refreshedAt.formatted(date: .abbreviated, time: .shortened)
+        }
+        return nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ApplicationSectionHeader(title: "Market pay") { seniorityMenu }
+
+            if application.effectiveSeniority == nil {
+                Text("Pipeline could not infer seniority from this title yet. Choose a seniority level to unlock market benchmarking.")
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+            }
+
+            if viewModel.isLoading {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Refreshing market data…")
+                }
+                .typography(.footnote)
+                .foregroundStyle(DesignSystem.Colors.ink2)
+            } else if let benchmark = viewModel.benchmark {
+                MarketPayRange(application: application, benchmark: benchmark)
+            } else {
+                Text("Not enough matched data yet. Pipeline needs at least 5 comparable datapoints for this role, location fallback tier, and seniority.")
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+            }
+
+            ApplicationDefinitionList(rows: rows)
+
+            ForEach(notes, id: \.self) { note in
+                Text(note)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if application.status == .offered, let benchmark = viewModel.benchmark {
+                negotiationSection(benchmark)
+            }
+        }
+    }
+
+    private var seniorityMenu: some View {
+        ChipMenu(title: seniorityTitle, accessibilityLabel: "Seniority: \(seniorityTitle). Change") {
+            Picker("Seniority", selection: Binding(
+                get: { application.seniorityOverride },
+                set: onSeniorityChange
+            )) {
+                Text("Auto (\(application.inferredSeniority?.title ?? "Unknown"))").tag(nil as SeniorityBand?)
+                ForEach(SeniorityBand.allCases) { band in
+                    Text(band.title).tag(band as SeniorityBand?)
+                }
+            }
+            .pickerStyle(.inline)
+        }
+    }
+
+    private var seniorityTitle: String {
+        if let override = application.seniorityOverride { return override.title }
+        if let inferred = application.inferredSeniority { return "\(inferred.title), detected" }
+        return "Choose seniority"
+    }
+
+    private var rows: [(label: String, value: String)] {
+        var rows: [(label: String, value: String)] = []
+        if let benchmark = viewModel.benchmark, !viewModel.isLoading {
+            rows.append(("Comparison", benchmark.comparisonText))
+            rows.append(("Basis", benchmark.comparisonBasis.title))
+            rows.append(("Matched on", benchmark.matchTier.title))
+            rows.append(("Confidence", benchmark.confidence.title))
+            rows.append(("Sources", sourceBreakdownText(benchmark)))
+        }
+        if let analytics = viewModel.personalAnalytics {
+            if let min = analytics.expectedClusterMin, let max = analytics.expectedClusterMax {
+                rows.append(("Your asks", "Mostly \(analytics.baseCurrency.format(min)) to \(analytics.baseCurrency.format(max))"))
+            }
+            if let percent = analytics.averageOfferDeltaPercent, let amount = analytics.averageOfferDeltaAmount {
+                rows.append(("Ask vs offer", "\(Int(percent.rounded()))% (\(analytics.baseCurrency.format(amount)))"))
+            }
+        }
+        return rows
+    }
+
+    private var notes: [String] {
+        var notes: [String] = []
+        if let analytics = viewModel.personalAnalytics {
+            if let summary = analytics.summaryText { notes.append(summary) }
+            if analytics.isStale {
+                notes.append("Most compensation evidence in your history is older than 180 days, so treat these signals as directional.")
+            }
+        }
+        if let benchmark = viewModel.benchmark, benchmark.missingConversionCount > 0 {
+            notes.append("\(benchmark.missingConversionCount) datapoint(s) could not be converted into \(benchmark.baseCurrency.rawValue).")
+        }
+        if let lastRefreshText {
+            notes.append("Refreshed \(lastRefreshText).")
+        }
+        return notes
+    }
+
+    private func negotiationSection(_ benchmark: MarketSalaryBenchmarkResult) -> some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            if let guidance = viewModel.negotiationGuidance {
+                HStack(spacing: 8) {
+                    Icon(.ai, size: 16)
+                    Text("Suggested counter")
+                }
+                .typography(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(DesignSystem.Colors.ink)
+
+                Group {
+                    if let min = guidance.suggestedCounterMin, let max = guidance.suggestedCounterMax {
+                        Text("\(benchmark.baseCurrency.format(min)) to \(benchmark.baseCurrency.format(max)). ")
+                            .fontWeight(.semibold)
+                            .foregroundColor(DesignSystem.Colors.ink)
+                        + Text(guidance.text)
+                    } else {
+                        Text(guidance.text)
+                    }
+                }
+                .typography(.body)
+                .foregroundStyle(DesignSystem.Colors.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+
+                if !guidance.citations.isEmpty {
+                    ApplicationSubheading("Citations").padding(.top, 6)
+                    VStack(spacing: 0) {
+                        ForEach(Array(guidance.citations.enumerated()), id: \.offset) { index, citation in
+                            if index > 0 { Hairline() }
+                            Button {
+                                if let url = URL(string: citation.urlString) { openURL(url) }
+                            } label: {
+                                CardRow {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(citation.title).typography(.body).fontWeight(.semibold).foregroundStyle(DesignSystem.Colors.ink).lineLimit(1)
+                                        Text(URL(string: citation.urlString)?.host() ?? citation.urlString)
+                                            .typography(.footnote)
+                                            .foregroundStyle(DesignSystem.Colors.ink2)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    Icon(.openExternal, size: 16).foregroundStyle(DesignSystem.Colors.ink3)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .interactiveHandCursor()
+                        }
+                    }
+                    .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
+                }
+            }
+
+            Button {
+                onGenerateNegotiation()
+            } label: {
+                HStack(spacing: 8) {
+                    if viewModel.isGeneratingNegotiation { ProgressView().controlSize(.small) } else { Icon(.ai, size: 16) }
+                    Text(viewModel.isGeneratingNegotiation ? "Writing…" : (viewModel.negotiationGuidance == nil ? "Write a negotiation script" : "Rewrite the script"))
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.quiet)
+            .disabled(viewModel.isGeneratingNegotiation || !viewModel.aiReady)
+            .interactiveHandCursor()
+
+            if !viewModel.aiReady {
+                Text("Configure an AI model with grounded web search in Settings to generate a negotiation script. Numeric market guidance is still available above.")
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink3)
+            }
+        }
+    }
+
+    private func sourceBreakdownText(_ benchmark: MarketSalaryBenchmarkResult) -> String {
+        let detail = benchmark.sourceCounts
+            .map { "\($0.sourceName) \($0.count)" }
+            .joined(separator: " · ")
+        return "\(benchmark.cohortCount) datapoints · \(detail)"
+    }
+}
+
+/// The 25th to 75th percentile band with the posted range and your target on it.
+private struct MarketPayRange: View {
+    let application: JobApplication
+    let benchmark: MarketSalaryBenchmarkResult
+
+    private var sameCurrency: Bool { application.currency == benchmark.baseCurrency }
+
+    private var posted: (min: Int, max: Int)? {
+        guard sameCurrency, let min = application.salaryMin ?? application.salaryMax, let max = application.salaryMax ?? application.salaryMin else { return nil }
+        return (min, max)
+    }
+
+    private var target: Int? {
+        guard sameCurrency else { return nil }
+        switch (application.expectedSalaryMin, application.expectedSalaryMax) {
+        case let (min?, max?): return (min + max) / 2
+        case let (min?, nil): return min
+        case let (nil, max?): return max
+        default: return nil
+        }
+    }
+
+    private func position(_ value: Int) -> CGFloat {
+        let span = Double(benchmark.percentile75 - benchmark.percentile25)
+        guard span > 0 else { return 0.5 }
+        return CGFloat(min(max(Double(value - benchmark.percentile25) / span, 0), 1))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom) {
+                stat("25th percentile", benchmark.percentile25, alignment: .leading)
+                stat("Median", benchmark.percentile50, alignment: .center)
+                stat("75th percentile", benchmark.percentile75, alignment: .trailing)
+            }
+            if posted != nil || target != nil {
+                band
+                legend
+            }
+        }
+    }
+
+    private func stat(_ title: String, _ value: Int, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 2) {
+            Text(title).typography(.caption).foregroundStyle(DesignSystem.Colors.ink3)
+            Text(benchmark.baseCurrency.format(value))
+                .typography(.title)
+                .monospacedDigit()
+                .foregroundStyle(DesignSystem.Colors.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var band: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(DesignSystem.Colors.line2).frame(height: 6)
+                if let posted {
+                    let start = position(posted.min), end = position(posted.max)
+                    Capsule().fill(DesignSystem.Colors.ink)
+                        .frame(width: max((end - start) * width, 6), height: 6)
+                        .offset(x: start * width)
+                }
+                Rectangle().fill(DesignSystem.Colors.ground)
+                    .frame(width: 2, height: 10)
+                    .offset(x: position(benchmark.percentile50) * width - 1)
+                if let target {
+                    Circle()
+                        .strokeBorder(DesignSystem.Colors.ink, lineWidth: 3)
+                        .background(Circle().fill(DesignSystem.Colors.ground))
+                        .frame(width: 14, height: 14)
+                        .padding(2)
+                        .background(Circle().fill(DesignSystem.Colors.ground))
+                        .offset(x: position(target) * width - 9)
+                }
+            }
+            .frame(height: 18)
+        }
+        .frame(height: 18)
+        .accessibilityElement()
+        .accessibilityLabel(accessibilitySummary)
+    }
+
+    private var legend: some View {
+        HStack(spacing: DesignSystem.Spacing.md) {
+            if let posted {
+                HStack(spacing: 6) {
+                    Capsule().fill(DesignSystem.Colors.ink).frame(width: 14, height: 6)
+                    Text("Posted \(benchmark.baseCurrency.format(posted.min)) to \(benchmark.baseCurrency.format(posted.max))")
+                }
+            }
+            if let target {
+                HStack(spacing: 6) {
+                    Circle().strokeBorder(DesignSystem.Colors.ink, lineWidth: 2.5).frame(width: 10, height: 10)
+                    Text("Your target \(benchmark.baseCurrency.format(target))")
+                }
+            }
+        }
+        .typography(.caption)
+        .monospacedDigit()
+        .foregroundStyle(DesignSystem.Colors.ink)
+        .accessibilityHidden(true)
+    }
+
+    private var accessibilitySummary: String {
+        var parts = ["From the 25th to the 75th percentile"]
+        if let posted { parts.append("the posted range is \(benchmark.baseCurrency.format(posted.min)) to \(benchmark.baseCurrency.format(posted.max))") }
+        if let target { parts.append("your target is \(benchmark.baseCurrency.format(target))") }
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -815,43 +1791,30 @@ private struct CompanyWorkspaceView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Picker("Company Tab", selection: $selectedTab) {
-                        ForEach(CompanyWorkspaceTab.allCases) { tab in
-                            Text(tab.rawValue).tag(tab)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                SegmentedControl(selection: $selectedTab, options: CompanyWorkspaceTab.allCases.map { ($0, $0.rawValue) })
 
-                    switch selectedTab {
-                    case .overview:
-                        overviewTab
-                    case .research:
-                        researchTab
-                    case .salary:
-                        salaryTab
-                    }
-                }
-                .padding(20)
-            }
-            .navigationTitle(company.name)
-            #if os(macOS)
-            .frame(minWidth: 720, idealWidth: 860, minHeight: 640, idealHeight: 760)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-                ToolbarItem(placement: .automatic) {
-                    Button("Save") {
-                        saveProfile()
-                    }
-                    .disabled(selectedTab != .overview)
+                switch selectedTab {
+                case .overview:
+                    overviewTab
+                case .research:
+                    researchTab
+                case .salary:
+                    salaryTab
                 }
             }
+            .padding(.horizontal, FormMetrics.margin)
+            .padding(.bottom, DesignSystem.Spacing.lg)
         }
+        .sheetFrame(
+            company.name,
+            dismissTitle: "Close",
+            action: selectedTab == .overview ? SheetAction(title: "Save", run: saveProfile) : nil
+        )
+        #if os(macOS)
+        .frame(minWidth: 720, idealWidth: 860, minHeight: 640, idealHeight: 760)
+        #endif
         .sheet(isPresented: $showingSalaryEditor, onDismiss: {
             Task {
                 await researchViewModel.refreshComparison(baseCurrency: settingsViewModel.analyticsBaseCurrency)
@@ -875,7 +1838,7 @@ private struct CompanyWorkspaceView: View {
         .task(id: settingsViewModel.analyticsBaseCurrency.rawValue) {
             await researchViewModel.refreshComparison(baseCurrency: settingsViewModel.analyticsBaseCurrency)
         }
-        .alert("Company Workspace Error", isPresented: Binding(
+        .alert("Company workspace error", isPresented: Binding(
             get: { saveErrorMessage != nil || researchViewModel.error != nil },
             set: { if !$0 { saveErrorMessage = nil; researchViewModel.error = nil } }
         )) {
@@ -887,9 +1850,9 @@ private struct CompanyWorkspaceView: View {
 
     private var overviewTab: some View {
         VStack(alignment: .leading, spacing: 16) {
-            companyCard(title: "Company Profile", subtitle: "Manual edits are authoritative. AI only fills in gaps.") {
+            companyCard(title: "Company profile", subtitle: "Manual edits are authoritative. AI only fills in gaps.") {
                 VStack(alignment: .leading, spacing: 12) {
-                    TextField("Company Name", text: $draft.name)
+                    TextField("Company name", text: $draft.name)
                         .textFieldStyle(.roundedBorder)
 
                     TextField("Website", text: $draft.websiteURL)
@@ -912,14 +1875,15 @@ private struct CompanyWorkspaceView: View {
                     TextField("Headquarters", text: $draft.headquarters)
                         .textFieldStyle(.roundedBorder)
 
-                    Toggle("Personal Rating", isOn: $draft.hasRating)
+                    Toggle("Personal rating", isOn: $draft.hasRating)
+                        .inkSwitchOnPhone()
                     if draft.hasRating {
-                        StarRating(rating: $draft.rating)
+                        ScoreSegments(rating: $draft.rating)
                     }
                 }
             }
 
-            companyCard(title: "Research Links", subtitle: "Store source URLs you trust. Research runs will reuse them.") {
+            companyCard(title: "Research links", subtitle: "Store source URLs you trust. Research runs will reuse them.") {
                 VStack(alignment: .leading, spacing: 12) {
                     TextField("LinkedIn URL", text: $draft.linkedInURL)
                         .textFieldStyle(.roundedBorder)
@@ -933,8 +1897,7 @@ private struct CompanyWorkspaceView: View {
             }
 
             companyCard(title: "Notes", subtitle: "These stay pinned for the company across applications.") {
-                TextEditor(text: $draft.notesMarkdown)
-                    .frame(minHeight: 180)
+                FormTextEntry(label: "Company notes", prompt: "Culture, people, anything worth keeping", text: $draft.notesMarkdown, lines: 6...30)
             }
 
             HStack {
@@ -942,10 +1905,10 @@ private struct CompanyWorkspaceView: View {
                 Button {
                     saveProfile()
                 } label: {
-                    Label("Save Company", systemImage: "checkmark.circle")
+                    AppLabel("Save company", icon: .success)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
+                .buttonStyle(.ink)
+                .interactiveHandCursor()
             }
         }
     }
@@ -956,7 +1919,7 @@ private struct CompanyWorkspaceView: View {
 
         return VStack(alignment: .leading, spacing: 16) {
             companyCard(
-                title: "Research Run",
+                title: "Research run",
                 subtitle: company.lastResearchedAt.map { "Last refreshed \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Run structured AI research against the company profile and saved links."
             ) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -974,14 +1937,14 @@ private struct CompanyWorkspaceView: View {
                         } label: {
                             Label(company.lastResearchedAt == nil ? "Run Research" : "Refresh Research", systemImage: "sparkles")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(DesignSystem.Colors.accent)
+                        .buttonStyle(.ink)
                         .disabled(researchViewModel.isLoading)
+                        .interactiveHandCursor()
 
                         if let lastCompletedAt = researchViewModel.lastCompletedAt {
                             Text("Updated \(lastCompletedAt.formatted(date: .abbreviated, time: .shortened))")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                                .typography(.caption)
+                                .foregroundColor(DesignSystem.Colors.ink2)
                         }
                     }
                 }
@@ -993,28 +1956,28 @@ private struct CompanyWorkspaceView: View {
                    !summary.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(summary)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
+                            .typography(.body)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                             .textSelection(.enabled)
 
                         if let confidenceNote = latestSnapshot.summaryConfidenceNote, !confidenceNote.isEmpty {
                             Text(confidenceNote)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                                .typography(.caption)
+                                .foregroundColor(DesignSystem.Colors.ink2)
                         }
                     }
                 } else {
                     Text("No AI research summary yet.")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .typography(.body)
+                        .foregroundColor(DesignSystem.Colors.ink2)
                 }
             }
 
             companyCard(title: "Sources", subtitle: "Fetched and manual links retained on the company profile.") {
                 if latestSources.isEmpty && company.sourceLinks.isEmpty {
                     Text("No sources saved yet.")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .typography(.body)
+                        .foregroundColor(DesignSystem.Colors.ink2)
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(latestSources) { source in
@@ -1029,50 +1992,52 @@ private struct CompanyWorkspaceView: View {
                                     HStack {
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(URLHelpers.displayURL(link))
-                                                .font(.subheadline.weight(.medium))
+                                                .typography(.body).fontWeight(.medium)
                                             Text("Manual link")
-                                                .font(.caption)
-                                                .foregroundColor(.secondary)
+                                                .typography(.caption)
+                                                .foregroundColor(DesignSystem.Colors.ink2)
                                         }
                                         Spacer()
-                                        Image(systemName: "arrow.up.right.square")
-                                            .foregroundColor(DesignSystem.Colors.accent)
+                                        Icon(.openExternal, size: 16)
+                                            .foregroundColor(DesignSystem.Colors.ink)
                                     }
                                 }
                                 .buttonStyle(.plain)
+                                .interactiveHandCursor()
                             }
                         }
                     }
                 }
             }
 
-            companyCard(title: "Research History", subtitle: "Recent company research runs.") {
+            companyCard(title: "Research history", subtitle: "Recent company research runs.") {
                 if company.sortedResearchSnapshots.isEmpty {
                     Text("No research snapshots yet.")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .typography(.body)
+                        .foregroundColor(DesignSystem.Colors.ink2)
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(company.sortedResearchSnapshots.prefix(5)) { snapshot in
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(snapshot.finishedAt.formatted(date: .abbreviated, time: .shortened))
-                                        .font(.subheadline.weight(.medium))
+                                        .typography(.body).fontWeight(.medium)
                                     Text("\(snapshot.providerID.capitalized) · \(snapshot.model)")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
+                                        .typography(.caption)
+                                        .foregroundColor(DesignSystem.Colors.ink2)
                                 }
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 8) {
                                     Text(snapshot.runStatus.title)
-                                        .font(.caption.weight(.semibold))
+                                        .typography(.caption).fontWeight(.semibold)
                                         .foregroundColor(runStatusColor(snapshot.runStatus))
 
                                     Button("Delete", role: .destructive) {
                                         deleteResearchSnapshot(snapshot)
                                     }
                                     .buttonStyle(.plain)
-                                    .font(.caption)
+                                    .typography(.caption)
+                                    .interactiveHandCursor()
                                 }
                             }
                         }
@@ -1093,8 +2058,8 @@ private struct CompanyWorkspaceView: View {
                 } else if let comparison = researchViewModel.comparison {
                     VStack(alignment: .leading, spacing: 12) {
                         if let currentRangeText = comparison.currentApplicationRangeText {
-                            Label("Current application: \(currentRangeText) \(comparison.baseCurrency.rawValue)", systemImage: "flag")
-                                .font(.subheadline)
+                            AppLabel("Current application: \(currentRangeText) \(comparison.baseCurrency.rawValue)", icon: .priority)
+                                .typography(.body)
                         }
 
                         if !comparison.internalRows.isEmpty {
@@ -1102,43 +2067,43 @@ private struct CompanyWorkspaceView: View {
                         }
 
                         if !comparison.externalRows.isEmpty {
-                            comparisonGroup(title: "External Research", rows: comparison.externalRows)
+                            comparisonGroup(title: "External research", rows: comparison.externalRows)
                         }
 
                         if comparison.internalRows.isEmpty && comparison.externalRows.isEmpty {
                             Text("No salary comparisons yet. Add a market snapshot manually or run Research.")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
+                                .typography(.body)
+                                .foregroundColor(DesignSystem.Colors.ink2)
                         }
 
                         if comparison.missingConversionCount > 0 {
                             Text("\(comparison.missingConversionCount) row(s) could not be converted into \(comparison.baseCurrency.rawValue).")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                                .typography(.caption)
+                                .foregroundColor(DesignSystem.Colors.ink2)
                         }
                     }
                 } else {
                     Text("No salary comparison available yet.")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .typography(.body)
+                        .foregroundColor(DesignSystem.Colors.ink2)
                 }
             }
 
-            companyCard(title: "Market Snapshots", subtitle: "Editable salary data stored against the company profile.") {
+            companyCard(title: "Market snapshots", subtitle: "Editable salary data stored against the company profile.") {
                 VStack(alignment: .leading, spacing: 12) {
                     Button {
                         editingSalarySnapshot = nil
                         showingSalaryEditor = true
                     } label: {
-                        Label("Add Snapshot", systemImage: "plus")
+                        AppLabel("Add snapshot", icon: .add)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(DesignSystem.Colors.accent)
+                    .buttonStyle(.ink)
+                    .interactiveHandCursor()
 
                     if company.sortedSalarySnapshots.isEmpty {
                         Text("No salary snapshots yet.")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
+                            .typography(.body)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                     } else {
                         ForEach(company.sortedSalarySnapshots) { snapshot in
                             salarySnapshotRow(snapshot)
@@ -1156,12 +2121,12 @@ private struct CompanyWorkspaceView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(snapshot.runStatus.title)
-                    .font(.subheadline.weight(.semibold))
+                    .typography(.body).fontWeight(.semibold)
                     .foregroundColor(runStatusColor(snapshot.runStatus))
 
                 Text(snapshot.errorMessage ?? snapshot.summaryConfidenceNote ?? "Research completed without additional notes.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .typography(.caption)
+                    .foregroundColor(DesignSystem.Colors.ink2)
             }
 
             Spacer()
@@ -1169,7 +2134,7 @@ private struct CompanyWorkspaceView: View {
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
+                .fill(DesignSystem.Colors.inset)
         )
     }
 
@@ -1181,15 +2146,16 @@ private struct CompanyWorkspaceView: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.headline)
+                    .typography(.headline)
                 Text(subtitle)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .typography(.caption)
+                    .foregroundColor(DesignSystem.Colors.ink2)
             }
             content()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
+        .appCard(cornerRadius: 14, shadow: false)
     }
 
     private func sourceRow(_ source: CompanyResearchSource) -> some View {
@@ -1197,31 +2163,31 @@ private struct CompanyWorkspaceView: View {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(source.title)
-                        .font(.subheadline.weight(.medium))
+                        .typography(.body).fontWeight(.medium)
                     Text("\(source.sourceKind.title) · \(source.acquisitionMethod.title)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .typography(.caption)
+                        .foregroundColor(DesignSystem.Colors.ink2)
                     if let reason = source.validationReason, !reason.isEmpty {
                         Text(reason)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                            .typography(.caption)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                     }
                     if let excerpt = source.contentExcerpt, !excerpt.isEmpty {
                         Text(excerpt)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                            .typography(.caption)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                             .lineLimit(3)
                     }
                     if let errorMessage = source.errorMessage, !errorMessage.isEmpty {
                         Text(errorMessage)
-                            .font(.caption)
-                            .foregroundColor(.red)
+                            .typography(.caption)
+                            .foregroundColor(DesignSystem.Colors.destructive)
                     }
                 }
                 Spacer(minLength: 12)
                 VStack(alignment: .trailing, spacing: 8) {
                     Text(source.validationStatus.title)
-                        .font(.caption.weight(.semibold))
+                        .typography(.caption).fontWeight(.semibold)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(
@@ -1232,8 +2198,8 @@ private struct CompanyWorkspaceView: View {
 
                     if let confidence = source.confidence {
                         Text(confidence.title)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundColor(.secondary)
+                            .typography(.caption).fontWeight(.semibold)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                     }
                 }
             }
@@ -1252,7 +2218,7 @@ private struct CompanyWorkspaceView: View {
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
+                .fill(DesignSystem.Colors.inset)
         )
     }
 
@@ -1261,31 +2227,36 @@ private struct CompanyWorkspaceView: View {
         Button("Retry") {
             Task { await researchViewModel.retryResearch(for: source) }
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.quiet)
+        .interactiveHandCursor()
 
         if let url = source.resolvedURL ?? source.normalizedURL {
             Button("Open") {
                 openURL(url)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
+            .interactiveHandCursor()
         }
 
         Button(source.isExcludedFromResearch ? "Include" : "Exclude") {
             researchViewModel.setExcluded(!source.isExcludedFromResearch, for: source)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.quiet)
+        .interactiveHandCursor()
 
         Button("Delete", role: .destructive) {
             deleteResearchSource(source)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.quiet)
+        .interactiveHandCursor()
 
         if source.sourceKind != .manual &&
             (source.validationStatus == .blocked || source.validationStatus == .invalid) {
-            Button("Use Manual Note") {
+            Button("Use manual note") {
                 researchViewModel.useManualNote(for: source)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.quiet)
+            .interactiveHandCursor()
         }
     }
 
@@ -1303,67 +2274,67 @@ private struct CompanyWorkspaceView: View {
     private func runStatusColor(_ runStatus: ResearchRunStatus) -> Color {
         switch runStatus {
         case .succeeded:
-            return .green
+            return DesignSystem.Colors.ink
         case .partial:
-            return .orange
+            return DesignSystem.Colors.warning
         case .failed:
-            return .red
+            return DesignSystem.Colors.destructive
         }
     }
 
     private func statusForegroundColor(for status: ResearchValidationStatus) -> Color {
         switch status {
         case .verified, .manual:
-            return .green
+            return DesignSystem.Colors.ink
         case .partial:
-            return .orange
+            return DesignSystem.Colors.warning
         case .blocked, .invalid:
-            return .red
+            return DesignSystem.Colors.destructive
         case .skipped:
-            return .secondary
+            return DesignSystem.Colors.ink2
         }
     }
 
     private func statusBackgroundColor(for status: ResearchValidationStatus) -> Color {
         switch status {
         case .verified, .manual:
-            return Color.green.opacity(0.12)
+            return DesignSystem.Colors.ink.opacity(0.12)
         case .partial:
-            return Color.orange.opacity(0.14)
+            return DesignSystem.Colors.warning.opacity(0.14)
         case .blocked, .invalid:
-            return Color.red.opacity(0.12)
+            return DesignSystem.Colors.destructive.opacity(0.12)
         case .skipped:
-            return Color.secondary.opacity(0.12)
+            return DesignSystem.Colors.ink2.opacity(0.12)
         }
     }
 
     private func comparisonGroup(title: String, rows: [CompanyCompensationComparisonRow]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .typography(.body).fontWeight(.semibold)
 
             ForEach(rows) { row in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(row.label)
-                            .font(.subheadline.weight(.medium))
+                            .typography(.body).fontWeight(.medium)
                         Spacer()
                         Text(row.rangeText)
-                            .font(.subheadline.weight(.semibold))
+                            .typography(.body).fontWeight(.semibold)
                     }
                     Text(row.sourceLabel)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .typography(.caption)
+                        .foregroundColor(DesignSystem.Colors.ink2)
                     if let secondaryText = row.secondaryText {
                         Text(secondaryText)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                            .typography(.caption)
+                            .foregroundColor(DesignSystem.Colors.ink2)
                     }
                 }
                 .padding(12)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
+                        .fill(DesignSystem.Colors.inset)
                 )
             }
         }
@@ -1374,16 +2345,26 @@ private struct CompanyWorkspaceView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(snapshot.roleTitle) · \(snapshot.location)")
-                        .font(.subheadline.weight(.semibold))
-                    Text(snapshot.sourceName)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .typography(.body).fontWeight(.semibold)
+                    HStack(spacing: 6) {
+                        Text(snapshot.sourceName)
+                            .typography(.caption)
+                            .foregroundColor(DesignSystem.Colors.ink2)
+                        if let seniority = snapshot.effectiveSeniority {
+                            Text(seniority.title)
+                                .typography(.caption).fontWeight(.semibold)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(DesignSystem.Colors.ink2.opacity(0.12))
+                                .clipShape(Capsule())
+                        }
+                    }
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 8) {
                     if let totalRange = snapshot.totalRangeText ?? snapshot.baseRangeText {
                         Text(totalRange)
-                            .font(.subheadline.weight(.semibold))
+                            .typography(.body).fontWeight(.semibold)
                     }
                     HStack(spacing: 10) {
                         Button("Edit") {
@@ -1391,21 +2372,23 @@ private struct CompanyWorkspaceView: View {
                             showingSalaryEditor = true
                         }
                         .buttonStyle(.plain)
-                        .foregroundColor(DesignSystem.Colors.accent)
+                        .foregroundColor(DesignSystem.Colors.ink)
+                        .interactiveHandCursor()
 
                         Button("Delete", role: .destructive) {
                             deleteSalarySnapshot(snapshot)
                         }
                         .buttonStyle(.plain)
+                        .interactiveHandCursor()
                     }
-                    .font(.caption)
+                    .typography(.caption)
                 }
             }
 
             if let confidenceNotes = snapshot.confidenceNotes {
                 Text(confidenceNotes)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .typography(.caption)
+                    .foregroundColor(DesignSystem.Colors.ink2)
             }
             if let sourceURLString = snapshot.sourceURLString,
                let url = URL(string: sourceURLString) {
@@ -1415,14 +2398,15 @@ private struct CompanyWorkspaceView: View {
                     Label(URLHelpers.displayURL(sourceURLString), systemImage: "arrow.up.right.square")
                 }
                 .buttonStyle(.plain)
-                .font(.caption)
-                .foregroundColor(DesignSystem.Colors.accent)
+                .typography(.caption)
+                .foregroundColor(DesignSystem.Colors.ink)
+                .interactiveHandCursor()
             }
         }
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(DesignSystem.Colors.surfaceElevated(colorScheme))
+                .fill(DesignSystem.Colors.inset)
         )
     }
 
@@ -1500,6 +2484,7 @@ private struct CompanySalarySnapshotEditorView: View {
     @State private var notes: String
     @State private var confidenceNotes: String
     @State private var currency: Currency
+    @State private var seniority: SeniorityBand?
     @State private var minBaseCompensation: String
     @State private var maxBaseCompensation: String
     @State private var minTotalCompensation: String
@@ -1521,6 +2506,7 @@ private struct CompanySalarySnapshotEditorView: View {
         _notes = State(initialValue: snapshot?.notes ?? "")
         _confidenceNotes = State(initialValue: snapshot?.confidenceNotes ?? "")
         _currency = State(initialValue: snapshot?.currency ?? .usd)
+        _seniority = State(initialValue: snapshot?.seniority)
         _minBaseCompensation = State(initialValue: snapshot?.minBaseCompensation.map(String.init) ?? "")
         _maxBaseCompensation = State(initialValue: snapshot?.maxBaseCompensation.map(String.init) ?? "")
         _minTotalCompensation = State(initialValue: snapshot?.minTotalCompensation.map(String.init) ?? "")
@@ -1528,54 +2514,42 @@ private struct CompanySalarySnapshotEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Role") {
-                    TextField("Role Title", text: $roleTitle)
-                    TextField("Location", text: $location)
-                }
-
-                Section("Source") {
-                    TextField("Source Name", text: $sourceName)
-                    TextField("Source URL", text: $sourceURLString)
-                    Picker("Currency", selection: $currency) {
-                        ForEach(Currency.allCases) { currency in
-                            Text(currency.rawValue).tag(currency)
-                        }
-                    }
-                }
-
-                Section("Compensation") {
-                    TextField("Min Base", text: $minBaseCompensation)
-                    TextField("Max Base", text: $maxBaseCompensation)
-                    TextField("Min Total", text: $minTotalCompensation)
-                    TextField("Max Total", text: $maxTotalCompensation)
-                }
-
-                Section {
-                    TextEditor(text: $notes)
-                        .frame(minHeight: 120)
-                    TextEditor(text: $confidenceNotes)
-                        .frame(minHeight: 100)
-                } header: {
-                    Text("Notes / Confidence")
-                }
+        FormPage {
+            FormCard {
+                FormField(label: "Role", prompt: "Job title", text: $roleTitle, kind: .name)
+                Hairline()
+                FormField(label: "Location", prompt: "Where it applies", text: $location, kind: .name)
+                Hairline()
+                FormMenu(
+                    label: "Seniority",
+                    selection: $seniority,
+                    options: [(nil, "Auto")] + SeniorityBand.allCases.map { (Optional($0), $0.title) }
+                )
             }
-            .navigationTitle(snapshot == nil ? "Add Salary Snapshot" : "Edit Salary Snapshot")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(snapshot == nil ? "Save" : "Update") {
-                        save()
-                    }
-                }
+            FormCard("Pay") {
+                FormMenu(label: "Currency", selection: $currency, options: Currency.allCases.map { ($0, $0.rawValue) })
+                Hairline()
+                FormRangeField(label: "Base", low: $minBaseCompensation, high: $maxBaseCompensation)
+                Hairline()
+                FormRangeField(label: "Total", low: $minTotalCompensation, high: $maxTotalCompensation)
             }
-            #if os(macOS)
-            .frame(minWidth: 520, idealWidth: 620, minHeight: 560, idealHeight: 640)
-            #endif
+            FormCard("Where it came from") {
+                FormField(label: "Source", prompt: "Such as Levels.fyi", text: $sourceName)
+                Hairline()
+                FormField(label: "Link", prompt: "https://…", text: $sourceURLString, kind: .url)
+                Hairline()
+                FormTextArea(label: "Notes", prompt: "Anything to remember", text: $notes)
+                Hairline()
+                FormTextArea(label: "How sure are you?", prompt: "Such as one data point from 2024", text: $confidenceNotes, lines: 2...5)
+            }
         }
+        .sheetFrame(
+            snapshot == nil ? "Add salary snapshot" : "Edit salary snapshot",
+            action: SheetAction(title: snapshot == nil ? "Save" : "Update", run: save)
+        )
+        #if os(macOS)
+        .frame(minWidth: 560, idealWidth: 600, minHeight: 600, idealHeight: 680)
+        #endif
         .alert("Unable to Save Salary Snapshot", isPresented: Binding(
             get: { saveErrorMessage != nil },
             set: { if !$0 { saveErrorMessage = nil } }
@@ -1598,6 +2572,7 @@ private struct CompanySalarySnapshotEditorView: View {
                 notes: normalized(notes),
                 confidenceNotes: normalized(confidenceNotes),
                 currency: currency,
+                seniority: seniority,
                 minBaseCompensation: parseInteger(minBaseCompensation),
                 maxBaseCompensation: parseInteger(maxBaseCompensation),
                 minTotalCompensation: parseInteger(minTotalCompensation),
@@ -1631,70 +2606,50 @@ private struct ApplicationOverviewNotesSection: View {
     @State private var saveErrorMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Overview Notes", systemImage: "doc.text")
-                    .font(.headline)
-
-                Spacer()
-
+        VStack(alignment: .leading, spacing: 10) {
+            ApplicationSectionHeader(title: "Notes") {
                 if isEditing {
-                    Button("Cancel") {
-                        draftMarkdown = application.overviewMarkdown ?? ""
-                        isEditing = false
+                    HStack(spacing: 8) {
+                        Button("Cancel") {
+                            draftMarkdown = application.overviewMarkdown ?? ""
+                            isEditing = false
+                        }
+                        .buttonStyle(.ghost)
+                        Button("Save") { saveNotes() }
+                            .buttonStyle(.ink)
                     }
-                    .buttonStyle(.plain)
-
-                    Button("Save") {
-                        saveNotes()
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(DesignSystem.Colors.accent)
+                    .controlSize(.small)
+                    .interactiveHandCursor()
                 } else {
-                    Button(application.overviewMarkdown?.isEmpty == false ? "Edit" : "Add Notes") {
+                    Button {
                         draftMarkdown = application.overviewMarkdown ?? ""
                         isEditing = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Icon(application.overviewMarkdown?.isEmpty == false ? .edit : .add, size: 14)
+                            Text(application.overviewMarkdown?.isEmpty == false ? "Edit" : "Add notes")
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .foregroundColor(DesignSystem.Colors.accent)
+                    .buttonStyle(.quiet)
+                    .controlSize(.small)
+                    .interactiveHandCursor()
                 }
             }
 
             if isEditing {
-                VStack(alignment: .leading, spacing: 10) {
-                    TextEditor(text: $draftMarkdown)
-                        .frame(minHeight: 180)
-
-                    Text("Markdown supported. Use headings, lists, emphasis, and links for a living application summary.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                FormCard {
+                    FormTextArea(prompt: "What you want to remember about this job", text: $draftMarkdown, lines: 6...40)
                 }
-                .padding(14)
-                .appCard(cornerRadius: 14, elevated: true, shadow: false)
+                Text("Markdown supported. Use headings, lists, emphasis, and links for a living application summary.")
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink3)
             } else if let overview = normalized(application.overviewMarkdown) {
-                VStack(alignment: .leading, spacing: 10) {
-                    MarkdownPreviewText(markdown: overview)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Text("Evergreen notes that stay pinned above the activity history.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                .padding(14)
-                .appCard(cornerRadius: 14, elevated: true, shadow: false)
+                MarkdownPreviewText(markdown: overview)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("No overview notes yet")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-
-                    Text("Capture recruiter context, interview themes, role-fit thinking, or anything you want to keep pinned outside the dated timeline.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .appCard(cornerRadius: 14, elevated: true, shadow: false)
+                Text("Capture recruiter context, interview themes, role-fit thinking, or anything you want to keep outside the dated timeline.")
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
             }
         }
         .onAppear {
@@ -1740,7 +2695,8 @@ private struct MarkdownPreviewText: View {
 
     var body: some View {
         Text(renderedMarkdown)
-            .font(.body)
+            .typography(.body)
+            .foregroundStyle(DesignSystem.Colors.ink)
             .textSelection(.enabled)
     }
 }
@@ -1748,6 +2704,7 @@ private struct MarkdownPreviewText: View {
 struct ApplicationTaskEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.colorScheme) private var colorScheme
 
     let application: JobApplication
     let taskToEdit: ApplicationTask?
@@ -1761,6 +2718,24 @@ struct ApplicationTaskEditorView: View {
 
     private let viewModel = ApplicationDetailViewModel()
 
+    private var navigationTitle: String {
+        taskToEdit == nil ? "New task" : "Edit task"
+    }
+
+    private var primaryActionTitle: String {
+        taskToEdit == nil ? "Save" : "Update"
+    }
+
+    private var optionalDueDate: Binding<Date?> {
+        Binding(
+            get: { hasDueDate ? dueDate : nil },
+            set: { newValue in
+                if let newValue { dueDate = newValue }
+                hasDueDate = newValue != nil
+            }
+        )
+    }
+
     init(application: JobApplication, taskToEdit: ApplicationTask? = nil) {
         self.application = application
         self.taskToEdit = taskToEdit
@@ -1772,41 +2747,29 @@ struct ApplicationTaskEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Task") {
-                    TextField("Title", text: $title)
-
-                    PriorityPicker(selection: $priority)
-
-                    Toggle("Due Date", isOn: $hasDueDate)
-
-                    if hasDueDate {
-                        DatePicker("Due", selection: $dueDate, displayedComponents: .date)
-                    }
-                }
-
-                Section("Notes") {
-                    TextEditor(text: $notes)
-                        .frame(minHeight: 140)
-                }
+        FormPage {
+            FormCard {
+                FormTextArea(label: "Task", prompt: "What needs to be done?", text: $title, lines: 1...3)
+                Hairline()
+                FormMenu(label: "Priority", selection: $priority, options: Priority.allCases.map { ($0, $0.displayName) })
+                Hairline()
+                FormRow("Due") { DateField("Due date", date: optionalDueDate) }
             }
-            .navigationTitle(taskToEdit == nil ? "New Task" : "Edit Task")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(taskToEdit == nil ? "Save" : "Update") {
-                        saveTask()
-                    }
-                }
+            FormCard {
+                FormTextArea(label: "Notes", prompt: "Anything that helps", text: $notes, lines: 4...10)
             }
-            #if os(macOS)
-            .frame(minWidth: 540, idealWidth: 620, minHeight: 420, idealHeight: 480)
-            #endif
         }
+        .sheetFrame(
+            navigationTitle,
+            action: SheetAction(
+                title: primaryActionTitle,
+                isEnabled: !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                run: saveTask
+            )
+        )
+        #if os(macOS)
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 420, idealHeight: 460)
+        #endif
         .alert("Unable to Save Task", isPresented: Binding(
             get: { saveErrorMessage != nil },
             set: { if !$0 { saveErrorMessage = nil } }
@@ -1840,7 +2803,8 @@ struct ApplicationTaskEditorView: View {
     }
 }
 
-private struct ApplicationChecklistSection: View {
+/// The app's own tasks for this stage and the ones you add, in one list with the next due first.
+private struct ApplicationTasksSection: View {
     @Environment(\.modelContext) private var modelContext
     @Bindable var application: JobApplication
     let viewModel: ApplicationDetailViewModel
@@ -1850,118 +2814,47 @@ private struct ApplicationChecklistSection: View {
 
     @State private var showingCompletedTasks = false
 
-    private var openTasks: [ApplicationTask] {
-        application.sortedChecklistTasks.filter { !$0.isCompleted }
-    }
-
-    private var completedTasks: [ApplicationTask] {
-        application.sortedChecklistTasks.filter(\.isCompleted)
-    }
-
-    private var emptyMessage: String {
-        switch application.status {
-        case .saved:
-            return "Checklist items will appear automatically as you prep this role."
-        case .applied:
-            return "Pipeline will keep stage-based application follow-through here."
-        case .interviewing:
-            return "Interview prep steps will appear here when they apply to this role."
-        case .offered:
-            return "Offer-stage checklist items will appear here when they apply."
-        case .rejected, .archived, .custom(_):
-            return "No smart checklist items are active for this application."
+    var body: some View {
+        let openTasks = application.sortedTasks.filter { !$0.isCompleted }
+        let completedTasks = application.sortedTasks.filter(\.isCompleted)
+        VStack(alignment: .leading, spacing: 0) {
+            if openTasks.isEmpty {
+                Text("No open tasks. Add prep work, follow-ups and deadlines for this job.")
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+                    .padding(.vertical, 8)
+            }
+            ForEach(Array((openTasks + (showingCompletedTasks ? completedTasks : [])).enumerated()), id: \.element.id) { index, task in
+                if index > 0 { Hairline() }
+                row(task)
+            }
+            if !completedTasks.isEmpty {
+                CompletedTasksToggle(count: completedTasks.count, isExpanded: $showingCompletedTasks)
+            }
         }
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Smart Checklist", systemImage: "checklist")
-                    .font(.headline)
-
-                Spacer()
-
-                if !openTasks.isEmpty {
-                    Text("\(openTasks.count) open")
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(.secondary)
-                }
-            }
-
-            if openTasks.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("No open checklist items")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-
-                    Text(emptyMessage)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .appCard(cornerRadius: 14, elevated: true, shadow: false)
-            } else {
-                ForEach(openTasks) { task in
-                    ApplicationTaskRow(
-                        task: task,
-                        actionLabel: task.actionKind == .none ? nil : "Open",
-                        deleteLabel: "Dismiss",
-                        deleteConfirmationTitle: "Dismiss Checklist Item",
-                        deleteConfirmationMessage: "This checklist item will stay hidden for this application.",
-                        onToggleCompletion: {
-                            setCompletion(!task.isCompleted, for: task)
-                        },
-                        onAction: {
-                            onOpenTaskAction(task)
-                        },
-                        onEdit: {
-                            onEditTask(task)
-                        },
-                        onDelete: {
-                            deleteTask(task)
-                        }
-                    )
-                }
-            }
-
-            if !completedTasks.isEmpty {
-                DisclosureGroup(
-                    isExpanded: $showingCompletedTasks,
-                    content: {
-                        VStack(spacing: 12) {
-                            ForEach(completedTasks) { task in
-                                ApplicationTaskRow(
-                                    task: task,
-                                    actionLabel: task.actionKind == .none ? nil : "Open",
-                                    deleteLabel: "Dismiss",
-                                    deleteConfirmationTitle: "Dismiss Checklist Item",
-                                    deleteConfirmationMessage: "This checklist item will stay hidden for this application.",
-                                    onToggleCompletion: {
-                                        setCompletion(false, for: task)
-                                    },
-                                    onAction: {
-                                        onOpenTaskAction(task)
-                                    },
-                                    onEdit: {
-                                        onEditTask(task)
-                                    },
-                                    onDelete: {
-                                        deleteTask(task)
-                                    }
-                                )
-                            }
-                        }
-                        .padding(.top, 12)
-                    },
-                    label: {
-                        Text("Completed (\(completedTasks.count))")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                )
-                .padding(14)
-                .appCard(cornerRadius: 14, elevated: true, shadow: false)
-            }
+    @ViewBuilder
+    private func row(_ task: ApplicationTask) -> some View {
+        if task.isSmartChecklistItem {
+            ApplicationTaskRow(
+                task: task,
+                actionLabel: task.actionKind == .none ? nil : "Open",
+                deleteLabel: "Dismiss",
+                deleteConfirmationTitle: "Dismiss checklist item",
+                deleteConfirmationMessage: "This checklist item will stay hidden for this application.",
+                onToggleCompletion: { setCompletion(!task.isCompleted, for: task) },
+                onAction: { onOpenTaskAction(task) },
+                onEdit: { onEditTask(task) },
+                onDelete: { deleteTask(task) }
+            )
+        } else {
+            ApplicationTaskRow(
+                task: task,
+                onToggleCompletion: { setCompletion(!task.isCompleted, for: task) },
+                onEdit: { onEditTask(task) },
+                onDelete: { deleteTask(task) }
+            )
         }
     }
 
@@ -1982,116 +2875,238 @@ private struct ApplicationChecklistSection: View {
     }
 }
 
-private struct ApplicationTasksSection: View {
+private struct SmartFollowUpSection: View {
     @Environment(\.modelContext) private var modelContext
     @Bindable var application: JobApplication
     let viewModel: ApplicationDetailViewModel
-    let onAddTask: () -> Void
-    let onEditTask: (ApplicationTask) -> Void
+    let onGenerate: (FollowUpStep) -> Void
     let onError: (String) -> Void
 
-    @State private var showingCompletedTasks = false
+    @State private var showingHistory = false
 
-    private var openTasks: [ApplicationTask] {
-        application.sortedManualTasks.filter { !$0.isCompleted }
+    private var activeSteps: [FollowUpStep] {
+        application.activeFollowUpSteps
     }
 
-    private var completedTasks: [ApplicationTask] {
-        application.sortedManualTasks.filter(\.isCompleted)
+    private var inactiveSteps: [FollowUpStep] {
+        application.sortedFollowUpSteps.filter { !$0.isActive }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Tasks", systemImage: "checklist")
-                    .font(.headline)
-
+            HStack(alignment: .firstTextBaseline) {
+                Text("Follow-ups")
+                    .typography(.headline)
+                    .foregroundStyle(DesignSystem.Colors.ink)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
+                if !activeSteps.isEmpty {
+                    Text("\(activeSteps.count) active")
+                        .typography(.footnote)
+                        .foregroundStyle(DesignSystem.Colors.ink3)
+                }
+            }
 
-                Button("Add Task") {
-                    onAddTask()
+            if application.sortedFollowUpSteps.isEmpty {
+                Text("When this application reaches Applied, Pipeline builds a staged follow-up cadence here.")
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(Array(activeSteps.enumerated()), id: \.element.id) { index, step in
+                    FollowUpStepRow(
+                        step: step,
+                        application: application,
+                        isExpanded: index == 0,
+                        onGenerate: step.kind.supportsDraftGeneration ? { onGenerate(step) } : nil,
+                        onSnooze: {
+                            snooze(step)
+                        },
+                        onMarkDone: {
+                            markDone(step)
+                        },
+                        onArchive: step.kind == .archiveSuggestion ? {
+                            archiveApplication()
+                        } : nil,
+                        onDismiss: step.kind == .archiveSuggestion ? {
+                            dismiss(step)
+                        } : nil
+                    )
+                    Hairline()
+                }
+            }
+
+            if !inactiveSteps.isEmpty {
+                Button {
+                    showingHistory.toggle()
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("History").fontWeight(.semibold)
+                        Text("\(inactiveSteps.count)").monospacedDigit()
+                        Icon(.forward, size: 12).rotationEffect(.degrees(showingHistory ? 90 : 0))
+                    }
+                    .typography(.body)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundColor(DesignSystem.Colors.accent)
-            }
-
-            if openTasks.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("No open tasks")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-
-                    Text("Track prep work, follow-through, and deadlines specific to this application.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .appCard(cornerRadius: 14, elevated: true, shadow: false)
-            } else {
-                ForEach(openTasks) { task in
-                    ApplicationTaskRow(
-                        task: task,
-                        onToggleCompletion: {
-                            setCompletion(!task.isCompleted, for: task)
-                        },
-                        onEdit: {
-                            onEditTask(task)
-                        },
-                        onDelete: {
-                            deleteTask(task)
-                        }
-                    )
-                }
-            }
-
-            if !completedTasks.isEmpty {
-                DisclosureGroup(
-                    isExpanded: $showingCompletedTasks,
-                    content: {
-                        VStack(spacing: 12) {
-                            ForEach(completedTasks) { task in
-                                ApplicationTaskRow(
-                                    task: task,
-                                    onToggleCompletion: {
-                                        setCompletion(false, for: task)
-                                    },
-                                    onEdit: {
-                                        onEditTask(task)
-                                    },
-                                    onDelete: {
-                                        deleteTask(task)
-                                    }
-                                )
-                            }
-                        }
-                        .padding(.top, 12)
-                    },
-                    label: {
-                        Text("Completed (\(completedTasks.count))")
-                            .font(.subheadline.weight(.semibold))
+                .accessibilityValue(showingHistory ? "Shown" : "Hidden")
+                if showingHistory {
+                    ForEach(inactiveSteps) { step in
+                        FollowUpStepRow(step: step, application: application)
+                        Hairline()
                     }
-                )
-                .padding(14)
-                .appCard(cornerRadius: 14, elevated: true, shadow: false)
+                }
             }
         }
     }
 
-    private func setCompletion(_ isCompleted: Bool, for task: ApplicationTask) {
+    private func snooze(_ step: FollowUpStep) {
         do {
-            try viewModel.setTaskCompletion(isCompleted, for: task, in: application, context: modelContext)
+            try viewModel.snoozeFollowUpStep(
+                step,
+                by: step.kind == .archiveSuggestion ? 7 : 3,
+                for: application,
+                context: modelContext
+            )
         } catch {
             onError(error.localizedDescription)
         }
     }
 
-    private func deleteTask(_ task: ApplicationTask) {
+    private func markDone(_ step: FollowUpStep) {
         do {
-            try viewModel.deleteTask(task, from: application, context: modelContext)
+            try viewModel.markFollowUpStepDone(step, for: application, context: modelContext)
         } catch {
             onError(error.localizedDescription)
         }
+    }
+
+    private func dismiss(_ step: FollowUpStep) {
+        do {
+            try viewModel.dismissFollowUpStep(step, for: application, context: modelContext)
+        } catch {
+            onError(error.localizedDescription)
+        }
+    }
+
+    private func archiveApplication() {
+        do {
+            try viewModel.archive(application, context: modelContext)
+        } catch {
+            onError(error.localizedDescription)
+        }
+    }
+}
+
+private struct FollowUpStepRow: View {
+    let step: FollowUpStep
+    let application: JobApplication
+    var isExpanded = false
+    var onGenerate: (() -> Void)?
+    var onSnooze: (() -> Void)?
+    var onMarkDone: (() -> Void)?
+    var onArchive: (() -> Void)?
+    var onDismiss: (() -> Void)?
+
+    private var dueLabel: String {
+        switch step.state {
+        case .completed:
+            return "Done " + (step.completedAt?.formatted(.dateTime.day().month(.abbreviated)) ?? "")
+        case .dismissed:
+            return "Dismissed"
+        case .snoozed:
+            return "Snoozed to " + step.dueDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        case .pending:
+            if Calendar.current.isDateInToday(step.dueDate) { return "Due today" }
+            return "Due " + step.dueDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        }
+    }
+
+    private var isDueNow: Bool {
+        step.state == .pending && Calendar.current.startOfDay(for: step.dueDate) <= Calendar.current.startOfDay(for: Date())
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(step.kind.displayName)
+                    .typography(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(DesignSystem.Colors.ink)
+                Spacer(minLength: 8)
+                Text(dueLabel)
+                    .typography(.footnote)
+                    .fontWeight(isDueNow ? .semibold : .regular)
+                    .foregroundStyle(isDueNow ? DesignSystem.Colors.ink : DesignSystem.Colors.ink3)
+            }
+            Text(step.kind.rationaleText)
+                .typography(.footnote)
+                .foregroundStyle(DesignSystem.Colors.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            if let subject = step.lastGeneratedSubject, !subject.isEmpty {
+                Text("Saved draft: \(subject)")
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink3)
+                    .lineLimit(1)
+            }
+            if isExpanded, hasActions {
+                HStack(spacing: DesignSystem.Spacing.sm) {
+                    if let onGenerate {
+                        Button { onGenerate() } label: {
+                            HStack(spacing: 6) { Icon(.ai, size: 16); Text("Generate draft") }
+                        }
+                        .buttonStyle(.ink)
+                        .controlSize(.small)
+                    }
+                    if let onSnooze {
+                        Button("Snooze") { onSnooze() }
+                            .buttonStyle(.quiet)
+                            .controlSize(.small)
+                            .accessibilityLabel("Snooze \(step.kind == .archiveSuggestion ? 7 : 3) days")
+                    }
+                    if let onMarkDone {
+                        Button("Done") { onMarkDone() }
+                            .buttonStyle(.quiet)
+                            .controlSize(.small)
+                            .accessibilityLabel("Mark done")
+                    }
+                    Spacer(minLength: 0)
+                    if onArchive != nil || onDismiss != nil { moreMenu }
+                }
+                .padding(.top, DesignSystem.Spacing.sm)
+            }
+        }
+        .padding(.vertical, 6)
+        .contextMenu { if hasActions { menuItems } }
+    }
+
+    private var hasActions: Bool {
+        onGenerate != nil || onSnooze != nil || onMarkDone != nil || onArchive != nil || onDismiss != nil
+    }
+
+    private var moreMenu: some View {
+        Menu { menuItems } label: {
+            Icon(.more, size: 18)
+                .foregroundStyle(DesignSystem.Colors.ink2)
+                .frame(width: 44, height: 32)
+                .background(DesignSystem.Colors.inset, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("More follow-up actions")
+    }
+
+    @ViewBuilder
+    private var menuItems: some View {
+        if let onGenerate { Button("Generate draft") { onGenerate() } }
+        if let onSnooze { Button("Snooze \(step.kind == .archiveSuggestion ? 7 : 3) days") { onSnooze() } }
+        if let onMarkDone { Button("Mark done") { onMarkDone() } }
+        if let onArchive { Button("Archive application") { onArchive() } }
+        if let onDismiss { Button("Dismiss") { onDismiss() } }
     }
 }
 
@@ -2099,68 +3114,71 @@ private struct ApplicationChecklistSuggestionsSection: View {
     @Bindable var viewModel: ChecklistSuggestionsViewModel
 
     private var buttonTitle: String {
-        viewModel.hasGeneratedSuggestions ? "Refresh Suggestions" : "Generate Suggestions"
+        viewModel.hasGeneratedSuggestions ? "Refresh" : "Suggest"
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("AI Suggestions", systemImage: "sparkles")
-                    .font(.headline)
-
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center) {
+                ApplicationSubheading("Suggested tasks")
                 Spacer()
-
-                Button(buttonTitle) {
-                    Task {
-                        await viewModel.generate()
+                Button {
+                    Task { await viewModel.generate() }
+                } label: {
+                    HStack(spacing: 6) {
+                        if viewModel.isLoading { ProgressView().controlSize(.mini) } else { Icon(.ai, size: 14) }
+                        Text(buttonTitle)
                     }
                 }
-                .buttonStyle(.plain)
-                .foregroundColor(DesignSystem.Colors.accent)
+                .buttonStyle(.quiet)
+                .controlSize(.small)
                 .disabled(viewModel.isLoading)
+                .accessibilityIdentifier(buttonTitle)
+                .interactiveHandCursor()
             }
 
-            Text("Optional ideas tailored to this role. Accepted suggestions become normal tasks and do not change the base checklist.")
-                .font(.caption)
-                .foregroundColor(.secondary)
-
             if viewModel.isLoading && viewModel.pendingSuggestions.isEmpty {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Generating role-specific next steps...")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .appCard(cornerRadius: 14, elevated: true, shadow: false)
+                Text("Generating role-specific next steps…")
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
             } else if viewModel.pendingSuggestions.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("No pending suggestions")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-
-                    Text("Generate optional, job-specific next steps after you add more notes, company research, or interview context.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .appCard(cornerRadius: 14, elevated: true, shadow: false)
+                Text("Optional, job-specific next steps. Accepted ones become normal tasks and do not change the base checklist. They get better after you add notes, company research or interview context.")
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink3)
             } else {
                 ForEach(viewModel.pendingSuggestions) { suggestion in
                     ApplicationChecklistSuggestionRow(
                         suggestion: suggestion,
-                        onAccept: {
-                            viewModel.accept(suggestion)
-                        },
-                        onDismiss: {
-                            viewModel.dismiss(suggestion)
-                        }
+                        onAccept: { viewModel.accept(suggestion) },
+                        onDismiss: { viewModel.dismiss(suggestion) }
                     )
                 }
             }
         }
+        .padding(.top, 4)
+    }
+}
+
+/// "Completed 3" row that shows or hides finished tasks.
+private struct CompletedTasksToggle: View {
+    let count: Int
+    @Binding var isExpanded: Bool
+
+    var body: some View {
+        Button { isExpanded.toggle() } label: {
+            HStack(spacing: 4) {
+                Text("Completed \(count)")
+                Icon(.forward, size: 12).rotationEffect(.degrees(isExpanded ? 90 : 0))
+            }
+            .typography(.footnote)
+            .fontWeight(.semibold)
+            .foregroundStyle(DesignSystem.Colors.ink2)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(isExpanded ? "Shown" : "Hidden")
+        .interactiveHandCursor()
     }
 }
 
@@ -2168,7 +3186,7 @@ private struct ApplicationTaskRow: View {
     let task: ApplicationTask
     var actionLabel: String? = nil
     var deleteLabel: String = "Delete"
-    var deleteConfirmationTitle: String = "Delete Task"
+    var deleteConfirmationTitle: String = "Delete task"
     var deleteConfirmationMessage: String = "Are you sure you want to delete this task?"
     let onToggleCompletion: () -> Void
     var onAction: (() -> Void)? = nil
@@ -2178,79 +3196,78 @@ private struct ApplicationTaskRow: View {
     @State private var showingDeleteConfirmation = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                Button(action: onToggleCompletion) {
-                    Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(task.isCompleted ? .green : .secondary)
+        HStack(alignment: .center, spacing: 12) {
+            Button(action: onToggleCompletion) {
+                CheckCircle(isOn: task.isCompleted).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, -10)
+            .accessibilityLabel(task.isCompleted ? "Mark not done: \(task.displayTitle)" : "Mark done: \(task.displayTitle)")
+            .sensoryFeedback(.success, trigger: task.isCompleted) { _, new in new }
+            .interactiveHandCursor()
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(task.displayTitle)
+                    .typography(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(task.isCompleted ? DesignSystem.Colors.ink3 : DesignSystem.Colors.ink)
+                    .drawnStrike(task.isCompleted)
+                if let detail = detailLine {
+                    Text(detail)
+                        .typography(.footnote)
+                        .foregroundStyle(isOverdue ? DesignSystem.Colors.warning : DesignSystem.Colors.ink2)
                 }
-                .buttonStyle(.plain)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Text(task.displayTitle)
-                            .font(.subheadline.weight(.semibold))
-                            .strikethrough(task.isCompleted, color: .secondary)
-
-                        PriorityFlag(priority: task.priority)
-                    }
-
-                    if let dueDate = task.dueDate {
-                        Text(dueDate.formatted(date: .abbreviated, time: .omitted))
-                            .font(.caption)
-                            .foregroundColor(dueDate < Calendar.current.startOfDay(for: Date()) && !task.isCompleted ? .red : .secondary)
-                    }
-
-                    if let notes = task.normalizedNotes {
-                        Text(notes)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .lineLimit(2)
-                    }
+                if let notes = task.normalizedNotes {
+                    Text(notes)
+                        .typography(.footnote)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
+                        .lineLimit(2)
                 }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-                Spacer()
-
-                HStack(spacing: 12) {
-                    if let actionLabel, let onAction {
-                        Button(actionLabel) {
-                            onAction()
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundColor(DesignSystem.Colors.accent)
-                    }
-
-                    Button("Edit") {
-                        onEdit()
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(DesignSystem.Colors.accent)
-
-                    Button(role: .destructive) {
-                        showingDeleteConfirmation = true
-                    } label: {
-                        Text(deleteLabel)
-                    }
-                    .buttonStyle(.plain)
-                    .confirmationDialog(
-                        deleteConfirmationTitle,
-                        isPresented: $showingDeleteConfirmation,
-                        titleVisibility: .visible
-                    ) {
-                        Button(deleteLabel, role: .destructive) {
-                            onDelete()
-                        }
-                        Button("Cancel", role: .cancel) {}
-                    } message: {
-                        Text(deleteConfirmationMessage)
-                    }
+            Menu {
+                if let actionLabel, let onAction {
+                    Button(actionLabel, action: onAction)
                 }
-                .font(.caption)
+                Button("Edit", action: onEdit)
+                Button(deleteLabel, role: .destructive) { showingDeleteConfirmation = true }
+            } label: {
+                Icon(.more, size: 18).foregroundStyle(DesignSystem.Colors.ink2).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .menuIndicatorHiddenOnMac()
+            .accessibilityLabel("More for \(task.displayTitle)")
+        }
+        .padding(.vertical, 2)
+        .confirmationDialog(
+            deleteConfirmationTitle,
+            isPresented: $showingDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(deleteLabel, role: .destructive) { onDelete() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(deleteConfirmationMessage)
+        }
+    }
+
+    private var isOverdue: Bool {
+        guard let dueDate = task.dueDate, !task.isCompleted else { return false }
+        return dueDate < Calendar.current.startOfDay(for: Date())
+    }
+
+    /// "Due today · High priority".
+    private var detailLine: String? {
+        var parts: [String] = []
+        if let dueDate = task.dueDate {
+            if Calendar.current.isDateInToday(dueDate) {
+                parts.append("Due today")
+            } else {
+                parts.append((isOverdue ? "Overdue since " : "Due ") + dueDate.formatted(.dateTime.day().month(.abbreviated)))
             }
         }
-        .padding(14)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
+        if task.priority != .medium { parts.append("\(task.priority.rawValue) priority") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
@@ -2262,12 +3279,12 @@ private struct ApplicationChecklistSuggestionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(suggestion.displayTitle)
-                .font(.subheadline.weight(.semibold))
+                .typography(.body).fontWeight(.semibold)
 
             if let rationale = suggestion.normalizedRationale {
                 Text(rationale)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .typography(.caption)
+                    .foregroundColor(DesignSystem.Colors.ink2)
             }
 
             HStack(spacing: 12) {
@@ -2275,54 +3292,43 @@ private struct ApplicationChecklistSuggestionRow: View {
                     onAccept()
                 }
                 .buttonStyle(.plain)
-                .foregroundColor(DesignSystem.Colors.accent)
+                .foregroundColor(DesignSystem.Colors.ink)
+                .interactiveHandCursor()
 
                 Button("Dismiss", role: .destructive) {
                     onDismiss()
                 }
                 .buttonStyle(.plain)
+                .interactiveHandCursor()
             }
-            .font(.caption.weight(.semibold))
+            .typography(.caption).fontWeight(.semibold)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
+        .appCard(cornerRadius: 14, shadow: false)
     }
 }
 
 struct JobPostingSection: View {
     let urlString: String
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openURL) private var openURL
+
+    private var displayURL: String {
+        urlString.replacingOccurrences(of: #"^https?://(www\.)?"#, with: "", options: .regularExpression)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Job Posting", systemImage: "link")
-                    .font(.headline)
-
-                Spacer()
-
-                if let url = URL(string: urlString) {
-                    Link(destination: url) {
-                        HStack(spacing: 6) {
-                            Text("Open Link")
-                            Image(systemName: "arrow.up.right.square")
-                                .font(.system(size: 12))
-                        }
-                        .font(.subheadline)
-                        .foregroundColor(DesignSystem.Colors.accent)
-                    }
-                }
+        if let url = URL(string: urlString) {
+            ApplicationLinkRow(icon: nil, title: "Open the original posting", subtitle: displayURL, trailingIcon: .openExternal) {
+                openURL(url)
             }
-
+        } else {
             Text(urlString)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+                .typography(.footnote)
+                .foregroundStyle(DesignSystem.Colors.ink2)
                 .lineLimit(2)
                 .truncationMode(.middle)
         }
-        .padding(16)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
     }
 }
 
@@ -2336,93 +3342,20 @@ private struct JobDescriptionDenoiseReviewSheet: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Group {
+        comparisonBody
+            .sheetFrame(
+                "Review cleaned description",
+                detail: "Compare it with the original before replacing it.",
+                action: SheetAction(title: "Replace description", run: onReplace),
+                onDismiss: {
+                    onCancel()
+                    dismiss()
+                }
+            )
             #if os(macOS)
-            VStack(spacing: 0) {
-                header
-                Divider().overlay(DesignSystem.Colors.divider(colorScheme))
-                comparisonBody
-                Divider().overlay(DesignSystem.Colors.divider(colorScheme))
-                footer
-            }
             .frame(width: 980, height: 680)
-            .background(DesignSystem.Colors.contentBackground(colorScheme))
-            #else
-            NavigationStack {
-                comparisonBody
-                    .navigationTitle("Review Denoised Description")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") {
-                                onCancel()
-                                dismiss()
-                            }
-                        }
-
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Replace") {
-                                onReplace()
-                            }
-                        }
-                    }
-            }
-            .presentationDetents([.large])
             #endif
-        }
     }
-
-    #if os(macOS)
-    private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Review Denoised Description")
-                    .font(.title3.weight(.semibold))
-                Text("Compare the original import against the cleaned version before replacing it.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            Button {
-                onCancel()
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 28, height: 28)
-                    .foregroundColor(.secondary)
-                    .background(DesignSystem.Colors.surfaceElevated(colorScheme))
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-    }
-
-    private var footer: some View {
-        HStack(spacing: 12) {
-            Spacer()
-
-            Button("Cancel") {
-                onCancel()
-                dismiss()
-            }
-            .buttonStyle(.bordered)
-
-            Button("Replace Description") {
-                onReplace()
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(DesignSystem.Colors.accent)
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-        .background(DesignSystem.Colors.surfaceElevated(colorScheme))
-    }
-    #endif
 
     private var comparisonBody: some View {
         ScrollView {
@@ -2439,18 +3372,18 @@ private struct JobDescriptionDenoiseReviewSheet: View {
             }
             .padding(20)
         }
-        .background(DesignSystem.Colors.contentBackground(colorScheme))
+        .background(DesignSystem.Colors.ground)
     }
 
     private func comparisonPane(title: String, description: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title)
-                .font(.headline)
+                .typography(.headline)
 
             ScrollView {
                 Text(description)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .typography(.body)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
                     .lineSpacing(4)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -2458,7 +3391,7 @@ private struct JobDescriptionDenoiseReviewSheet: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 260, maxHeight: .infinity, alignment: .topLeading)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
+        .appCard(cornerRadius: 14, shadow: false)
     }
 }
 
@@ -2487,75 +3420,50 @@ private struct InterviewLearningsSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Interview Learnings", systemImage: "brain")
-                    .font(.headline)
-
-                Spacer()
-
-                Button("View Learnings") {
-                    onViewLearnings()
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.ms) {
+            ApplicationSectionHeader(title: "Interview learnings")
+            ForEach(previewSignals, id: \.self) { signal in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Icon(.ai, size: 14).foregroundStyle(DesignSystem.Colors.ink)
+                    Text(signal).foregroundStyle(DesignSystem.Colors.ink2)
                 }
-                .buttonStyle(.plain)
-                .foregroundColor(DesignSystem.Colors.accent)
+                .typography(.footnote)
             }
-
-            HStack(spacing: 10) {
-                metricCapsule("\(application.pendingInterviewDebriefs.count) pending debrief\(application.pendingInterviewDebriefs.count == 1 ? "" : "s")")
-                metricCapsule("\(context.questionCount) question\(context.questionCount == 1 ? "" : "s")")
-                metricCapsule("\(context.companyCount) compan\(context.companyCount == 1 ? "y" : "ies")")
+            VStack(spacing: 0) {
+                row("View learnings", value: "\(context.companyCount) compan\(context.companyCount == 1 ? "y" : "ies")", action: onViewLearnings)
+                Hairline()
+                row("Debrief the latest interview", value: pendingText, action: onDebriefLatest)
+                Hairline()
+                row("Question bank", value: "\(context.questionCount) question\(context.questionCount == 1 ? "" : "s")", action: onViewLearnings)
             }
-
+            .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
             if previewSignals.isEmpty {
                 Text("Save a few interview debriefs to surface personalized strengths, patterns, and prep prompts.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(previewSignals, id: \.self) { signal in
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "sparkles")
-                                .foregroundColor(DesignSystem.Colors.accent)
-                                .font(.caption)
-                                .padding(.top, 2)
-                            Text(signal)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                }
-            }
-
-            HStack(spacing: 12) {
-                Button {
-                    onDebriefLatest()
-                } label: {
-                    Label("Debrief Latest", systemImage: "square.and.pencil")
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(DesignSystem.Colors.accent)
-
-                Button {
-                    onViewLearnings()
-                } label: {
-                    Label("Question Bank", systemImage: "text.book.closed")
-                }
-                .buttonStyle(.bordered)
+                    .typography(.caption)
+                    .foregroundStyle(DesignSystem.Colors.ink3)
+                    .padding(.horizontal, 4)
             }
         }
-        .padding(16)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
     }
 
-    private func metricCapsule(_ value: String) -> some View {
-        Text(value)
-            .font(.caption.weight(.semibold))
-            .foregroundColor(.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color.secondary.opacity(0.12))
-            .clipShape(Capsule())
+    private var pendingText: String {
+        let count = application.pendingInterviewDebriefs.count
+        return count == 0 ? "" : "\(count) pending"
+    }
+
+    private func row(_ title: String, value: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            CardRow {
+                Text(title).typography(.body).foregroundStyle(DesignSystem.Colors.ink).frame(maxWidth: .infinity, alignment: .leading)
+                if !value.isEmpty {
+                    Text(value).typography(.footnote).monospacedDigit().foregroundStyle(DesignSystem.Colors.ink2).lineLimit(1)
+                }
+                Icon(.forward, size: 16).foregroundStyle(DesignSystem.Colors.ink3)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .interactiveHandCursor()
     }
 }
 
@@ -2566,114 +3474,58 @@ private struct InterviewDebriefSheet: View {
     var body: some View {
         @Bindable var bindableViewModel = viewModel
 
-        NavigationStack {
-            Form {
-                Section("Questions Asked") {
-                    ForEach($bindableViewModel.questions) { $question in
-                        VStack(alignment: .leading, spacing: 10) {
-                            TextField("Question asked", text: $question.prompt, axis: .vertical)
-                                .lineLimit(2 ... 4)
-
-                            Picker("Category", selection: $question.category) {
-                                ForEach(InterviewQuestionCategory.allCases) { category in
-                                    Text(category.displayName).tag(category)
-                                }
-                            }
-
-                            TextField("How did you answer?", text: $question.answerNotes, axis: .vertical)
-                                .lineLimit(2 ... 4)
-
-                            TextField("Interviewer hint or context", text: $question.interviewerHint, axis: .vertical)
-                                .lineLimit(1 ... 3)
-
-                            HStack {
-                                Spacer()
-                                Button("Remove", role: .destructive) {
-                                    viewModel.removeQuestion(id: question.id)
-                                }
-                                .font(.caption)
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-
-                    Button {
-                        viewModel.addQuestion()
-                    } label: {
-                        Label("Add Question", systemImage: "plus")
-                    }
-                }
-
-                Section("Confidence") {
-                    Stepper(value: $bindableViewModel.confidence, in: 1 ... 5) {
-                        HStack {
-                            Text("How confident do you feel?")
-                            Spacer()
-                            Text("\(viewModel.confidence)/5")
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                }
-
-                Section("Reflection") {
-                    TextField("What went well?", text: $bindableViewModel.whatWentWell, axis: .vertical)
-                        .lineLimit(2 ... 5)
-                    TextField("What would you do differently?", text: $bindableViewModel.wouldDoDifferently, axis: .vertical)
-                        .lineLimit(2 ... 5)
-                    TextField("Anything else to remember?", text: $bindableViewModel.overallNotes, axis: .vertical)
-                        .lineLimit(2 ... 5)
-                }
-
-                Section("Follow-up Action Items") {
-                    Text("These become real tasks when you save the debrief.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    ForEach($bindableViewModel.followUpItems) { $item in
-                        VStack(alignment: .leading, spacing: 10) {
-                            TextField("Action item", text: $item.title)
-                            TextField("Optional notes", text: $item.notes, axis: .vertical)
-                                .lineLimit(1 ... 3)
-
-                            HStack {
-                                Spacer()
-                                Button("Remove", role: .destructive) {
-                                    viewModel.removeFollowUpItem(id: item.id)
-                                }
-                                .font(.caption)
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-
-                    Button {
-                        viewModel.addFollowUpItem()
-                    } label: {
-                        Label("Add Action Item", systemImage: "plus")
-                    }
+        FormPage {
+            ForEach($bindableViewModel.questions) { $question in
+                FormCard("Question asked") {
+                    FormTextArea(prompt: "What they asked", text: $question.prompt, lines: 1...4)
+                    Hairline()
+                    FormMenu(label: "Category", selection: $question.category, options: InterviewQuestionCategory.allCases.map { ($0, $0.displayName) })
+                    Hairline()
+                    FormTextArea(label: "Your answer", prompt: "How did you answer?", text: $question.answerNotes, lines: 2...4)
+                    Hairline()
+                    FormTextArea(label: "Hints", prompt: "Anything the interviewer hinted at", text: $question.interviewerHint, lines: 1...3)
+                    Hairline()
+                    removeRow { viewModel.removeQuestion(id: question.id) }
                 }
             }
-            .navigationTitle("Interview Debrief")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
+            Button("Add question") { viewModel.addQuestion() }.buttonStyle(.quiet)
 
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        do {
-                            try viewModel.save()
-                            dismiss()
-                        } catch {
-                            viewModel.errorMessage = error.localizedDescription
-                        }
-                    }
+            FormCard("How it went") {
+                FormRow("Confidence") { ScoreSegments(rating: $bindableViewModel.confidence, size: 18) }
+                Hairline()
+                FormTextArea(label: "What went well?", prompt: "Worth repeating", text: $bindableViewModel.whatWentWell, lines: 2...5)
+                Hairline()
+                FormTextArea(label: "What would you do differently?", prompt: "Worth changing", text: $bindableViewModel.wouldDoDifferently, lines: 2...5)
+                Hairline()
+                FormTextArea(label: "Anything else?", prompt: "Names, dates, next steps", text: $bindableViewModel.overallNotes, lines: 2...5)
+            }
+
+            ForEach($bindableViewModel.followUpItems) { $item in
+                FormCard("Follow-up task") {
+                    FormField(label: "Task", prompt: "What to do", text: $item.title)
+                    Hairline()
+                    FormTextArea(label: "Notes", prompt: "Optional", text: $item.notes, lines: 1...3)
+                    Hairline()
+                    removeRow { viewModel.removeFollowUpItem(id: item.id) }
                 }
             }
-            #if os(macOS)
-            .frame(minWidth: 620, idealWidth: 720, minHeight: 640, idealHeight: 760)
-            #endif
+            Button("Add follow-up task") { viewModel.addFollowUpItem() }.buttonStyle(.quiet)
         }
+        .sheetFrame(
+            "Interview debrief",
+            note: "Follow-up tasks are added to the application when you save.",
+            action: SheetAction(title: "Save") {
+                do {
+                    try viewModel.save()
+                    dismiss()
+                } catch {
+                    viewModel.errorMessage = error.localizedDescription
+                }
+            }
+        )
+        #if os(macOS)
+        .frame(minWidth: 580, idealWidth: 620, minHeight: 640, idealHeight: 740)
+        #endif
         .alert("Unable to Save Debrief", isPresented: Binding(
             get: { viewModel.errorMessage != nil },
             set: { if !$0 { viewModel.errorMessage = nil } }
@@ -2683,12 +3535,23 @@ private struct InterviewDebriefSheet: View {
             Text(viewModel.errorMessage ?? "An unknown error occurred.")
         }
     }
+
+    private func removeRow(_ action: @escaping () -> Void) -> some View {
+        HStack {
+            Spacer()
+            Button("Remove", role: .destructive, action: action)
+                .buttonStyle(.plain)
+                .typography(.footnote).fontWeight(.semibold)
+                .foregroundStyle(DesignSystem.Colors.destructive)
+        }
+        .formRowFrame()
+    }
 }
 
 private struct InterviewLearningsView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case patterns = "Patterns"
-        case questionBank = "Question Bank"
+        case questionBank = "Question bank"
 
         var id: String { rawValue }
     }
@@ -2697,8 +3560,8 @@ private struct InterviewLearningsView: View {
     @State private var selectedTab: Tab = .patterns
     @State private var searchText = ""
     @State private var selectedCategory: InterviewQuestionCategory?
-    @State private var selectedCompany = "All Companies"
-    @State private var selectedStage = "All Stages"
+    @State private var selectedCompany = "All companies"
+    @State private var selectedStage = "All stages"
     @Environment(\.dismiss) private var dismiss
 
     private var effectiveSnapshot: InterviewLearningSnapshot? {
@@ -2706,11 +3569,11 @@ private struct InterviewLearningsView: View {
     }
 
     private var availableCompanies: [String] {
-        ["All Companies"] + Array(Set(viewModel.questionBankEntries.map(\.companyName))).sorted()
+        ["All companies"] + Array(Set(viewModel.questionBankEntries.map(\.companyName))).sorted()
     }
 
     private var availableStages: [String] {
-        ["All Stages"] + Array(
+        ["All stages"] + Array(
             Set(viewModel.questionBankEntries.compactMap { $0.interviewStage?.displayName })
         ).sorted()
     }
@@ -2724,8 +3587,8 @@ private struct InterviewLearningsView: View {
                 (entry.answerNotes?.localizedCaseInsensitiveContains(searchText) ?? false)
 
             let matchesCategory = selectedCategory == nil || entry.category == selectedCategory
-            let matchesCompany = selectedCompany == "All Companies" || entry.companyName == selectedCompany
-            let matchesStage = selectedStage == "All Stages" || entry.interviewStage?.displayName == selectedStage
+            let matchesCompany = selectedCompany == "All companies" || entry.companyName == selectedCompany
+            let matchesStage = selectedStage == "All stages" || entry.interviewStage?.displayName == selectedStage
             return matchesSearch && matchesCategory && matchesCompany && matchesStage
         }
     }
@@ -2739,44 +3602,27 @@ private struct InterviewLearningsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                Picker("View", selection: $selectedTab) {
-                    ForEach(Tab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding()
-
-                if selectedTab == .patterns {
-                    patternsView
-                } else {
-                    questionBankView
-                }
+        VStack(spacing: DesignSystem.Spacing.ms) {
+            SegmentedControl(selection: $selectedTab, options: Tab.allCases.map { ($0, $0.rawValue) })
+                .padding(.horizontal, FormMetrics.margin)
+            if selectedTab == .patterns {
+                patternsView
+            } else {
+                questionBankView
             }
-            .navigationTitle("Interview Learnings")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        Task { await viewModel.refresh() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(viewModel.isLoading)
-                }
-            }
-            #if os(macOS)
-            .frame(minWidth: 760, idealWidth: 900, minHeight: 640, idealHeight: 760)
-            #endif
         }
+        .sheetFrame(
+            "Interview learnings",
+            dismissTitle: "Close",
+            tools: [SheetTool(title: "Refresh", icon: .refresh, isEnabled: !viewModel.isLoading) { Task { await viewModel.refresh() } }]
+        )
+        #if os(macOS)
+        .frame(minWidth: 760, idealWidth: 860, minHeight: 640, idealHeight: 760)
+        #endif
         .task {
             viewModel.load()
         }
-        .alert("Interview Learnings Error", isPresented: Binding(
+        .alert("Interview learnings error", isPresented: Binding(
             get: { viewModel.error != nil },
             set: { if !$0 { viewModel.error = nil } }
         )) {
@@ -2795,11 +3641,27 @@ private struct InterviewLearningsView: View {
                 }
 
                 if let effectiveSnapshot {
-                    patternCard("Strengths", items: effectiveSnapshot.strengths, icon: "bolt.fill", tint: .green)
-                    patternCard("Growth Areas", items: effectiveSnapshot.growthAreas, icon: "scope", tint: .orange)
-                    patternCard("Recurring Themes", items: effectiveSnapshot.recurringThemes, icon: "repeat", tint: .blue)
-                    patternCard("Company Patterns", items: effectiveSnapshot.companyPatterns, icon: "building.2.fill", tint: .purple)
-                    patternCard("Recommended Focus", items: effectiveSnapshot.recommendedFocusAreas, icon: "target", tint: DesignSystem.Colors.accent)
+                    let patterns: [(title: String, items: [String])] = [
+                        ("Strengths", effectiveSnapshot.strengths),
+                        ("Growth areas", effectiveSnapshot.growthAreas),
+                        ("Recurring themes", effectiveSnapshot.recurringThemes),
+                        ("Company patterns", effectiveSnapshot.companyPatterns),
+                        ("Recommended focus", effectiveSnapshot.recommendedFocusAreas)
+                    ]
+                    ForEach(patterns.filter { !$0.items.isEmpty }, id: \.title) { patternCard($0.title, items: $0.items) }
+                    let waiting = patterns.filter(\.items.isEmpty).map { $0.title.lowercased() }
+                    if !waiting.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Still to come").typography(.headline).foregroundStyle(DesignSystem.Colors.ink)
+                            Text("Your \(waiting.formatted(.list(type: .and))) show here after a few more debriefs.")
+                                .typography(.body)
+                                .foregroundStyle(DesignSystem.Colors.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
+                    }
                 } else {
                     ContentUnavailableView(
                         "No learnings yet",
@@ -2818,36 +3680,27 @@ private struct InterviewLearningsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 SearchBar(text: $searchText, placeholder: "Search questions, companies, or notes...")
 
-                HStack(spacing: 12) {
-                    Menu {
-                        Button("All Categories") { selectedCategory = nil }
+                HStack(spacing: DesignSystem.Spacing.sm) {
+                    ChipMenu(title: selectedCategory?.displayName ?? "All categories") {
+                        Button("All categories") { selectedCategory = nil }
                         ForEach(InterviewQuestionCategory.allCases) { category in
                             Button(category.displayName) {
                                 selectedCategory = category
                             }
                         }
-                    } label: {
-                        filterLabel(selectedCategory?.displayName ?? "All Categories")
                     }
-
-                    Menu {
+                    ChipMenu(title: selectedCompany) {
                         ForEach(availableCompanies, id: \.self) { company in
                             Button(company) { selectedCompany = company }
                         }
-                    } label: {
-                        filterLabel(selectedCompany)
                     }
-
-                    Menu {
+                    ChipMenu(title: selectedStage) {
                         ForEach(availableStages, id: \.self) { stage in
                             Button(stage) { selectedStage = stage }
                         }
-                    } label: {
-                        filterLabel(selectedStage)
                     }
-
-                    Spacer()
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 if filteredEntries.isEmpty {
                     ContentUnavailableView(
@@ -2860,29 +3713,29 @@ private struct InterviewLearningsView: View {
                     ForEach(groupedEntries, id: \.0) { category, entries in
                         VStack(alignment: .leading, spacing: 12) {
                             Text(category.displayName)
-                                .font(.headline)
+                                .typography(.headline)
 
                             ForEach(entries, id: \.id) { entry in
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(entry.question)
-                                        .font(.subheadline.weight(.semibold))
+                                        .typography(.body).fontWeight(.semibold)
                                     Text("\(entry.companyName) • \(entry.role)")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
+                                        .typography(.caption)
+                                        .foregroundColor(DesignSystem.Colors.ink2)
                                     if let stage = entry.interviewStage {
                                         Text(stage.displayName)
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
+                                            .typography(.caption)
+                                            .foregroundColor(DesignSystem.Colors.ink2)
                                     }
                                     if let answerNotes = entry.answerNotes, !answerNotes.isEmpty {
                                         Text(answerNotes)
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
+                                            .typography(.caption)
+                                            .foregroundColor(DesignSystem.Colors.ink2)
                                     }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14)
-                                .appCard(cornerRadius: 14, elevated: true, shadow: false)
+                                .appCard(cornerRadius: 14, shadow: false)
                             }
                         }
                     }
@@ -2892,49 +3745,478 @@ private struct InterviewLearningsView: View {
         }
     }
 
-    private func patternCard(_ title: String, items: [String], icon: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .foregroundColor(tint)
-                Text(title)
-                    .font(.headline)
-            }
-
-            if items.isEmpty {
-                Text("Not enough history yet.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            } else {
-                ForEach(items, id: \.self) { item in
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "circle.fill")
-                            .font(.system(size: 6))
-                            .foregroundColor(tint)
-                            .padding(.top, 6)
-                        Text(item)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
+    private func patternCard(_ title: String, items: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).typography(.headline).foregroundStyle(DesignSystem.Colors.ink)
+            ForEach(items, id: \.self) { item in
+                Text(item)
+                    .typography(.body)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard(cornerRadius: 14, elevated: true, shadow: false)
+        .appCard(cornerRadius: 14, shadow: false)
+    }
+}
+
+private struct RejectionAnalysisSection: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let application: JobApplication
+    let latestSnapshot: RejectionLearningSnapshot?
+    let recoverySuggestions: [RejectionRecoverySuggestion]
+    let hasConfiguredAI: Bool
+    let isAnalyzing: Bool
+    let onFillLog: () -> Void
+    let onAnalyze: () -> Void
+
+    private var latestLog: RejectionLog? {
+        application.latestRejectionLog
     }
 
-    private func filterLabel(_ title: String) -> some View {
-        HStack(spacing: 6) {
-            Text(title)
-            Image(systemName: "chevron.down")
-                .font(.caption2)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                AppLabel("Rejection analysis", icon: .refresh)
+                    .typography(.headline)
+
+                Spacer()
+
+                if application.latestRejectionActivity != nil {
+                    Button(latestLog == nil ? "Complete log" : "Edit log") {
+                        onFillLog()
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(DesignSystem.Colors.ink)
+                    .interactiveHandCursor()
+                }
+            }
+
+            if application.needsRejectionLog {
+                bannerCard(
+                    title: "Rejection log missing",
+                    body: "Capture the stage, likely reason, and any feedback so Pipeline can turn this rejection into a useful learning signal.",
+                    accent: DesignSystem.Colors.warning,
+                    actionTitle: "Complete log",
+                    action: onFillLog
+                )
+            } else if let latestLog {
+                loggedState(log: latestLog)
+            }
+
+            if !recoverySuggestions.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Recovery suggestions")
+                        .typography(.body).fontWeight(.semibold)
+
+                    ForEach(recoverySuggestions) { suggestion in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(suggestion.title)
+                                .typography(.body).fontWeight(.medium)
+                            Text(suggestion.body)
+                                .typography(.caption)
+                                .foregroundColor(DesignSystem.Colors.ink2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(DesignSystem.Colors.inset)
+                        )
+                    }
+                }
+            }
+
+            if let latestSnapshot, latestSnapshot.rejectionCount >= 3 {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Global signals")
+                            .typography(.body).fontWeight(.semibold)
+
+                        Spacer()
+
+                        Button {
+                            onAnalyze()
+                        } label: {
+                            AppLabel("Refresh", icon: .refresh)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundColor(DesignSystem.Colors.ink)
+                        .disabled(isAnalyzing)
+                        .interactiveHandCursor()
+                    }
+
+                    if isAnalyzing {
+                        ProgressView("Refreshing rejection learnings…")
+                            .typography(.caption)
+                    }
+
+                    signalGroup(title: "Patterns", items: latestSnapshot.patternSignals, icon: "waveform.path.ecg")
+                    signalGroup(title: "Targeting", items: latestSnapshot.targetingSignals, icon: "scope")
+                    signalGroup(title: "Process", items: latestSnapshot.processSignals, icon: "list.clipboard")
+                }
+            } else if application.latestRejectionLog != nil {
+                bannerCard(
+                    title: hasConfiguredAI ? "Analyze patterns after a few more rejections" : "Configure AI to analyze rejection patterns",
+                    body: hasConfiguredAI
+                        ? "Pipeline will start surfacing higher-confidence rejection learnings once you have at least 3 logged rejections."
+                        : "Capture rejection logs now, then add an AI provider in Settings when you want Pipeline to synthesize patterns and recovery ideas.",
+                    accent: hasConfiguredAI ? DesignSystem.Colors.ink : DesignSystem.Colors.ink2,
+                    actionTitle: hasConfiguredAI ? "Analyze now" : nil,
+                    action: onAnalyze
+                )
+            }
         }
-        .font(.caption.weight(.semibold))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color.secondary.opacity(0.12))
-        .clipShape(Capsule())
+        .padding(16)
+        .appCard(cornerRadius: 14, shadow: false)
+    }
+
+    private func loggedState(log: RejectionLog) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                capsule(log.stageCategory.displayName)
+                capsule(log.reasonCategory.displayName)
+                capsule(log.feedbackSource.displayName)
+                if log.doNotReapply {
+                    capsule("Do not reapply", tint: DesignSystem.Colors.destructive)
+                }
+            }
+
+            if let feedback = log.feedbackText {
+                detailBlock(title: "Feedback", body: feedback)
+            }
+
+            if let reflection = log.candidateReflection {
+                detailBlock(title: "Reflection", body: reflection)
+            }
+        }
+    }
+
+    private func signalGroup(title: String, items: [String], icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: icon)
+                .typography(.caption).fontWeight(.semibold)
+                .foregroundColor(DesignSystem.Colors.ink2)
+
+            if items.isEmpty {
+                Text("No \(title.lowercased()) yet.")
+                    .typography(.caption)
+                    .foregroundColor(DesignSystem.Colors.ink2)
+            } else {
+                ForEach(items, id: \.self) { item in
+                    HStack(alignment: .top, spacing: 8) {
+                        Icon(.ai, size: 16)
+                            .typography(.caption)
+                            .foregroundColor(DesignSystem.Colors.ink)
+                            .padding(.top, 2)
+                        Text(item)
+                            .typography(.caption)
+                            .foregroundColor(DesignSystem.Colors.ink2)
+                    }
+                }
+            }
+        }
+    }
+
+    private func bannerCard(
+        title: String,
+        body: String,
+        accent: Color,
+        actionTitle: String? = nil,
+        action: (() -> Void)? = nil
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .typography(.body).fontWeight(.semibold)
+
+            Text(body)
+                .typography(.caption)
+                .foregroundColor(DesignSystem.Colors.ink2)
+
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.ink)
+                    .controlSize(.small)
+                    .interactiveHandCursor()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(accent.opacity(colorScheme == .dark ? 0.16 : 0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(accent.opacity(0.25), lineWidth: 1)
+        )
+    }
+
+    private func detailBlock(title: String, body: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .typography(.caption).fontWeight(.semibold)
+                .foregroundColor(DesignSystem.Colors.ink2)
+            Text(body)
+                .typography(.caption)
+                .foregroundColor(DesignSystem.Colors.ink2)
+        }
+    }
+
+    private func capsule(_ text: String, tint: Color = DesignSystem.Colors.ink2) -> some View {
+        Text(text)
+            .typography(.caption).fontWeight(.semibold)
+            .foregroundColor(tint)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(tint.opacity(colorScheme == .dark ? 0.18 : 0.10))
+            .clipShape(Capsule())
+    }
+}
+
+struct RejectionLogSheet: View {
+    @State var viewModel: RejectionLogEditorViewModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+
+    let onSaved: (() -> Void)?
+
+    var body: some View {
+        @Bindable var bindableViewModel = viewModel
+
+        FormPage {
+            FormCard {
+                FormMenu(label: "Rejected at", selection: $bindableViewModel.stageCategory, options: RejectionStageCategory.allCases.map { ($0, $0.displayName) })
+                Hairline()
+                FormMenu(label: "Likely reason", selection: $bindableViewModel.reasonCategory, options: RejectionReasonCategory.allCases.map { ($0, $0.displayName) })
+                Hairline()
+                FormMenu(label: "How you know", selection: $bindableViewModel.feedbackSource, options: RejectionFeedbackSource.allCases.map { ($0, $0.displayName) })
+            }
+            FormCard {
+                FormTextArea(label: "Feedback", prompt: "What did they say?", text: $bindableViewModel.feedbackText, lines: 2...6)
+                Hairline()
+                FormTextArea(label: "Your reflection", prompt: "What did you learn?", text: $bindableViewModel.candidateReflection, lines: 2...6)
+                Hairline()
+                FormToggle(label: "Don't suggest applying here again", isOn: $bindableViewModel.doNotReapply)
+            }
+        }
+        .sheetFrame(
+            "Rejection log",
+            detail: "A minute now makes your rejection learnings useful later.",
+            dismissTitle: "Skip",
+            action: SheetAction(title: viewModel.isSaving ? "Saving" : "Save", isBusy: viewModel.isSaving) {
+                Task {
+                    do {
+                        try await viewModel.save()
+                        onSaved?()
+                        dismiss()
+                    } catch {
+                        viewModel.errorMessage = error.localizedDescription
+                    }
+                }
+            }
+        )
+        #if os(macOS)
+        .frame(minWidth: 540, idealWidth: 580, minHeight: 500, idealHeight: 560)
+        #endif
+        .alert("Unable to Save Rejection Log", isPresented: Binding(
+            get: { viewModel.errorMessage != nil },
+            set: { if !$0 { viewModel.errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(viewModel.errorMessage ?? "An unknown error occurred.")
+        }
+    }
+}
+
+private struct ReferralTrackerSection: View {
+    let suggestions: [NetworkReferralSuggestion]
+    let attempts: [ReferralAttempt]
+    let onPromote: (NetworkReferralSuggestion) -> Void
+    let onLink: (NetworkReferralSuggestion) -> Void
+    let onAsk: (NetworkReferralSuggestion) -> Void
+    let onDismiss: (NetworkReferralSuggestion) -> Void
+    let onStatusChange: (ReferralAttempt, ReferralAttemptStatus) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ApplicationSectionHeader(title: "Referrals")
+
+            ForEach(suggestions) { suggestion in
+                ReferralSuggestionCard(
+                    suggestion: suggestion,
+                    onPromote: { onPromote(suggestion) },
+                    onLink: { onLink(suggestion) },
+                    onAsk: { onAsk(suggestion) },
+                    onDismiss: { onDismiss(suggestion) }
+                )
+            }
+
+            if !attempts.isEmpty {
+                ApplicationSubheading("Referral tracking")
+                    .padding(.top, suggestions.isEmpty ? 0 : 10)
+                    .padding(.horizontal, 4)
+                ForEach(attempts) { attempt in
+                    ReferralAttemptRow(
+                        attempt: attempt,
+                        onStatusChange: { status in
+                            onStatusChange(attempt, status)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// Initials on a round inset tile, as the contact rows show them.
+private struct InitialsAvatar: View {
+    let name: String
+
+    var body: some View {
+        let letters = name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap { $0.first.map(String.init) }.joined()
+        Text(letters.isEmpty ? "?" : letters.uppercased())
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(DesignSystem.Colors.ink)
+            .frame(width: 44, height: 44)
+            .background(DesignSystem.Colors.inset, in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+private struct ReferralSuggestionCard: View {
+    let suggestion: NetworkReferralSuggestion
+    let onPromote: () -> Void
+    let onLink: () -> Void
+    let onAsk: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 12) {
+                InitialsAvatar(name: suggestion.displayName)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(suggestion.isPromoted ? "In your saved contacts" : "Suggested from your contacts")
+                        .typography(.caption)
+                        .foregroundStyle(DesignSystem.Colors.ink3)
+                    Text(suggestion.displayName)
+                        .typography(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(DesignSystem.Colors.ink)
+                        .lineLimit(1)
+                    Text(detailLine)
+                        .typography(.footnote)
+                        .foregroundStyle(DesignSystem.Colors.ink2)
+                        .lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Menu {
+                    Button(suggestion.isPromoted ? "Refresh contact" : "Save as contact", action: onPromote)
+                } label: {
+                    Icon(.more, size: 18).foregroundStyle(DesignSystem.Colors.ink2).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .menuIndicatorHiddenOnMac()
+                .accessibilityLabel("More for \(suggestion.displayName)")
+            }
+
+            if let email = suggestion.email, !email.isEmpty {
+                Text(email)
+                    .typography(.footnote)
+                    .foregroundStyle(DesignSystem.Colors.ink2)
+                    .lineLimit(1)
+            } else {
+                ApplicationStateLine(text: "No email on file", tone: .warning)
+            }
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { actionButtons }
+                VStack(alignment: .leading, spacing: 8) { actionButtons }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
+    }
+
+    private var detailLine: String {
+        [suggestion.title, suggestion.reason]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private var actionButtons: some View {
+        Button("Ask for a referral", action: onAsk)
+            .buttonStyle(.ink)
+            .controlSize(.small)
+            .interactiveHandCursor()
+        Button("Link", action: onLink)
+            .buttonStyle(.quiet)
+            .controlSize(.small)
+            .accessibilityLabel("Link \(suggestion.displayName) to this application")
+            .interactiveHandCursor()
+        Button("Dismiss", action: onDismiss)
+            .buttonStyle(.quiet)
+            .controlSize(.small)
+            .accessibilityLabel("Dismiss this suggestion")
+            .interactiveHandCursor()
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func menuIndicatorHiddenOnMac() -> some View {
+        #if os(macOS)
+        self.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        #else
+        self
+        #endif
+    }
+}
+
+private struct ReferralAttemptRow: View {
+    let attempt: ReferralAttempt
+    let onStatusChange: (ReferralAttemptStatus) -> Void
+
+    private var dateLine: String? {
+        var parts: [String] = []
+        if let askedAt = attempt.askedAt {
+            parts.append("Asked " + askedAt.formatted(.dateTime.day().month(.abbreviated)))
+        }
+        if let followUp = attempt.followUpNeededAt {
+            parts.append("follow up by " + followUp.formatted(.dateTime.day().month(.abbreviated)))
+        }
+        if parts.isEmpty, attempt.status == .asked { parts.append("Asked") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(attempt.displayName)
+                    .typography(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(DesignSystem.Colors.ink)
+                if let dateLine {
+                    Text(dateLine)
+                        .typography(.footnote)
+                        .monospacedDigit()
+                        .foregroundStyle(DesignSystem.Colors.ink2)
+                }
+            }
+            SegmentedControl(
+                selection: Binding(get: { attempt.status }, set: onStatusChange),
+                options: [(.pending, "Pending"), (.received, "Received"), (.declined, "Declined")]
+            )
+        }
+        .padding(.top, 14)
+        .padding([.horizontal, .bottom], 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .appCard(cornerRadius: DesignSystem.Radius.card, shadow: true)
     }
 }
 
@@ -2974,14 +4256,18 @@ private struct InterviewLearningsView: View {
             ApplicationContactLink.self,
             ApplicationActivity.self,
             InterviewDebrief.self,
+            RejectionLog.self,
             InterviewQuestionEntry.self,
             InterviewLearningSnapshot.self,
+            RejectionLearningSnapshot.self,
             ApplicationTask.self,
+            FollowUpStep.self,
             ApplicationChecklistSuggestion.self,
             ApplicationAttachment.self,
             CoverLetterDraft.self,
             JobMatchAssessment.self,
             ATSCompatibilityAssessment.self,
+            ATSCompatibilityScanRun.self,
             ResumeMasterRevision.self,
             ResumeJobSnapshot.self,
             AIUsageRecord.self,

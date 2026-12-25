@@ -26,24 +26,45 @@ enum NativeMessageHandler {
         return nil
     }
 
-    private static func resolvePlatform(rawPlatform: String?, url: String) -> Platform {
-        let detected = Platform.detect(from: url)
-        if detected != .other { return detected }
+    // MARK: - Review
 
-        let normalized = (rawPlatform ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        switch normalized {
-        case "linkedin", "linkedin.com", "linkedin jobs":
-            return .linkedin
-        case "indeed", "indeed.com":
-            return .indeed
-        case "glassdoor", "glassdoor.com":
-            return .glassdoor
-        case "naukri", "naukri.com":
-            return .naukri
-        case "instahyre", "instahyre.com":
-            return .instahyre
-        default:
-            return .other
+    static func handleDiagnose(message: [String: Any]) -> [String: Any] {
+        let callerOrigin = message["callerOrigin"] as? String ?? ""
+        let expectedOrigin = "chrome-extension://\(Constants.BrowserExtensions.Chrome.extensionID)/"
+        let executablePath = CommandLine.arguments.first ?? ""
+
+        return [
+            "success": true,
+            "nativeHost": Constants.BrowserExtensions.Chrome.nativeHostName,
+            "expectedOrigin": expectedOrigin,
+            "callerOrigin": callerOrigin,
+            "originMatches": callerOrigin.isEmpty || callerOrigin == expectedOrigin,
+            "executablePath": executablePath,
+            "storeAccessError": preflightStoreAccess() ?? ""
+        ]
+    }
+
+    static func handleReview(message: [String: Any]) -> [String: Any] {
+        let page = capturedPage(from: message)
+        let attachmentSummary = page.attachments.map { attachment in
+            let extractedChars = attachment.extractedText?.count ?? 0
+            return "\(attachment.filename) (\(attachment.size ?? 0) bytes, \(extractedChars) chars extracted)"
+        }
+        FileHandle.standardError.write(Data(
+            "[Pipeline review] received \(page.attachments.count) attachment(s): \(attachmentSummary.joined(separator: ", "))\n".utf8
+        ))
+
+        do {
+            let importItem = try PendingJobImportService.enqueue(page)
+            return [
+                "success": true,
+                "id": importItem.id.uuidString,
+                "openURL": PendingJobImportService.reviewURLString,
+                "attachmentsReceived": page.attachments.count,
+                "attachmentSummary": attachmentSummary
+            ]
+        } catch {
+            return ["success": false, "error": error.localizedDescription]
         }
     }
 
@@ -55,7 +76,14 @@ enum NativeMessageHandler {
         let company = message["company"] as? String ?? ""
         let location = message["location"] as? String ?? ""
         let description = message["description"] as? String ?? ""
+        let contact = BrowserCapturedContact(
+            dictionary: message["contact"] as? [String: Any],
+            fallbackCompanyName: company
+        )
         let platform = message["platform"] as? String ?? "other"
+        let saveForLater = message["saveForLater"] as? Bool ?? false
+        let postedAt = JobCaptureDateParser.parse(message["postedAt"] as? String)
+        let applicationDeadline = JobCaptureDateParser.parse(message["applicationDeadline"] as? String)
 
         if let accessError = preflightStoreAccess() {
             return [
@@ -65,18 +93,11 @@ enum NativeMessageHandler {
         }
 
         do {
-            let container = try SharedContainer.makeModelContainer()
-            let context = ModelContext(container)
-
-            // Check for duplicates
-            let dupResult = await MainActor.run {
-                DuplicateDetectionService.checkForDuplicate(
-                    url: url.isEmpty ? nil : url,
-                    company: company.isEmpty ? nil : company,
-                    role: title.isEmpty ? nil : title,
-                    context: context
-                )
-            }
+            let dupResult = try await duplicateCheck(
+                url: url.isEmpty ? nil : url,
+                company: company.isEmpty ? nil : company,
+                role: title.isEmpty ? nil : title
+            )
 
             if dupResult.isDuplicate {
                 return [
@@ -87,26 +108,51 @@ enum NativeMessageHandler {
             }
 
             // Create the application
-            let application = JobApplication(
-                companyName: company.isEmpty ? "Unknown Company" : company,
-                role: title.isEmpty ? "Unknown Role" : title,
+            let application = try await saveParsedApplication(
+                url: url,
+                title: title,
+                company: company,
                 location: location,
-                jobURL: url.isEmpty ? nil : url,
-                jobDescription: description.isEmpty ? nil : description,
-                status: .saved,
-                platform: resolvePlatform(rawPlatform: platform, url: url)
+                description: description,
+                contact: contact,
+                platform: platform,
+                saveForLater: saveForLater,
+                postedAt: postedAt,
+                applicationDeadline: applicationDeadline
             )
-
-            await MainActor.run {
-                context.insert(application)
-                try? ApplicationChecklistService().sync(for: application, trigger: .applicationCreated, in: context)
-            }
 
             return ["success": true, "company": application.companyName, "role": application.role]
 
         } catch {
             return ["success": false, "error": error.localizedDescription]
         }
+    }
+
+    private static func capturedPage(from message: [String: Any]) -> JobCapturedPage {
+        let description = message["description"] as? String ?? ""
+        let rawText = message["rawText"] as? String ?? description
+        let attachments = BrowserCapturedAttachmentService.preparedForParsing(
+            BrowserCapturedAttachmentService.attachments(from: message)
+        )
+        return JobCapturedPage(
+            url: message["url"] as? String ?? "",
+            title: message["title"] as? String ?? "",
+            company: message["company"] as? String ?? "",
+            location: message["location"] as? String ?? "",
+            description: description,
+            rawText: rawText,
+            platform: message["platform"] as? String ?? "other",
+            attachments: attachments,
+            postedAt: JobCaptureDateParser.parse(message["postedAt"] as? String),
+            applicationDeadline: JobCaptureDateParser.parse(message["applicationDeadline"] as? String)
+        )
+    }
+
+    // MARK: - Job Alert Import
+
+    /// Queues the alert's jobs in the app group; the app turns them into Discover postings.
+    static func handleAlertImport(message: [String: Any]) -> [String: Any] {
+        PendingDiscoveryHintService.importResponse(for: message)
     }
 
     // MARK: - Duplicate Check
@@ -124,17 +170,11 @@ enum NativeMessageHandler {
         }
 
         do {
-            let container = try SharedContainer.makeModelContainer()
-            let context = ModelContext(container)
-
-            let result = await MainActor.run {
-                DuplicateDetectionService.checkForDuplicate(
-                    url: url,
-                    company: company,
-                    role: role,
-                    context: context
-                )
-            }
+            let result = try await duplicateCheck(
+                url: url,
+                company: company,
+                role: role
+            )
 
             return [
                 "isDuplicate": result.isDuplicate,
@@ -143,5 +183,87 @@ enum NativeMessageHandler {
         } catch {
             return ["isDuplicate": false, "error": error.localizedDescription]
         }
+    }
+
+    @MainActor
+    private static func duplicateCheck(
+        url: String?,
+        company: String?,
+        role: String?
+    ) throws -> DuplicateDetectionService.DuplicateCheckResult {
+        let container = try SharedContainer.makeModelContainer()
+        let context = ModelContext(container)
+        return DuplicateDetectionService.checkForDuplicate(
+            url: url,
+            company: company,
+            role: role,
+            context: context
+        )
+    }
+
+    @MainActor
+    private static func saveParsedApplication(
+        url: String,
+        title: String,
+        company: String,
+        location: String,
+        description: String,
+        contact: BrowserCapturedContact?,
+        platform: String,
+        saveForLater: Bool,
+        postedAt: Date?,
+        applicationDeadline: Date?
+    ) async throws -> JobApplication {
+        let container = try SharedContainer.makeModelContainer()
+        let context = ModelContext(container)
+
+        let application = try BrowserCaptureSaveService.save(
+            company: company,
+            title: title,
+            url: url,
+            location: location,
+            description: description,
+            contact: contact,
+            platform: platform,
+            saveForLater: saveForLater,
+            postedAt: postedAt,
+            applicationDeadline: applicationDeadline,
+            in: context
+        )
+
+        await syncApplyQueueReminderIfNeeded(afterSavingQueuedApplication: saveForLater, context: context)
+        return application
+    }
+
+    @MainActor
+    private static func syncApplyQueueReminderIfNeeded(
+        afterSavingQueuedApplication saveForLater: Bool,
+        context: ModelContext
+    ) async {
+        guard saveForLater,
+              let sharedDefaults = UserDefaults(suiteName: SharedContainer.appGroupID) else {
+            return
+        }
+
+        let notificationsEnabled = sharedDefaults.bool(forKey: Constants.UserDefaultsKeys.notificationsEnabled)
+        let storedDailyTarget = sharedDefaults.integer(forKey: Constants.UserDefaultsKeys.applyQueueDailyTarget)
+        let dailyTarget = (1...12).contains(storedDailyTarget) ? storedDailyTarget : ApplyQueueService.defaultDailyTarget
+        let storedHour = sharedDefaults.integer(forKey: Constants.UserDefaultsKeys.applyQueueNotificationHour)
+        let hour = (0...23).contains(storedHour) ? storedHour : 9
+        let storedMinute = sharedDefaults.integer(forKey: Constants.UserDefaultsKeys.applyQueueNotificationMinute)
+        let minute = (0...59).contains(storedMinute) ? storedMinute : 0
+
+        let applications = (try? context.fetch(FetchDescriptor<JobApplication>())) ?? []
+        let currentResumeRevisionID = try? ResumeStoreService.currentMasterRevision(in: context)?.id
+
+        await NotificationService.shared.syncApplyQueueReminder(
+            applications: applications,
+            notificationsEnabled: notificationsEnabled,
+            dailyTarget: dailyTarget,
+            hour: hour,
+            minute: minute,
+            currentResumeRevisionID: currentResumeRevisionID,
+            matchPreferences: JobMatchPreferences()
+        )
     }
 }

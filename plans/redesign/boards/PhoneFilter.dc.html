@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone sort and filter</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pipeline.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.pl [role="switch"]{appearance:none;border:0;padding:0;margin:0;width:51px;height:31px;border-radius:16px;background:var(--line2);position:relative;flex:none;cursor:pointer;transition:background .25s var(--ease)}
+.pl [role="switch"]::before{content:"";position:absolute;left:0;right:0;top:-7px;bottom:-7px}
+.pl [role="switch"]::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:var(--on-ink);box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .25s var(--ease)}
+.pl [role="switch"][aria-checked="true"]{background:var(--ink)}
+.pl [role="switch"][aria-checked="true"]::after{transform:translateX(20px)}
+.pl.dark [role="switch"][aria-checked="false"]::after{background:var(--ink2)}
+</style>
+</helmet>
+<div class="pl phone {{theme}}" style="width: 390px; height: 1056px; position: relative; overflow: hidden">
+  <div style="padding: 10px 20px 0; display: flex; flex-direction: column; gap: 14px">
+    <div style="width: 36px; height: 5px; border-radius: 3px; background: var(--line2); align-self: center"></div>
+
+    <div style="display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 44px">
+      <button class="btn ghost" style="padding: 0; color: var(--ink2); justify-self: start" aria-label="Reset sorting and filters">Reset</button>
+      <h1 class="t-m">Sort and filter</h1>
+      <span></span>
+    </div>
+
+    <section style="display: flex; flex-direction: column; gap: 8px">
+      <h2 class="sec" style="padding: 0 4px">Sort by</h2>
+      <div class="card" role="radiogroup" aria-label="Sort by">
+        <button class="row" role="radio" aria-checked="true" style="appearance: none; width: 100%; background: transparent; border-top: 0; border-right: 0; border-bottom: 0; border-left: 0; padding: 12px 16px; text-align: left; cursor: pointer"><span class="t-b b6" style="flex: 1">Recently updated</span><svg class="ic sm pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z"></path></svg></button>
+        <button class="row" role="radio" aria-checked="false" style="appearance: none; width: 100%; background: transparent; border-right: 0; border-bottom: 0; border-left: 0; padding: 12px 16px; text-align: left; cursor: pointer"><span class="t-b" style="flex: 1">Recently added</span></button>
+        <button class="row" role="radio" aria-checked="false" style="appearance: none; width: 100%; background: transparent; border-right: 0; border-bottom: 0; border-left: 0; padding: 12px 16px; text-align: left; cursor: pointer"><span class="t-b" style="flex: 1">Company name</span></button>
+        <button class="row" role="radio" aria-checked="false" style="appearance: none; width: 100%; background: transparent; border-right: 0; border-bottom: 0; border-left: 0; padding: 12px 16px; text-align: left; cursor: pointer"><span class="t-b" style="flex: 1">Applied date</span></button>
+        <button class="row" role="radio" aria-checked="false" style="appearance: none; width: 100%; background: transparent; border-right: 0; border-bottom: 0; border-left: 0; padding: 12px 16px; text-align: left; cursor: pointer"><span class="t-b" style="flex: 1">Priority</span></button>
+        <button class="row" role="radio" aria-checked="false" style="appearance: none; width: 100%; background: transparent; border-right: 0; border-bottom: 0; border-left: 0; padding: 12px 16px; text-align: left; cursor: pointer"><span class="t-b" style="flex: 1">Match score</span></button>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 10px; padding-top: 6px">
+      <h2 class="sec" style="padding: 0 4px">Match score</h2>
+      <div role="radiogroup" aria-label="Match score" style="display: flex; flex-wrap: wrap; gap: 10px 8px">
+        <button class="chip on" role="radio" aria-checked="true">All scores</button>
+        <button class="chip num" role="radio" aria-checked="false">80 and above</button>
+        <button class="chip num" role="radio" aria-checked="false">60 to 79</button>
+        <button class="chip num" role="radio" aria-checked="false">Under 60</button>
+        <button class="chip" role="radio" aria-checked="false">Not scored</button>
+        <button class="chip" role="radio" aria-checked="false">Out of date</button>
+      </div>
+      <div class="card" style="margin-top: 4px">
+        <button class="row" style="appearance: none; width: 100%; background: transparent; border: 0; padding: 12px 16px; text-align: left; cursor: pointer"><svg class="ic pi" viewBox="0 0 256 256" aria-hidden="true"><path d="M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110l-51.62,19a15.92,15.92,0,0,0,0,29.88L78,178l19,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19a15.92,15.92,0,0,0,0-29.88ZM137,164.22a8,8,0,0,0-4.74,4.74L112,223.85,91.78,169A8,8,0,0,0,87,164.22L32.15,144,87,123.78A8,8,0,0,0,91.78,119L112,64.15,132.22,119a8,8,0,0,0,4.74,4.74L191.85,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z"></path></svg><span class="t-b b6" style="flex: 1">Refresh 3 out-of-date scores</span></button>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 8px; padding-top: 6px">
+      <h2 class="sec" style="padding: 0 4px">Shown under All</h2>
+      <div class="card">
+        <div class="row" style="padding: 9px 16px; min-height: 50px"><span class="dot s-saved"></span><span class="t-b" style="flex: 1">Saved</span><button role="switch" aria-checked="true" aria-label="Show Saved under All"></button></div>
+        <div class="row" style="padding: 9px 16px; min-height: 50px"><span class="dot s-applied"></span><span class="t-b" style="flex: 1">Applied</span><button role="switch" aria-checked="true" aria-label="Show Applied under All"></button></div>
+        <div class="row" style="padding: 9px 16px; min-height: 50px"><span class="dot s-interview"></span><span class="t-b" style="flex: 1">Interviewing</span><button role="switch" aria-checked="true" aria-label="Show Interviewing under All"></button></div>
+        <div class="row" style="padding: 9px 16px; min-height: 50px"><span class="dot s-offer"></span><span class="t-b" style="flex: 1">Offered</span><button role="switch" aria-checked="true" aria-label="Show Offered under All"></button></div>
+        <div class="row" style="padding: 9px 16px; min-height: 50px"><span class="dot s-reject"></span><span class="t-b" style="flex: 1">Rejected</span><button role="switch" aria-checked="true" aria-label="Show Rejected under All"></button></div>
+        <div class="row" style="padding: 9px 16px; min-height: 50px"><span class="dot" style="background: var(--line2)"></span><span class="t-b" style="flex: 1">Archived</span><button role="switch" aria-checked="false" aria-label="Show Archived under All"></button></div>
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px">
+        <span class="t-c">At least one stays on.</span>
+        <button class="btn ghost sm" style="padding: 0; color: var(--ink2)" aria-label="Show all stages under All">Show all</button>
+      </div>
+    </section>
+  </div>
+
+  <div style="position: absolute; left: 20px; right: 20px; bottom: 22px">
+    <a class="btn ink" href="PhonePipeline.dc.html" style="width: 100%; min-height: 52px; border-radius: 18px">Show 23 applications</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1056}}'>
+class Component extends DCLogic {
+  renderVals() { return { theme: this.props.dark ? 'dark' : '' }; }
+}
+</script>
+</body>
+</html>
