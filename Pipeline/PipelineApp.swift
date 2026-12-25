@@ -15,6 +15,9 @@ struct PipelineApp: App {
     @State private var onboardingStore = OnboardingStore()
 
     init() {
+        #if DEBUG
+        CloudSchema.runIfAsked()
+        #endif
         // Migrate legacy store to App Group container before opening
         SharedContainer.migrateStoreIfNeeded()
         #if DEBUG && targetEnvironment(simulator)
