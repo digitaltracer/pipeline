@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import PipelineKit
 
 private typealias DS = DesignSystem
@@ -9,15 +10,37 @@ struct AIProviderSettingsView: View {
     @State private var sheet: AIProviderSheet?
     @State private var removing: AIConnection?
     @State private var problem: String?
+    @State private var showingSpend = false
+    @Query private var recentUsage: [AIUsageRecord]
+
+    init(viewModel: SettingsViewModel) {
+        self.viewModel = viewModel
+        let start = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? .distantPast
+        _recentUsage = Query(filter: #Predicate { $0.finishedAt >= start })
+    }
 
     private var setup: AISetup { viewModel.aiSetup }
 
     var body: some View {
+        #if os(macOS)
+        // The Settings window has no navigation stack, so the page swaps in place.
+        if showingSpend {
+            CostCenterView(connections: setup.connections) { showingSpend = false }
+        } else {
+            page
+        }
+        #else
+        page.navigationDestination(isPresented: $showingSpend) { CostCenterView(connections: setup.connections) }
+        #endif
+    }
+
+    private var page: some View {
         SettingsPage(title: "AI providers", subtitle: subtitle) {
             if let error = viewModel.aiSetupError {
                 SettingsStatusLine(text: error, failed: true)
             } else if setup.connections.isEmpty {
                 AIProviderStart { sheet = .add($0) }
+                if !recentUsage.isEmpty { SettingsSection("Spend") { spendRow } }
             } else {
                 jobs
                 keys
@@ -101,6 +124,29 @@ struct AIProviderSettingsView: View {
         for kind in [AIModelTask.Kind.answer, .search] { Task { await viewModel.check(choice, kind) } }
     }
 
+    private func spent(on connection: AIConnection) -> Double {
+        let owner = SpendKeys(connections: setup.connections)
+        return recentUsage.filter { owner.connection(for: $0)?.id == connection.id }.reduce(0) { $0 + ($1.totalCostUSD ?? 0) }
+    }
+
+    private var spendRow: some View {
+        Button { showingSpend = true } label: {
+            SettingsRow {
+                Text("\(SpendFormat.usd(recentUsage.reduce(0) { $0 + ($1.totalCostUSD ?? 0) })) in the last 30 days")
+                    .foregroundStyle(DS.Colors.ink2)
+                    .monospacedDigit()
+                Spacer(minLength: DS.Spacing.sm)
+                Text("See AI spend").fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                Icon(.forward, size: 14).foregroundStyle(DS.Colors.ink3)
+            }
+            .typography(.body)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .interactiveHandCursor()
+        .accessibilityIdentifier("ai-spend")
+    }
+
     private var keys: some View {
         SettingsSection("Saved keys", footer: "Keys stay in this device's Keychain.") {
             Button { sheet = .add(nil) } label: {
@@ -117,6 +163,7 @@ struct AIProviderSettingsView: View {
                 if index > 0 { Hairline() }
                 AIConnectionRow(
                     connection: connection,
+                    spent: spent(on: connection),
                     isRefreshing: viewModel.refreshingConnections.contains(connection.id),
                     error: viewModel.modelListErrors[connection.id],
                     onEdit: { sheet = .edit(connection) },
@@ -124,6 +171,8 @@ struct AIProviderSettingsView: View {
                     onRemove: { removing = connection }
                 )
             }
+            Hairline()
+            spendRow
         }
     }
 }
@@ -344,6 +393,8 @@ private struct AICheckNote: View {
 
 private struct AIConnectionRow: View {
     let connection: AIConnection
+    /// In the last 30 days.
+    let spent: Double
     let isRefreshing: Bool
     let error: String?
     let onEdit: () -> Void
@@ -364,9 +415,10 @@ private struct AIConnectionRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if isRefreshing {
                 ProgressView().controlSize(.small)
-            } else if !connection.models.isEmpty {
-                Text(connection.models.count == 1 ? "1 model" : "\(connection.models.count) models")
-                    .typography(.footnote).foregroundStyle(DS.Colors.ink2).monospacedDigit().fixedSize()
+            } else {
+                Text(SpendFormat.usd(spent))
+                    .typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink).monospacedDigit().fixedSize()
+                    .accessibilityLabel("\(SpendFormat.usd(spent)) in the last 30 days")
             }
             Menu {
                 Button("Edit or replace key", action: onEdit)
@@ -390,7 +442,8 @@ private struct AIConnectionRow: View {
     private var detail: String {
         let address = connection.address.replacingOccurrences(of: "https://", with: "")
         let key = "key ending \(connection.keyEnding)"
-        return address.isEmpty || address == connection.name ? key.prefix(1).uppercased() + key.dropFirst() : "\(address) · \(key)"
+        let models = connection.models.isEmpty ? "" : (connection.models.count == 1 ? " · 1 model" : " · \(connection.models.count) models")
+        return (address.isEmpty || address == connection.name ? key.prefix(1).uppercased() + key.dropFirst() : "\(address) · \(key)") + models
     }
 }
 

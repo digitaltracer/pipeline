@@ -66,9 +66,17 @@ struct InsightsSearchView: View {
         .onDisappear { viewModel.cancelRefresh() }
     }
 
+    private var targetPay: ClosedRange<Double>? {
+        let preferences = settingsViewModel.jobMatchPreferences
+        guard preferences.preferredCurrency == settingsViewModel.analyticsBaseCurrency,
+              let low = preferences.preferredSalaryMin, let high = preferences.preferredSalaryMax, low < high else { return nil }
+        return Double(low)...Double(high)
+    }
+
     private var page: SearchPage {
         SearchPage(
             currency: settingsViewModel.analyticsBaseCurrency,
+            targetPay: targetPay,
             readInsight: digests.first?.sortedInsights.first,
             openCycles: context.openCycles,
             openThisWeek: { context.openTab(.thisWeek) }
@@ -79,6 +87,8 @@ struct InsightsSearchView: View {
 /// Values every block may need besides the analytics.
 struct SearchPage {
     let currency: Currency
+    /// The pay in the search profile, when it is in the same currency.
+    let targetPay: ClosedRange<Double>?
     let readInsight: WeeklyDigestInsight?
     let openCycles: () -> Void
     let openThisWeek: () -> Void
@@ -107,7 +117,7 @@ private struct SearchPhoneLayout: View {
                 SearchReadPanel(insight: insight, onOpen: page.openThisWeek).padding(.top, DS.Spacing.sm)
             }
             Hairline().padding(.top, DS.Spacing.sm)
-            DeferredSection { SearchPayBlock(analytics: analytics, currency: page.currency) }
+            DeferredSection { SearchPayBlock(analytics: analytics, page: page) }
             SearchMoreBlocks(analytics: analytics, page: page)
         }
     }
@@ -119,16 +129,95 @@ private struct SearchMoreBlocks: View {
     let page: SearchPage
 
     var body: some View {
-        Hairline()
-        DeferredSection { SearchReferralBlock(analytics: analytics) }
-        Hairline()
-        DeferredSection { SearchRejectionBlock(summary: analytics.rejectionSummary) }
-        Hairline()
-        DeferredSection { SearchChecklistBlock(analytics: analytics) }
-        Hairline()
-        DeferredSection { SearchMatchBlock(analytics: analytics) }
+        ForEach(SearchExtra.shown(in: analytics)) { extra in
+            Hairline()
+            DeferredSection { extra.block(analytics) }
+        }
         Hairline()
         DeferredSection { SearchCycleBlock(cycle: analytics.activeCycle, openCycles: page.openCycles) }
+        if !SearchExtra.waiting(in: analytics).isEmpty {
+            Hairline()
+            DeferredSection { SearchWaitingBlock(extras: SearchExtra.waiting(in: analytics)) }
+        }
+    }
+}
+
+/// The smaller sections. One with nothing in it waits in a single list rather than taking a card of its own.
+private enum SearchExtra: CaseIterable, Identifiable {
+    case referrals, rejections, checklist, matches
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .referrals: "Referrals"
+        case .rejections: "Rejection learnings"
+        case .checklist: "Checklist"
+        case .matches: "Match scores"
+        }
+    }
+
+    var arrives: String {
+        switch self {
+        case .referrals: "when someone refers you"
+        case .rejections: "when an application is rejected"
+        case .checklist: "when a task is due"
+        case .matches: "when a job is scored"
+        }
+    }
+
+    private func hasContent(_ analytics: DashboardAnalyticsResult) -> Bool {
+        switch self {
+        case .referrals: analytics.referralSummary.receivedReferralAttempts > 0 || analytics.referralSummary.applicationsWithReceivedReferral > 0
+        case .rejections: analytics.rejectionSummary.rejectedApplications > 0
+        case .checklist: analytics.currentChecklist.totalItems > 0
+        case .matches: analytics.averageMatchScore != nil
+        }
+    }
+
+    static func shown(in analytics: DashboardAnalyticsResult) -> [Self] { allCases.filter { $0.hasContent(analytics) } }
+    static func waiting(in analytics: DashboardAnalyticsResult) -> [Self] { allCases.filter { !$0.hasContent(analytics) } }
+
+    @ViewBuilder
+    func block(_ analytics: DashboardAnalyticsResult) -> some View {
+        switch self {
+        case .referrals: SearchReferralBlock(analytics: analytics)
+        case .rejections: SearchRejectionBlock(summary: analytics.rejectionSummary)
+        case .checklist: SearchChecklistBlock(analytics: analytics)
+        case .matches: SearchMatchBlock(analytics: analytics)
+        }
+    }
+}
+
+private struct SearchWaitingBlock: View {
+    let extras: [SearchExtra]
+
+    var body: some View {
+        InsightsSection(title: "Still to come", spacing: DS.Spacing.ms) {
+            Text("These show here once there is something in them for this period.")
+                .typography(.footnote)
+                .foregroundStyle(DS.Colors.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            #if os(macOS)
+            HStack(alignment: .top, spacing: DS.Spacing.ml) {
+                ForEach(extras) { extra in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(extra.title).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                        Text(extra.arrives).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            #else
+            ForEach(extras) { extra in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(extra.title).typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
+                    Spacer(minLength: DS.Spacing.sm)
+                    Text(extra.arrives).typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                }
+            }
+            #endif
+        }
     }
 }
 
@@ -164,16 +253,19 @@ private struct SearchMacLayout: View {
                 if let insight = page.readInsight {
                     SearchReadPanel(insight: insight, onOpen: page.openThisWeek).macColumn(380)
                 }
-                DeferredSection { SearchPayBlock(analytics: analytics, currency: page.currency).insightsCard() }.macColumn(380)
+                DeferredSection { SearchPayBlock(analytics: analytics, page: page).insightsCard() }.macColumn(380)
             }
-            MacCardRow {
-                DeferredSection { SearchReferralBlock(analytics: analytics).insightsCard() }.macColumn()
-                DeferredSection { SearchRejectionBlock(summary: analytics.rejectionSummary).insightsCard() }.macColumn()
-                DeferredSection { SearchChecklistBlock(analytics: analytics).insightsCard() }.macColumn()
+            let shown = SearchExtra.shown(in: analytics)
+            ForEach(Array(stride(from: 0, to: shown.count, by: 2)), id: \.self) { start in
+                MacCardRow {
+                    ForEach(shown[start..<min(start + 2, shown.count)]) { extra in
+                        DeferredSection { extra.block(analytics).insightsCard() }.macColumn()
+                    }
+                }
             }
-            MacCardRow {
-                DeferredSection { SearchMatchBlock(analytics: analytics).insightsCard() }.macColumn()
-                DeferredSection { SearchCycleBlock(cycle: analytics.activeCycle, openCycles: page.openCycles).insightsCard() }.macColumn()
+            DeferredSection { SearchCycleBlock(cycle: analytics.activeCycle, openCycles: page.openCycles).insightsCard() }
+            if !SearchExtra.waiting(in: analytics).isEmpty {
+                DeferredSection { SearchWaitingBlock(extras: SearchExtra.waiting(in: analytics)).insightsCard() }
             }
         }
     }
@@ -206,6 +298,26 @@ private struct SearchResponseFigure: View {
     var showsLabel = false
 
     var body: some View {
+        if SearchFormat.showsRates(analytics) { rate } else { countLine }
+    }
+
+    private var countLine: some View {
+        let sent = analytics.currentSnapshot.submittedApplications
+        let replies = Int((analytics.currentSnapshot.responseRate * Double(sent)).rounded())
+        return VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+            Text(sent == 0 ? "Nothing sent yet." : "\(sent) sent, " + (replies == 0 ? "no replies yet." : "\(replies) \(replies == 1 ? "reply" : "replies")."))
+                .typography(.title)
+                .foregroundStyle(DS.Colors.ink)
+            Text("A reply rate shows once \(SearchFormat.enoughForRates) have gone out.")
+                .typography(.body)
+                .foregroundStyle(DS.Colors.ink2)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, DS.dense(DS.Spacing.sm, mac: 0))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var rate: some View {
         VStack(alignment: .leading, spacing: DS.dense(DS.Spacing.sm, mac: 6)) {
             if showsLabel {
                 Text("Response rate").typography(.caption).foregroundStyle(DS.Colors.ink3)
@@ -241,15 +353,21 @@ private struct SearchStandBlock: View {
             }
             #if os(macOS)
             Spacer(minLength: 0)
-            FigureStrip(items: SearchFormat.rates(analytics).map { ($0.value, "Applied to \($0.label)") }, bottomRule: false)
-            #else
-            Text(SearchFormat.rates(analytics).enumerated().map { index, rate in
-                index == 0 ? "Reply \(rate.value)" : "to \(rate.label) \(rate.value)"
-            }.joined(separator: " · "))
-                .typography(.footnote)
-                .foregroundStyle(DS.Colors.ink2)
             #endif
+            if SearchFormat.showsRates(analytics) { rates }
         }
+    }
+
+    private var rates: some View {
+        #if os(macOS)
+        FigureStrip(items: SearchFormat.rates(analytics).map { ($0.value, "Applied to \($0.label)") }, bottomRule: false)
+        #else
+        Text(SearchFormat.rates(analytics).enumerated().map { index, rate in
+            index == 0 ? "Reply \(rate.value)" : "to \(rate.label) \(rate.value)"
+        }.joined(separator: " · "))
+            .typography(.footnote)
+            .foregroundStyle(DS.Colors.ink2)
+        #endif
     }
 }
 
@@ -310,44 +428,32 @@ private struct SearchCadenceBlock: View {
     }
 
     var body: some View {
-        InsightsSection(title: "When you applied", trailing: "Last 12 weeks", spacing: DS.dense(DS.Spacing.ms, mac: 14)) {
-            let columns = weeks
-            if columns.isEmpty {
-                InsightsNote(text: "Submitted applications show here as a pattern of days.")
+        let counts = weeks.map { week in week.cells.reduce(0) { $0 + $1.count } }
+        InsightsSection(title: "Sent each week", trailing: counts.last.map { "\($0) this week" }, spacing: DS.dense(DS.Spacing.ms, mac: 14)) {
+            if weeks.isEmpty {
+                InsightsNote(text: "Submitted applications are counted here week by week.")
             } else {
-                HStack(spacing: 4) {
-                    ForEach(columns, id: \.start) { week in
-                        VStack(spacing: 4) {
-                            ForEach(week.cells) { cell in
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .fill(DS.Colors.ink)
-                                    .opacity(Self.strength(cell.count))
-                                    .frame(height: DS.dense(15, mac: 14))
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
+                let largest = max(counts.max() ?? 0, 1)
+                HStack(alignment: .bottom, spacing: DS.dense(8, mac: 6)) {
+                    ForEach(counts.indices, id: \.self) { index in
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(index == counts.count - 1 && counts[index] > 0 ? DS.Colors.ink : DS.Colors.line2)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: counts[index] == 0 ? 3 : 12 + 88 * CGFloat(counts[index]) / CGFloat(largest))
+                            .help("Week of \(weeks[index].start.formatted(.dateTime.day().month(.abbreviated))): \(counts[index])")
                     }
                 }
+                .frame(height: 100, alignment: .bottom)
                 .accessibilityElement()
-                .accessibilityLabel("Applications per day over the last 12 weeks: \(cells.reduce(0) { $0 + $1.count }) in all")
+                .accessibilityLabel("Applications sent each week for the last \(counts.count) weeks: " + counts.map(String.init).joined(separator: ", "))
                 HStack {
-                    Text(columns.first?.start.formatted(.dateTime.day().month(.abbreviated)) ?? "")
+                    Text(weeks.first?.start.formatted(.dateTime.day().month(.abbreviated)) ?? "")
                     Spacer()
                     Text("This week")
                 }
                 .typography(.caption)
                 .foregroundStyle(DS.Colors.ink3)
             }
-        }
-    }
-
-    /// Ink at four strengths.
-    static func strength(_ count: Int) -> Double {
-        switch count {
-        case ...0: 0.08
-        case 1: 0.22
-        case 2: 0.45
-        default: 0.85
         }
     }
 }
@@ -410,7 +516,7 @@ private struct SearchReadPanel: View {
             }
             Spacer(minLength: 0)
             #endif
-            Button("Open this week", action: onOpen)
+            Button("Open weekly review", action: onOpen)
                 .buttonStyle(.quiet)
                 .controlSize(DS.dense(.regular, mac: .small))
         }
@@ -422,20 +528,22 @@ private struct SearchReadPanel: View {
 
 private struct SearchPayBlock: View {
     let analytics: DashboardAnalyticsResult
-    let currency: Currency
+    let page: SearchPage
+
+    private var pay: [DashboardPay] { analytics.postedPay }
 
     var body: some View {
-        InsightsSection(title: "Pay", trailing: currency.rawValue, spacing: DS.Spacing.md) {
-            if analytics.salaryDistribution.isEmpty && analytics.averageExpectedComp == nil && analytics.averageOfferedComp == nil {
+        InsightsSection(title: "Pay", trailing: pay.isEmpty ? nil : (pay.count == 1 ? "1 job lists its pay" : "\(pay.count) jobs list theirs"), spacing: DS.Spacing.ms) {
+            if pay.isEmpty && analytics.averageExpectedComp == nil && analytics.averageOfferedComp == nil {
                 InsightsNote(text: "Add posted, expected or offered pay to applications to see pay here.")
             } else {
-                HStack(alignment: .top, spacing: 28) {
-                    figure(analytics.averageExpectedComp, label: "Average you asked for")
-                    figure(analytics.averageOfferedComp, label: "Average offered")
+                if pay.count >= 5 {
+                    PayLine(pay: pay, target: page.targetPay, currency: page.currency)
+                } else if !pay.isEmpty {
+                    PayRows(pay: pay, currency: page.currency)
                 }
-                if !analytics.salaryDistribution.isEmpty {
-                    SearchPayBars(bins: analytics.salaryDistribution)
-                }
+                average("You asked for, on average", analytics.averageExpectedComp)
+                average("Offered, on average", analytics.averageOfferedComp)
                 if let note = fxNote {
                     ApplicationStateLine(text: note, tone: .warning)
                 }
@@ -444,51 +552,152 @@ private struct SearchPayBlock: View {
     }
 
     private var fxNote: String? {
-        if analytics.fxUsedFallback { return "Using cached exchange rates to convert to \(currency.rawValue)." }
+        if analytics.fxUsedFallback { return "Using cached exchange rates to convert to \(page.currency.rawValue)." }
         let missing = analytics.missingSalaryConversionCount
-        if missing > 0 { return "\(missing) amount\(missing == 1 ? "" : "s") couldn't be converted to \(currency.rawValue)." }
+        if missing > 0 { return "\(missing) amount\(missing == 1 ? "" : "s") couldn't be converted to \(page.currency.rawValue)." }
         return nil
     }
 
-    private func figure(_ value: Double?, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(value.map { currency.format(Int($0.rounded())) } ?? "—")
-                .typography(.title)
-                .monospacedDigit()
-                .foregroundStyle(DS.Colors.ink)
-            Text(label).typography(.caption).foregroundStyle(DS.Colors.ink3)
+    @ViewBuilder
+    private func average(_ label: String, _ value: Double?) -> some View {
+        if let value {
+            HStack {
+                Text(label).foregroundStyle(DS.Colors.ink2)
+                Spacer(minLength: DS.Spacing.sm)
+                Text(PayFormat.text(value, page.currency)).fontWeight(.semibold).monospacedDigit().foregroundStyle(DS.Colors.ink)
+            }
+            .typography(.body)
+            .padding(.top, DS.Spacing.ms)
+            .overlay(alignment: .top) { Hairline() }
+            .accessibilityElement(children: .combine)
         }
-        .accessibilityElement(children: .combine)
     }
 }
 
-private struct SearchPayBars: View {
-    let bins: [DashboardSalaryBin]
+private enum PayFormat {
+    static func text(_ value: Double, _ currency: Currency) -> String { currency.format(Int(value.rounded())) }
+
+    /// To the nearest thousand, for a sentence.
+    static func rounded(_ value: Double, _ currency: Currency) -> String {
+        currency.format(value < 10_000 ? Int(value.rounded()) : Int((value / 1_000).rounded()) * 1_000)
+    }
+
+    static func color(_ status: ApplicationStatus) -> Color { DS.Stage(status)?.fill ?? DS.Colors.ink3 }
+}
+
+/// Five or more jobs: a dot each on one line, in the colour of its stage, with the pay you are after shaded.
+private struct PayLine: View {
+    let pay: [DashboardPay]
+    let target: ClosedRange<Double>?
+    let currency: Currency
+
+    private var amounts: [Double] { pay.map(\.amount).sorted() }
+
+    private var middleHalf: (low: Double, high: Double) {
+        let values = amounts, half = values.count / 2
+        func median(_ part: ArraySlice<Double>) -> Double {
+            let list = Array(part), middle = list.count / 2
+            return list.count.isMultiple(of: 2) ? (list[middle - 1] + list[middle]) / 2 : list[middle]
+        }
+        return (median(values.prefix(half)), median(values.suffix(half)))
+    }
+
+    private var stages: [(stage: DS.Stage, count: Int)] {
+        DS.Stage.allCases.compactMap { stage in
+            let count = pay.filter { DS.Stage($0.status) == stage }.count
+            return count == 0 ? nil : (stage, count)
+        }
+    }
 
     var body: some View {
-        let largest = max(bins.map(\.count).max() ?? 0, 1)
-        // Capped so one band is one modest bar; each label sits under its own bar.
-        let barWidth: CGFloat = DS.dense(56, mac: 96)
-        HStack(alignment: .bottom, spacing: 10) {
-            ForEach(bins) { bin in
-                VStack(spacing: DS.Spacing.sm) {
-                    UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 6, style: .continuous)
-                        .fill(DS.Colors.ink.opacity(0.85))
-                        .frame(height: max(4, 84 * CGFloat(bin.count) / CGFloat(largest)))
-                        .frame(height: 84, alignment: .bottom)
-                    Text(bin.label)
-                        .typography(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(DS.Colors.ink3)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+        let half = middleHalf
+        let low = min(amounts.first ?? 0, target?.lowerBound ?? .infinity)
+        let high = max(amounts.last ?? 1, target?.upperBound ?? 0)
+        let span = max(high - low, 1)
+        VStack(alignment: .leading, spacing: DS.Spacing.ms) {
+            Text("Half of them pay between \(PayFormat.rounded(half.low, currency)) and \(PayFormat.rounded(half.high, currency)).")
+                .typography(.title)
+                .foregroundStyle(DS.Colors.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            GeometryReader { proxy in
+                let width = proxy.size.width - 12
+                let x = { (value: Double) in 6 + width * (value - low) / span }
+                ZStack(alignment: .topLeading) {
+                    if let target {
+                        let from = x(target.lowerBound), to = x(target.upperBound)
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(DS.Colors.inset)
+                            .frame(width: max(to - from, 4), height: 62)
+                            .overlay(alignment: .top) {
+                                Text("Your target").typography(.caption).foregroundStyle(DS.Colors.ink3).fixedSize().padding(.top, 6)
+                            }
+                            .offset(x: from)
+                    }
+                    Capsule().fill(DS.Colors.line2).frame(height: 2).offset(y: 43)
+                    ForEach(pay.reversed()) { job in
+                        Circle()
+                            .fill(PayFormat.color(job.status))
+                            .stroke(DS.dense(DS.Colors.ground, mac: DS.Colors.surface), lineWidth: 2)
+                            .frame(width: 12, height: 12)
+                            .offset(x: x(job.amount) - 6, y: 38)
+                            .help("\(job.company), \(PayFormat.text(job.amount, currency))")
+                    }
                 }
-                .frame(maxWidth: barWidth)
+            }
+            .frame(height: 62)
+            HStack {
+                Text(PayFormat.text(low, currency))
+                Spacer()
+                Text(PayFormat.text(high, currency))
+            }
+            .typography(.caption)
+            .monospacedDigit()
+            .foregroundStyle(DS.Colors.ink3)
+            WrappingHStack(spacing: DS.Spacing.ms) {
+                ForEach(stages, id: \.stage) { item in
+                    HStack(spacing: 6) {
+                        StageDot(stage: item.stage)
+                        Text("\(item.stage.title) \(item.count)").typography(.footnote).foregroundStyle(DS.Colors.ink2)
+                    }
+                }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement()
-        .accessibilityLabel("Applications by pay: " + bins.map { "\($0.label), \($0.count)" }.joined(separator: "; "))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Pay for \(pay.count) jobs, from \(PayFormat.text(low, currency)) to \(PayFormat.text(high, currency)). Half of them pay between \(PayFormat.rounded(half.low, currency)) and \(PayFormat.rounded(half.high, currency)).")
+    }
+}
+
+/// Up to four jobs: a row each, with a dot on a shared scale when there is more than one.
+private struct PayRows: View {
+    let pay: [DashboardPay]
+    let currency: Currency
+
+    var body: some View {
+        let low = pay.map(\.amount).min() ?? 0, high = pay.map(\.amount).max() ?? 1
+        let span = max(high - low, 1)
+        VStack(spacing: 0) {
+            ForEach(pay) { job in
+                HStack(spacing: DS.Spacing.ms) {
+                    Text(job.company).lineLimit(1).frame(width: DS.dense(96, mac: 110), alignment: .leading)
+                    if pay.count > 1 {
+                        GeometryReader { proxy in
+                            Capsule().fill(DS.Colors.line2).frame(height: 2).offset(y: 5)
+                            Circle().fill(PayFormat.color(job.status)).frame(width: 12, height: 12)
+                                .offset(x: (proxy.size.width - 12) * (high == low ? 0.5 : (job.amount - low) / span))
+                        }
+                        .frame(height: 12)
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+                    Text(PayFormat.text(job.amount, currency)).fontWeight(.semibold).monospacedDigit().fixedSize()
+                }
+                .typography(.body)
+                .foregroundStyle(DS.Colors.ink)
+                .frame(minHeight: DS.dense(44, mac: 36))
+                .overlay(alignment: .top) { Hairline() }
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }
 
@@ -519,21 +728,17 @@ private struct SearchRejectionBlock: View {
 
     var body: some View {
         InsightsSection(title: "Rejection learnings", trailing: summary.hasFreshInsights ? "Analysis ready" : nil) {
-            if summary.rejectedApplications == 0 {
-                InsightsNote(text: "Learnings show once rejected applications fall in this window.")
-            } else {
-                ApplicationDefinitionList(rows: [("Logged", "\(summary.loggedRejections) of \(summary.rejectedApplications) rejections")])
-                Text(message)
-                    .typography(.footnote)
-                    .foregroundStyle(DS.Colors.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-                if summary.hasFreshInsights, summary.loggedRejections >= 3 {
-                    if let signal = summary.topSignal {
-                        learning("Pattern", signal)
-                    }
-                    if let recovery = summary.topRecoverySuggestion {
-                        learning("Recovery", recovery)
-                    }
+            ApplicationDefinitionList(rows: [("Logged", "\(summary.loggedRejections) of \(summary.rejectedApplications) rejections")])
+            Text(message)
+                .typography(.footnote)
+                .foregroundStyle(DS.Colors.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            if summary.hasFreshInsights, summary.loggedRejections >= 3 {
+                if let signal = summary.topSignal {
+                    learning("Pattern", signal)
+                }
+                if let recovery = summary.topRecoverySuggestion {
+                    learning("Recovery", recovery)
                 }
             }
         }
@@ -566,17 +771,7 @@ private struct SearchChecklistBlock: View {
 
     var body: some View {
         let checklist = analytics.currentChecklist
-        InsightsSection(title: "Checklist", trailing: checklist.totalItems > 0 ? SearchFormat.percentText(checklist.completionRate) : nil) {
-            if checklist.totalItems == 0 {
-                InsightsNote(text: "No checklist items fall in this window.")
-            } else {
-                checklistRows(checklist)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func checklistRows(_ checklist: DashboardChecklistSnapshot) -> some View {
+        InsightsSection(title: "Checklist", trailing: SearchFormat.percentText(checklist.completionRate)) {
             InsightsProgressRow(
                 label: "Done",
                 value: "\(checklist.completedItems) of \(checklist.totalItems)",
@@ -589,6 +784,7 @@ private struct SearchChecklistBlock: View {
             Text(SearchFormat.checklistDelta(analytics))
                 .typography(.footnote)
                 .foregroundStyle(DS.Colors.ink2)
+        }
     }
 }
 
@@ -602,7 +798,7 @@ private struct SearchMatchBlock: View {
                     MatchRing(score: Int(average.rounded()), size: .regular)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(analytics.averageMatchScore.map { "Average match \(Int($0.rounded()))" } ?? "No match scores yet")
+                    Text(analytics.averageMatchScore.map { "Average match \(Int($0.rounded()))" } ?? "")
                         .typography(.body).fontWeight(.semibold).foregroundStyle(DS.Colors.ink)
                     Text(staleText)
                         .typography(.footnote).foregroundStyle(DS.Colors.ink2)
@@ -613,7 +809,6 @@ private struct SearchMatchBlock: View {
     }
 
     private var staleText: String {
-        if analytics.averageMatchScore == nil { return "Scored applications show their average here." }
         let stale = analytics.staleMatchCount
         return stale > 0 ? "\(stale) score\(stale == 1 ? " is" : "s are") out of date" : "Every score is up to date"
     }
@@ -713,6 +908,13 @@ enum SearchFormat {
             ("\(analytics.currentSnapshot.interviewingApplications)", "Interviews"),
             ("\(analytics.currentSnapshot.offeredApplications)", "Offers")
         ]
+    }
+
+    /// With fewer sent than this, a percentage misleads.
+    static let enoughForRates = 10
+
+    static func showsRates(_ analytics: DashboardAnalyticsResult) -> Bool {
+        analytics.currentSnapshot.submittedApplications >= enoughForRates
     }
 
     /// Reply, interview and offer rates from submitted applications.

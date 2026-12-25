@@ -11,7 +11,7 @@ struct InsightsPageContext {
     let openTab: (InsightsTab) -> Void
 }
 
-/// Search (the old Dashboard), This week (Weekly Digest) and AI spend (Cost Center) on one scrolling page.
+/// Overview (the old Dashboard) and Weekly review (Weekly Digest) on one scrolling page.
 struct InsightsView<Content: View>: View {
     @Binding var tab: InsightsTab
     @ViewBuilder let content: (InsightsTab, InsightsPageContext) -> Content
@@ -19,6 +19,9 @@ struct InsightsView<Content: View>: View {
     @Query(filter: #Predicate<JobSearchCycle> { $0.isActive == true }) private var activeCycles: [JobSearchCycle]
     @State private var scope: AnalyticsComparisonScope = .thisWeek
     @State private var showingCycles = false
+    @State private var openMenu: PeriodMenu?
+
+    private enum PeriodMenu: Hashable { case period }
 
     private var context: InsightsPageContext {
         InsightsPageContext(
@@ -41,6 +44,11 @@ struct InsightsView<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(DS.dense(DS.Colors.ground, mac: DS.Colors.surface).ignoresSafeArea())
+        .popMenu($openMenu) { _ in
+            AnalyticsComparisonScope.allCases.map { option in
+                PopMenuItem(title: Self.periodTitle(option), isOn: scope == option) { scope = option }
+            }
+        }
         .sheet(isPresented: $showingCycles) {
             SearchCycleSheet()
         }
@@ -77,25 +85,24 @@ struct InsightsView<Content: View>: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 Spacer()
+                if tab == .search { periodButton }
                 IconButton(icon: .goal, label: "Cycles and goals") { showingCycles = true }
                     .accessibilityIdentifier("cycles-goals")
             }
             SegmentedControl(selection: $tab, options: InsightsTab.allCases.map { ($0, $0.title) })
-            if tab == .search { windowChips }
         }
         #endif
     }
 
-    private var windowChips: some View {
-        HStack(spacing: DS.dense(DS.Spacing.sm, mac: 6)) {
-            ForEach(AnalyticsComparisonScope.allCases) { option in
-                Chip(title: Self.chipTitle(option), isOn: scope == option) { scope = option }
-                    .accessibilityIdentifier("window-\(Self.chipTitle(option))")
-            }
+    private var periodButton: some View {
+        PopMenuButton(title: Self.periodTitle(scope), label: "Period", isSet: true, isOpen: openMenu != nil) {
+            openMenu = openMenu == nil ? .period : nil
         }
+        .popMenuAnchor(PeriodMenu.period)
+        .accessibilityIdentifier("insights-period")
     }
 
-    static func chipTitle(_ scope: AnalyticsComparisonScope) -> String {
+    static func periodTitle(_ scope: AnalyticsComparisonScope) -> String {
         switch scope {
         case .thisWeek: "This week"
         case .thisMonth: "This month"
@@ -125,9 +132,9 @@ struct InsightsView<Content: View>: View {
 
     private var macControls: some View {
         HStack(spacing: DS.Spacing.ms) {
-            if tab == .search { windowChips }
+            if tab == .search { periodButton }
             SegmentedControl(selection: $tab, options: InsightsTab.allCases.map { ($0, $0.title) })
-                .frame(width: 280)
+                .frame(width: 230)
             Button("Cycles and goals") { showingCycles = true }
                 .buttonStyle(.quiet)
                 .accessibilityIdentifier("cycles-goals")

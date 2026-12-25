@@ -216,8 +216,6 @@ struct MainView: View {
                 highlightedDigestID: pendingNotificationOpenRequest?.weeklyDigestSnapshotID,
                 onHandledNotificationOpenRequest: onHandledNotificationOpenRequest
             )
-        case .aiSpend:
-            CostCenterView()
         }
     }
 

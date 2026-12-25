@@ -36,15 +36,13 @@ enum AppSection: String, CaseIterable, Identifiable {
 enum InsightsTab: String, CaseIterable, Identifiable {
     case search
     case thisWeek
-    case aiSpend
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .search: return "Search"
-        case .thisWeek: return "This week"
-        case .aiSpend: return "AI spend"
+        case .search: return "Overview"
+        case .thisWeek: return "Weekly review"
         }
     }
 }

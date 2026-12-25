@@ -60,18 +60,18 @@ public struct DashboardHeatmapCell: Identifiable, Sendable {
     }
 }
 
-public struct DashboardSalaryBin: Identifiable, Sendable {
-    public let label: String
-    public let lowerBound: Double
-    public let upperBound: Double
-    public let count: Int
-    public var id: String { label }
+/// The pay one application's posting lists, in the base currency; the middle of its range.
+public struct DashboardPay: Identifiable, Sendable {
+    public let id: UUID
+    public let company: String
+    public let status: ApplicationStatus
+    public let amount: Double
 
-    public init(label: String, lowerBound: Double, upperBound: Double, count: Int) {
-        self.label = label
-        self.lowerBound = lowerBound
-        self.upperBound = upperBound
-        self.count = count
+    public init(id: UUID, company: String, status: ApplicationStatus, amount: Double) {
+        self.id = id
+        self.company = company
+        self.status = status
+        self.amount = amount
     }
 }
 
@@ -177,7 +177,7 @@ public struct DashboardAnalyticsResult {
     public let funnel: [DashboardStatusCount]
     public let timeInStage: [DashboardTimeInStage]
     public let cadenceHeatmap: [DashboardHeatmapCell]
-    public let salaryDistribution: [DashboardSalaryBin]
+    public let postedPay: [DashboardPay]
     public let averageExpectedComp: Double?
     public let averageOfferedComp: Double?
     public let currentChecklist: DashboardChecklistSnapshot
@@ -200,7 +200,7 @@ public struct DashboardAnalyticsResult {
         funnel: [DashboardStatusCount],
         timeInStage: [DashboardTimeInStage],
         cadenceHeatmap: [DashboardHeatmapCell],
-        salaryDistribution: [DashboardSalaryBin],
+        postedPay: [DashboardPay],
         averageExpectedComp: Double?,
         averageOfferedComp: Double?,
         currentChecklist: DashboardChecklistSnapshot,
@@ -222,7 +222,7 @@ public struct DashboardAnalyticsResult {
         self.funnel = funnel
         self.timeInStage = timeInStage
         self.cadenceHeatmap = cadenceHeatmap
-        self.salaryDistribution = salaryDistribution
+        self.postedPay = postedPay
         self.averageExpectedComp = averageExpectedComp
         self.averageOfferedComp = averageOfferedComp
         self.currentChecklist = currentChecklist
@@ -324,7 +324,7 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
             funnel: funnel,
             timeInStage: timeInStage,
             cadenceHeatmap: cadenceHeatmap,
-            salaryDistribution: salaryAnalytics.bins,
+            postedPay: salaryAnalytics.posted,
             averageExpectedComp: salaryAnalytics.averageExpectedComp,
             averageOfferedComp: salaryAnalytics.averageOfferedComp,
             currentChecklist: currentChecklist,
@@ -638,8 +638,8 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
     private func makeSalaryAnalytics(
         for applications: [JobApplication],
         baseCurrency: Currency
-    ) async -> (bins: [DashboardSalaryBin], averageExpectedComp: Double?, averageOfferedComp: Double?, fxUsedFallback: Bool, missingConversionCount: Int) {
-        var postedValues: [Double] = []
+    ) async -> (posted: [DashboardPay], averageExpectedComp: Double?, averageOfferedComp: Double?, fxUsedFallback: Bool, missingConversionCount: Int) {
+        var posted: [DashboardPay] = []
         var expectedValues: [Double] = []
         var offeredValues: [Double] = []
         var usedFallback = false
@@ -655,7 +655,7 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
                     on: application.submittedAt ?? application.updatedAt,
                     rateCache: &rateCache
                 ) {
-                    postedValues.append(conversion.amount)
+                    posted.append(DashboardPay(id: application.id, company: application.companyName, status: application.status, amount: conversion.amount))
                     usedFallback = usedFallback || conversion.usedFallback
                 } else {
                     missingConversionCount += 1
@@ -694,7 +694,7 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
         }
 
         return (
-            bins: salaryBins(from: postedValues, currency: baseCurrency),
+            posted: posted.sorted { $0.amount > $1.amount },
             averageExpectedComp: average(of: expectedValues),
             averageOfferedComp: average(of: offeredValues),
             fxUsedFallback: usedFallback,
@@ -741,30 +741,6 @@ public final class DashboardAnalyticsService: @unchecked Sendable {
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: calendar.startOfDay(for: date))
-    }
-
-    private func salaryBins(from values: [Double], currency: Currency) -> [DashboardSalaryBin] {
-        guard let minValue = values.min(), let maxValue = values.max() else { return [] }
-        let binCount = min(6, max(1, values.count))
-
-        if minValue == maxValue {
-            let label = currency.format(Int(minValue.rounded()))
-            return [DashboardSalaryBin(label: label, lowerBound: minValue, upperBound: maxValue, count: values.count)]
-        }
-
-        let width = (maxValue - minValue) / Double(binCount)
-        return (0..<binCount).map { index in
-            let lower = minValue + (Double(index) * width)
-            let upper = index == binCount - 1 ? maxValue : lower + width
-            let count = values.filter { value in
-                if index == binCount - 1 {
-                    return value >= lower && value <= upper
-                }
-                return value >= lower && value < upper
-            }.count
-            let label = "\(currency.format(Int(lower.rounded()))) - \(currency.format(Int(upper.rounded())))"
-            return DashboardSalaryBin(label: label, lowerBound: lower, upperBound: upper, count: count)
-        }
     }
 
     private func midpoint(min: Int?, max: Int?) -> Int? {

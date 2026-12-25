@@ -4,8 +4,10 @@ import PipelineKit
 
 private typealias DS = DesignSystem
 
-/// Insights > AI spend, the old Cost Center: what AI calls cost, by provider, feature and model.
+/// AI spend, opened from AI providers: what AI calls cost, by provider and key, by feature and by model.
 struct CostCenterView: View {
+    let connections: [AIConnection]
+    var onBack: (() -> Void)?
     @Environment(\.modelContext) private var modelContext
 
     @Query(sort: \JobApplication.updatedAt, order: .reverse) private var applications: [JobApplication]
@@ -16,6 +18,9 @@ struct CostCenterView: View {
     @State private var actionError: String?
     @State private var showingPrices = false
     @State private var showingLog = false
+    @State private var openMenu: PeriodMenu?
+
+    private enum PeriodMenu: Hashable { case period }
 
     private var filteredRecords: [AIUsageRecord] {
         guard let cutoff = selectedWindow.cutoffDate else { return usageRecords }
@@ -24,29 +29,35 @@ struct CostCenterView: View {
 
     var body: some View {
         let records = filteredRecords
-        let summary = SpendSummary(records: records)
-        VStack(alignment: .leading, spacing: DS.Spacing.md) {
-            DeferredSection { windowChips }
-            DeferredSection { SpendTotal(summary: summary, window: selectedWindow) }
-            Hairline()
-            DeferredSection { SpendProviders(rows: summary.providers, window: selectedWindow) }
-            Hairline()
-            DeferredSection { SpendFeatures(rows: summary.features, window: selectedWindow) }
-            Hairline()
-            DeferredSection { SpendModels(rows: summary.models, unpricedKeys: summary.unpricedModelKeys, window: selectedWindow) }
-            Hairline()
-            DeferredSection {
-                SpendRecentCalls(
-                    records: Array(records.prefix(5)),
-                    total: records.count,
-                    window: selectedWindow,
-                    context: contextLabel,
-                    onSeeAll: { showingLog = true }
-                )
+        let summary = SpendSummary(records: records, connections: connections)
+        SettingsPage(title: "AI spend", parent: "AI providers", onBack: onBack, accessory: AnyView(periodButton)) {
+            VStack(alignment: .leading, spacing: DS.Spacing.md) {
+                DeferredSection { SpendTotal(summary: summary, window: selectedWindow) }
+                Hairline()
+                DeferredSection { SpendProviders(rows: summary.providers, window: selectedWindow) }
+                Hairline()
+                DeferredSection { SpendFeatures(rows: summary.features, window: selectedWindow) }
+                Hairline()
+                DeferredSection { SpendModels(rows: summary.models, unpricedKeys: summary.unpricedModelKeys, window: selectedWindow) }
+                Hairline()
+                DeferredSection {
+                    SpendRecentCalls(
+                        records: Array(records.prefix(5)),
+                        total: records.count,
+                        window: selectedWindow,
+                        context: contextLabel,
+                        onSeeAll: { showingLog = true }
+                    )
+                }
+                DeferredSection {
+                    SpendPrices(missing: summary.missingPrice) { showingPrices = true }
+                        .padding(.top, 6)
+                }
             }
-            DeferredSection {
-                SpendPrices(missing: summary.missingPrice) { showingPrices = true }
-                    .padding(.top, 6)
+        }
+        .popMenu($openMenu) { _ in
+            SpendWindow.allCases.map { window in
+                PopMenuItem(title: window.title, isOn: selectedWindow == window) { selectedWindow = window }
             }
         }
         .onAppear {
@@ -73,14 +84,12 @@ struct CostCenterView: View {
         }
     }
 
-    private var windowChips: some View {
-        HStack(spacing: DS.dense(DS.Spacing.sm, mac: 6)) {
-            ForEach(SpendWindow.allCases) { window in
-                Chip(title: window.chip, isOn: selectedWindow == window) { selectedWindow = window }
-            }
+    private var periodButton: some View {
+        PopMenuButton(title: selectedWindow.title, label: "Period", isSet: true, isOpen: openMenu != nil) {
+            openMenu = openMenu == nil ? .period : nil
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Period")
+        .popMenuAnchor(PeriodMenu.period)
+        .accessibilityIdentifier("spend-period")
     }
 
     /// The company a call was for, if any.
@@ -102,11 +111,11 @@ enum SpendWindow: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var chip: String {
+    var title: String {
         switch self {
-        case .sevenDays: "7 days"
-        case .fourteenDays: "14 days"
-        case .thirtyDays: "30 days"
+        case .sevenDays: "Last 7 days"
+        case .fourteenDays: "Last 14 days"
+        case .thirtyDays: "Last 30 days"
         case .all: "All time"
         }
     }
@@ -141,17 +150,44 @@ private struct SpendRow: Identifiable {
     var cost = 0.0
 }
 
+/// What one provider cost, and each saved key under it.
+private struct SpendProvider: Identifiable {
+    struct Key: Identifiable {
+        let id: String
+        let name: String
+        /// Nil for calls made before keys were recorded.
+        let ending: String?
+        var cost: Double
+    }
+
+    let id: String
+    let label: String
+    let cost: Double
+    let keys: [Key]
+}
+
+/// Which saved key a call belongs to. Calls from before keys were recorded go to a provider's only key, if it has just one.
+struct SpendKeys {
+    let connections: [AIConnection]
+
+    func connection(for record: AIUsageRecord) -> AIConnection? {
+        let sameProvider = connections.filter { $0.providerID.caseInsensitiveCompare(record.providerID) == .orderedSame }
+        if let ending = record.keyEnding { return sameProvider.first { $0.keyEnding == ending } }
+        return sameProvider.count == 1 ? sameProvider[0] : nil
+    }
+}
+
 private struct SpendSummary {
     let calls: Int
     let tokens: Int
     let cost: Double
-    let providers: [SpendRow]
+    let providers: [SpendProvider]
     let features: [SpendRow]
     let models: [SpendRow]
     let unpricedModelKeys: Set<String>
     let missingPrice: (models: [String], calls: Int)?
 
-    init(records: [AIUsageRecord]) {
+    init(records: [AIUsageRecord], connections: [AIConnection]) {
         calls = records.count
         tokens = records.reduce(0) { $0 + ($1.totalTokens ?? 0) }
         cost = records.reduce(0) { $0 + ($1.totalCostUSD ?? 0) }
@@ -168,7 +204,25 @@ private struct SpendSummary {
             }
             return rows.values.sorted { $0.cost == $1.cost ? $0.runs > $1.runs : $0.cost > $1.cost }
         }
-        providers = group(\.providerID) { SpendRow(id: $0.providerID, label: SpendFormat.provider($0.providerID)) }
+        let owner = SpendKeys(connections: connections)
+        providers = group(\.providerID) { SpendRow(id: $0.providerID, label: SpendFormat.provider($0.providerID)) }.map { row in
+            var keys: [String: SpendProvider.Key] = [:]
+            for record in records where record.providerID == row.id {
+                let connection = owner.connection(for: record)
+                let id = connection?.id.uuidString ?? record.keyEnding ?? ""
+                var key = keys[id] ?? SpendProvider.Key(
+                    id: id,
+                    name: connection?.name ?? record.keyName ?? "Earlier calls",
+                    ending: connection?.keyEnding ?? record.keyEnding,
+                    cost: 0
+                )
+                key.cost += record.totalCostUSD ?? 0
+                keys[id] = key
+            }
+            // Failed calls carry no key and cost nothing.
+            let shown = keys.values.filter { $0.ending != nil || $0.cost > 0 }.sorted { $0.cost > $1.cost }
+            return SpendProvider(id: row.id, label: row.label, cost: row.cost, keys: shown)
+        }
         features = group(\.feature.title) { SpendRow(id: $0.feature.title, label: $0.feature.title) }
         models = group({ "\($0.providerID)::\($0.model)" }) { record in
             SpendRow(id: "\(record.providerID)::\(record.model)", label: record.model, provider: SpendFormat.provider(record.providerID))
@@ -251,26 +305,36 @@ private struct SpendTotal: View {
     }
 }
 
+/// Each provider's share of the total, with the keys it was spent on.
 private struct SpendProviders: View {
-    let rows: [SpendRow]
+    let rows: [SpendProvider]
     let window: SpendWindow
 
     var body: some View {
-        let largest = max(rows.map(\.cost).max() ?? 0, 0.0001)
-        InsightsSection(title: "By provider") {
+        let total = max(rows.reduce(0) { $0 + $1.cost }, 0.0001)
+        InsightsSection(title: "By provider and key", spacing: DS.Spacing.ms) {
             if rows.isEmpty {
                 InsightsNote(text: "No AI calls \(window.phrase).")
             } else {
-                VStack(spacing: DS.Spacing.sm) {
-                    ForEach(rows) { row in
-                        InsightsBarRow(
-                            label: row.label,
-                            fraction: row.cost / largest,
-                            value: SpendFormat.usd(row.cost),
-                            barHeight: DS.dense(14, mac: 12),
-                            valueWidth: 48
-                        )
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    VStack(alignment: .leading, spacing: 0) {
+                        InsightsProgressRow(label: row.label, value: SpendFormat.usd(row.cost), fraction: row.cost / total)
+                            .fontWeight(.semibold)
+                        ForEach(row.keys) { key in
+                            HStack(spacing: 5) {
+                                Text(key.name).foregroundStyle(DS.Colors.ink2)
+                                if let ending = key.ending { Text("ending \(ending)").foregroundStyle(DS.Colors.ink3) }
+                                Spacer(minLength: DS.Spacing.sm)
+                                Text(SpendFormat.usd(key.cost)).monospacedDigit().foregroundStyle(DS.Colors.ink2)
+                            }
+                            .typography(.footnote)
+                            .lineLimit(1)
+                            .frame(minHeight: DS.dense(32, mac: 26))
+                            .accessibilityElement(children: .combine)
+                        }
+                        .padding(.top, 2)
                     }
+                    .padding(.top, index == 0 ? 0 : DS.Spacing.sm)
                 }
             }
         }
@@ -283,7 +347,7 @@ private struct SpendFeatures: View {
 
     var body: some View {
         let largest = max(rows.map(\.cost).max() ?? 0, 0.0001)
-        InsightsSection(title: "By feature") {
+        InsightsSection(title: "What it went on") {
             if rows.isEmpty {
                 InsightsNote(text: "No AI calls \(window.phrase).")
             } else {

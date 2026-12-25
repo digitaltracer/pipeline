@@ -131,7 +131,7 @@ import Testing
         baseCurrency: .usd
     )
 
-    #expect(analytics.salaryDistribution.isEmpty == false)
+    #expect(analytics.postedPay.isEmpty == false)
     #expect(analytics.averageExpectedComp == 120_000)
     #expect(analytics.averageOfferedComp == 140_000)
 }

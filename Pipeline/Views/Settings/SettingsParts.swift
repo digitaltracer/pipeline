@@ -65,6 +65,11 @@ extension EnvironmentValues {
 struct SettingsPage<Content: View>: View {
     let title: String
     var subtitle: String?
+    /// The page this one was opened from, when that isn't Settings itself.
+    var parent = "Settings"
+    /// Goes back to `parent` where there is no navigation stack to pop.
+    var onBack: (() -> Void)?
+    var accessory: AnyView?
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
     @Environment(\.settingsSheetRoot) private var isSheetRoot
@@ -94,26 +99,48 @@ struct SettingsPage<Content: View>: View {
     private var header: some View {
         #if os(iOS)
         VStack(alignment: .leading, spacing: 18) {
-            IconButton(icon: isSheetRoot ? .close : .back, label: isSheetRoot ? "Close" : "Back") { dismiss() }
+            IconButton(icon: isSheetRoot && parent == "Settings" ? .close : .back, label: isSheetRoot && parent == "Settings" ? "Close" : "Back") { dismiss() }
             VStack(alignment: .leading, spacing: 4) {
-                Text("Settings").typography(.caption).foregroundStyle(DS.Colors.ink3)
-                Text(title)
-                    .typography(.title)
-                    .foregroundStyle(DS.Colors.ink)
-                    .accessibilityAddTraits(.isHeader)
+                Text(parent).typography(.caption).foregroundStyle(DS.Colors.ink3)
+                HStack {
+                    Text(title)
+                        .typography(.title)
+                        .foregroundStyle(DS.Colors.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    accessory
+                }
                 if let subtitle {
                     Text(subtitle).typography(.footnote).foregroundStyle(DS.Colors.ink2)
                 }
             }
         }
         #else
-        HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.sm) {
-            Text(title)
-                .typography(.title)
-                .foregroundStyle(DS.Colors.ink)
-                .accessibilityAddTraits(.isHeader)
-            if let subtitle {
-                Text(subtitle).typography(.caption).foregroundStyle(DS.Colors.ink2)
+        VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+            if let onBack {
+                Button(action: onBack) {
+                    HStack(spacing: 4) {
+                        Icon(.back, size: 11)
+                        Text(parent)
+                    }
+                    .typography(.footnote)
+                    .foregroundStyle(DS.Colors.ink2)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .interactiveHandCursor()
+                .accessibilityLabel("Back to \(parent)")
+            }
+            HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.sm) {
+                Text(title)
+                    .typography(.title)
+                    .foregroundStyle(DS.Colors.ink)
+                    .accessibilityAddTraits(.isHeader)
+                if let subtitle {
+                    Text(subtitle).typography(.caption).foregroundStyle(DS.Colors.ink2)
+                }
+                Spacer(minLength: 0)
+                accessory
             }
         }
         #endif

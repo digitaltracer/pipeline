@@ -586,8 +586,6 @@ struct ContentView: View {
                     pendingNotificationOpenRequest = nil
                 }
             )
-        case .aiSpend:
-            CostCenterView()
         }
     }
 
